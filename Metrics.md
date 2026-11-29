@@ -61,11 +61,21 @@ The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sq
 | Meta matchup (hybrid) | sum over the 20 most-used species O of the cell (O ≠ candidate, pair `n` ≥ 100 battles) of usage share(O) x `win_rate_vs_expected`(candidate, O) | sum of usage share(O) over those same pairs (missing pairs excluded, never counted as 0) |
 
 Hybrid recommender v1 (#53, `python/recommendation/scorer.py`): score = w_usage x usage share + w_lift x Σ over the chosen
-members of (lift − 1) (pairs on ≥ 100 teams; a missing pair adds 0) + w_matchup x meta matchup (0 when no pair is present).
+members of (lift − 1) (pairs on ≥ 100 teams; a missing pair adds 0) + w_matchup x meta matchup (0 when no pair is present)
++ w_gaps x gaps (#54).
 Weights are placeholders until tuned on the validation split. Each weighted component is returned and they add up to the
 score. Meta-matchup coverage = usage weight of the pairs present / usage weight of every top-20 opponent; coverage < 0.5 is
 flagged. Candidates are the forms of the regulation x band usage component with ≥ 100 appearances, minus the species
 already on the team. Lift and matchup are species level, usage is form level; all three are correlational.
+Gaps (#54, `python/recommendation/team_gaps.py`) is rule-based, from the PokéAPI mechanics (`calc_master.json`), not a
+Showdown statistic (no `n`): 0.5 x role part + 0.5 x type part, in [0, 1]. Role part = 1 when the candidate's
+`role_label` role (level-50 stats, 31 IVs, neutral nature, the legal 252 / 252 spread of each role: Atk + Spe, SpA +
+Spe, HP + Def or SpD; the role a form can be built for; `balanced` is not a role) is one no
+team member has. Type part = (1 per uncovered team weakness the candidate resists or is immune to + 0.5 per one it
+hits super effectively with a damaging move of its learnset) / uncovered weaknesses (0 with none); an uncovered
+weakness is an attacking type a member is weak to and no member resists (`type_calc`; the ability counts only when
+it is the form's only one). The learnset is the regulation's version group's own (a borrowed one is not used). A
+heuristic, not a measured effect; the web panel's dataset carries no mechanics yet, so there its contribution is 0.
 
 Notes:
 - `was_sent_out` means "entered the field at least once". A Pokémon brought but never sent out counts as not sent out,

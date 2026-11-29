@@ -20,6 +20,10 @@ component is returned with its `n`, and the weighted contributions add up to the
              never counted as 0; coverage = usage weight of the pairs present / weight of every opponent, and
              low_coverage flags coverage < MIN_MATCHUP_COVERAGE. With no pair at all, value is None and the
              contribution 0. Team-level and correlational: not proof of a counter.
+4. gaps    = role gap and type-weakness cover in [0, 1] (python.recommendation.team_gaps, #54): rule-based, from
+             the mechanics (calc_master.json passed as ComponentTables(mechanics=...)) and the learnsets of the
+             regulation's version group; no `n` (no Showdown statistic). Without mechanics, Candidate.gaps is
+             None and the contribution 0; a weights mapping without "gaps" gives it weight 0.
 
 WEIGHTS are placeholders (tuning on the validation split is a later ticket).
 """
@@ -27,12 +31,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import NamedTuple
+
+from python.recommendation.team_gaps import GapCover, Mechanics, TeamGaps
 
 MIN_N = 100
 TOP_META = 20
 MIN_MATCHUP_COVERAGE = 0.5
-WEIGHTS = MappingProxyType({"usage": 1.0, "lift": 0.1, "matchup": 1.0})       # placeholders, not tuned; read-only
-COMPONENTS = ("usage", "lift", "matchup")
+WEIGHTS = MappingProxyType({"usage": 1.0, "lift": 0.1, "matchup": 1.0, "gaps": 0.05})   # placeholders, not tuned; read-only
+COMPONENTS = ("usage", "lift", "matchup", "gaps")
+GAPS_CACHE = 4096         # distinct team gaps of a cell whose candidate values are kept
 
 
 @dataclass(frozen=True)
@@ -81,6 +89,7 @@ class Candidate:
     usage: Usage
     lift: Lift
     matchup: Matchup
+    gaps: GapCover | None = None                       # None without mechanics
 
 
 def _opt_int(v):
@@ -111,6 +120,16 @@ class _Cell:
         self.matchup: dict = {}                              # candidate species -> {opponent: (vs_expected, battles)}
         self._matchups: dict = {}
         self._base: dict = {}
+        self._gaps: dict = {}                                # (TeamGaps.key, weight) -> {member: weighted value}
+
+    def gaps_of(self, gaps: TeamGaps, weight: float) -> dict:
+        """Weighted gaps value of every candidate, computed once per distinct team gaps (TeamGaps.key)."""
+        key = (gaps.key, weight)
+        if key not in self._gaps:
+            if len(self._gaps) >= GAPS_CACHE:
+                self._gaps.clear()
+            self._gaps[key] = {m: weight * (gaps.cover_of(*m).value or 0.0) for m, _ in self.candidates}
+        return self._gaps[key]
 
     def base(self, weights) -> list:
         """[(member, appearances, weighted usage, weighted matchup)] of the candidates: the team-independent
@@ -146,9 +165,11 @@ class ComponentTables:
     meta:    optional regulation, rating_band, species_id, appearances: the species totals the opponents are
              taken from (the top_meta most used of each cell) instead of the usage rows. The web export passes
              them because it drops usage members below MIN_N (BR-10) while the species totals still count them.
+    mechanics: optional calculator master data (calc_master.json as a dict) of the gaps component.
     """
 
-    def __init__(self, usage, lift, matchup, *, top_meta: int = TOP_META, meta=None):
+    def __init__(self, usage, lift, matchup, *, top_meta: int = TOP_META, meta=None, mechanics=None):
+        self.mechanics = None if mechanics is None else Mechanics(mechanics)
         rows: dict = {}
         n: dict = {}
         for reg, band, s, p, a, pb in zip(usage["regulation"], usage["rating_band"], usage["species_id"],
@@ -188,44 +209,55 @@ def _lift_sums(cell: _Cell, taken: set) -> dict:
     return total
 
 
-def _contributions(usage: float, lift: float, matchup: float | None, weights) -> dict:
+def _contributions(usage: float, lift: float, matchup: float | None, gaps: float | None, weights) -> dict:
     return {"usage": weights["usage"] * usage, "lift": weights["lift"] * lift,
-            "matchup": weights["matchup"] * (matchup if matchup is not None else 0.0)}
+            "matchup": weights["matchup"] * (matchup if matchup is not None else 0.0),
+            "gaps": weights.get("gaps", 0.0) * (gaps if gaps is not None else 0.0)}
+
+
+class _Scored(NamedTuple):
+    cell: _Cell | None
+    taken: set                # species already on the team
+    gaps: TeamGaps | None     # None without mechanics
+    rows: list                # [(score, member, appearances, lift sum)] best first
 
 
 def rank(team, regulation: str, band: str, *, tables: ComponentTables, weights=WEIGHTS) -> list:
     """Every candidate member, best first (the fast path the evaluator uses; same order as recommend)."""
-    return [m for _, m, _, _ in _scored(team, regulation, band, tables, weights)[2]]
+    return [m for _, m, _, _ in _scored(team, regulation, band, tables, weights).rows]
 
 
-def _scored(team, regulation, band, tables, weights):
-    """(cell, taken species, [(score, member, appearances, lift sum)] best first; ties by usage, species_id,
-    poke_id with the unknown form last)."""
+def _scored(team, regulation, band, tables, weights) -> _Scored:
+    """Rows best first; ties by usage, species_id, poke_id with the unknown form last."""
     cell = tables.cells.get((regulation, band))
     if cell is None:
-        return None, set(), []
+        return _Scored(None, set(), None, [])
     taken = {int(m[0]) for m in team}
     lifts = _lift_sums(cell, taken)
+    gaps = None if tables.mechanics is None else TeamGaps(tables.mechanics, [(int(s), p) for s, p in team], regulation)
+    w_gaps = weights.get("gaps", 0.0)
+    gap_values = cell.gaps_of(gaps, w_gaps) if gaps is not None and w_gaps else {}
     scored, w_lift = [], weights["lift"]
     for m, a, usage, matchup in cell.base(weights):
         if m[0] in taken:
             continue
         lift = lifts.get(m[0], 0.0)
-        scored.append((usage + w_lift * lift + matchup, m, a, lift))      # = sum of _contributions, same order
+        scored.append((usage + w_lift * lift + matchup + gap_values.get(m, 0.0), m, a, lift))   # = sum of _contributions
     scored.sort(key=lambda r: (-r[0], -r[2], r[1][0], r[1][1] is None, r[1][1] or 0))
-    return cell, taken, scored
+    return _Scored(cell, taken, gaps, scored)
 
 
 def recommend(team, regulation: str, band: str, k: int | None = 10, *, tables: ComponentTables,
               weights=WEIGHTS) -> list:
     """The k best candidates (all when k is None) with their per-component scores and n. An unknown
     regulation or band gives []."""
-    cell, taken, scored = _scored(team, regulation, band, tables, weights)
+    cell, taken, gaps, scored = _scored(team, regulation, band, tables, weights)
     out = []
     for _, m, a, lift in scored if k is None else scored[:k]:
         pairs = [PairLift(s, *cell.lift[m[0]][s]) for s in sorted(taken) if s in cell.lift.get(m[0], {})]
         matchup = cell.matchup_of(m[0])
-        contributions = _contributions(a / cell.n, lift, matchup.value, weights)
+        cover = None if gaps is None else gaps.cover_of(*m)
+        contributions = _contributions(a / cell.n, lift, matchup.value, None if cover is None else cover.value, weights)
         out.append(Candidate(m[0], m[1], sum(contributions.values()), contributions,
-                             Usage(a / cell.n, a, cell.n), Lift(lift, pairs), matchup))
+                             Usage(a / cell.n, a, cell.n), Lift(lift, pairs), matchup, cover))
     return out
