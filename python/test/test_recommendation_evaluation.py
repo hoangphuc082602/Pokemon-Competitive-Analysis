@@ -4,9 +4,10 @@ from collections.abc import Mapping
 import pandas as pd
 import pytest
 
-from python.recommendation.evaluation import (evaluate, leave_one_out, lift_component, lift_scorer, main, metrics,
-                                               report, train_corpus, word2vec_scorer)
+from python.recommendation.evaluation import (evaluate, hybrid_scorer, leave_one_out, lift_component, lift_scorer, main,
+                                               matchup_component, metrics, report, train_corpus, word2vec_scorer)
 from python.recommendation.components import usage_component
+from python.recommendation.scorer import ComponentTables, recommend
 
 REG = "gen9vgc2024regg"
 A, A2, B, C = (1, 1), (1, 99), (2, 2), (3, None)          # A2: another form of A's species; C: form unknown
@@ -134,17 +135,18 @@ def test_cli_writes_the_report_and_resumes_from_its_work_dir(tmp_path, capsys):
             "--train-frac", "0.6", "--test-frac", "0.2", "--min-test", "1"]
     assert main(args) == 0
     report = pd.read_csv(tmp_path / "work" / "evaluation_baselines.csv").set_index(["scorer", "rating_band"])
-    assert set(report.index.get_level_values("scorer")) == {"popularity", "lift", "word2vec"}
+    assert set(report.index.get_level_values("scorer")) == {"popularity", "lift", "word2vec", "hybrid"}
     assert report.loc[("popularity", "all"), "test_teams"] == 2
     assert report.loc[("popularity", "all"), "mrr"] == pytest.approx((3 + 1 / 4 + 1 / 5) / 6)
     assert report.loc[("lift", "all"), "mrr"] == 0                              # every train pair is under 100 teams
     md = (tmp_path / "work" / "evaluation_baselines.md").read_text(encoding="utf-8")
     assert "Word2Vec corpus: 4 kept train teams" in md                       # alice, bob, erin, carol (deduplicated)
-    assert "| Hit@10 popularity | MRR popularity | Hit@10 lift | MRR lift | Hit@10 word2vec | MRR word2vec |" in md
+    assert ("| Hit@10 popularity | MRR popularity | Hit@10 lift | MRR lift | Hit@10 word2vec | MRR word2vec "
+            "| Hit@10 hybrid | MRR hybrid |") in md
     capsys.readouterr()
     assert main(args) == 0                                                      # second run: every step cached
     printed = capsys.readouterr().out
-    assert printed.count("reusing") == 6                                        # teams, usage, pairs, 3 scorers' ranks
+    assert printed.count("reusing") == 8                         # teams, usage, pairs, matchups, 4 scorers' ranks
     assert "test teams with 6 mapped members: 0.0%" in printed                 # the fixture teams have 3
     with pytest.raises(SystemExit, match="--fresh"):                            # other split, same work dir
         main(args[:-4] + ["--test-frac", "0.3"])
@@ -293,16 +295,53 @@ def test_word2vec_with_no_species_above_min_count_ranks_nothing():
     assert scorer([(1, 1)], REG, "all") == []
 
 
-def test_the_three_baselines_are_scored_on_the_same_test_queries_side_by_side(tmp_path):
+def test_the_baselines_and_the_hybrid_are_scored_on_the_same_test_queries_side_by_side(tmp_path):
     out, name_map = _write_weeks(tmp_path)
     res = evaluate(out, name_map, train_frac=0.6, test_frac=0.2, min_test=1, word2vec_kw=W2V_KW)
     m = res.metrics.set_index(["scorer", "rating_band"])
-    assert set(m.index.get_level_values("scorer")) == {"popularity", "lift", "word2vec"}
+    assert set(m.index.get_level_values("scorer")) == {"popularity", "lift", "word2vec", "hybrid"}
     for band in ("all", "1500_plus"):
-        sizes = {m.loc[(s, band), "test_teams"] for s in ("popularity", "lift", "word2vec")}
+        sizes = {m.loc[(s, band), "test_teams"] for s in ("popularity", "lift", "word2vec", "hybrid")}
         assert sizes == {2}                                                     # same test teams for every scorer
     assert m.loc[("popularity", "all"), "mrr"] == pytest.approx((3 + 1 / 4 + 1 / 5) / 6)
     assert m.loc[("lift", "all"), "hit_at_10"] == 0                             # 12 train player-battles: no pair >= 100
     assert m.loc[("word2vec", "all"), "hit_at_10"] > 0                          # S1, S2, S4 are in the train vocabulary (< 10 tokens)
     w2v = res.ranks[res.ranks["scorer"] == "word2vec"]
     assert w2v.loc[w2v["hidden_species_id"] == 9, "rank"].isna().all()          # S9 is only seen in test weeks
+
+
+# --- hybrid v1 (#53) -------------------------------------------------------------------------------------------
+def _component_fixture(tmp_path):
+    # S7 and S8 are always on the same team (100 teams); S1 is on every team.
+    battles = [(0, ("p%d" % i, "S7 S8 S1" if i % 2 == 0 else "S1 S2 S3"), ("q%d" % i, "S1 S2 S4")) for i in range(200)]
+    ids = [f"b{i}" for i in range(200)]
+    out, name_map = _write_weeks(tmp_path, battles=battles, ids=ids)
+    return (usage_component(out, name_map, battle_ids=ids), lift_component(out, name_map, ids),
+            matchup_component(out, name_map, ids))
+
+
+def test_the_hybrid_scorer_ranks_in_the_order_of_recommend(tmp_path):
+    component, pairs, matchups = _component_fixture(tmp_path)
+    assert matchups["battles"].min() >= 100 and len(matchups) > 0
+    for weights in (None, {"usage": 0.0, "lift": 1.0, "matchup": 0.0}):
+        kw = {} if weights is None else {"weights": weights}
+        scorer = hybrid_scorer(component, pairs, matchups, **kw)
+        tables = ComponentTables(component, pairs, matchups)
+        expected = [(c.species_id, c.poke_id) for c in recommend([(7, 7)], REG, "all", k=None, tables=tables, **kw)]
+        assert scorer([(7, 7)], REG, "all") == expected and len(expected) == 5      # S1 S2 S3 S4 S8; S7 is taken
+    assert scorer([(7, 7)], REG, "all")[0] == (8, 8)                               # lift alone: S8 (lift 4) first
+    assert scorer([(7, 7)], "gen9vgc2025regh", "all") == []
+
+
+def test_cached_hybrid_ranks_are_computed_again_when_the_weights_change(tmp_path, capsys, monkeypatch):
+    out, name_map = _write_weeks(tmp_path)
+    name_map.to_csv(tmp_path / "map.csv", index=False)
+    args = ["--output-dir", str(out), "--map", str(tmp_path / "map.csv"), "--work", str(tmp_path / "work"),
+            "--train-frac", "0.6", "--test-frac", "0.2", "--min-test", "1", "--scorers", "popularity", "hybrid"]
+    assert main(args) == 0
+    capsys.readouterr()
+    monkeypatch.setattr("python.recommendation.evaluation.WEIGHTS", {"usage": 0.0, "lift": 1.0, "matchup": 0.0})
+    assert main(args) == 0
+    printed = capsys.readouterr().out
+    assert "hybrid: settings changed" in printed and "reusing ranks hybrid" not in printed
+    assert "reusing ranks popularity" in printed                                # the baselines keep their cache

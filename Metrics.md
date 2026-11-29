@@ -55,6 +55,16 @@ The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sq
 | Partner lift | P(A and B) / (P(A) x P(B)) | player-battles in the regulation |
 | Monthly usage | teams containing the species, in the UTC month of `upload_time` | completed player-battles of that regulation, month and rating band |
 | Matchup win rate | battles won by teams containing A | battles where a team with A faces a team with B (A != B) |
+| Hit@k (recommender) | leave-one-out queries whose hidden member is ranked in the top k | leave-one-out queries of the evaluated split |
+| MRR (recommender) | sum of 1 / rank of the hidden member (0 when not ranked) | leave-one-out queries of the evaluated split |
+| Meta matchup (hybrid) | sum over the 20 most-used species O of the cell (O ≠ candidate, pair `n` ≥ 100 battles) of usage share(O) x `win_rate_vs_expected`(candidate, O) | sum of usage share(O) over those same pairs (missing pairs excluded, never counted as 0) |
+
+Hybrid recommender v1 (#53, `python/recommendation/scorer.py`): score = w_usage x usage share + w_lift x Σ over the chosen
+members of (lift − 1) (pairs on ≥ 100 teams; a missing pair adds 0) + w_matchup x meta matchup (0 when no pair is present).
+Weights are placeholders until tuned on the validation split. Each weighted component is returned and they add up to the
+score. Meta-matchup coverage = usage weight of the pairs present / usage weight of every top-20 opponent; coverage < 0.5 is
+flagged. Candidates are the forms of the regulation x band usage component with ≥ 100 appearances, minus the species
+already on the team. Lift and matchup are species level, usage is form level; all three are correlational.
 
 Notes:
 - `was_sent_out` means "entered the field at least once". A Pokémon brought but never sent out counts as not sent out,

@@ -1,0 +1,218 @@
+"""Hybrid scorer v1 of the v2.0 recommender (#46, #53): recommend(team, regulation, band, k).
+
+Pure: it reads the component tables passed in (ComponentTables) and does no I/O and no pandas, so the same
+code runs in pytest, in the evaluator and later in Pyodide. A table is any column mapping (a DataFrame or a
+dict of lists, e.g. from JSON). A member is (species_id, poke_id), poke_id None when the form is unknown.
+
+Candidates: the species/forms of the usage component in the regulation and band with n >= MIN_N
+appearances (BR-10), minus every species already on the team (species clause). A candidate never comes from
+another regulation or from the lift / matchup tables alone. Score = sum of the weighted components; each
+component is returned with its `n`, and the weighted contributions add up to the score:
+
+1. usage   = appearances / player-battles of the cell (form level).
+2. lift    = sum over the chosen members' species of (lift - 1) with the candidate's species, pairs on at
+             least MIN_N teams only (species level). A pair below that, or never seen, adds 0 (no evidence of
+             co-occurrence beyond chance). Lift is co-occurrence, not synergy.
+3. matchup = mean of win_rate_vs_expected (win rate of the candidate's teams against teams with the
+             opponent, minus the log5 expectation; python.analytics.matchup_stats) over the TOP_META most-used
+             species of the cell (the candidate's own species left out), weighted by their usage share, pairs
+             on at least MIN_N battles only. A missing pair is listed in `missing` and left out of the mean,
+             never counted as 0; coverage = usage weight of the pairs present / weight of every opponent, and
+             low_coverage flags coverage < MIN_MATCHUP_COVERAGE. With no pair at all, value is None and the
+             contribution 0. Team-level and correlational: not proof of a counter.
+
+WEIGHTS are placeholders (tuning on the validation split is a later ticket).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from types import MappingProxyType
+
+MIN_N = 100
+TOP_META = 20
+MIN_MATCHUP_COVERAGE = 0.5
+WEIGHTS = MappingProxyType({"usage": 1.0, "lift": 0.1, "matchup": 1.0})       # placeholders, not tuned; read-only
+COMPONENTS = ("usage", "lift", "matchup")
+
+
+@dataclass(frozen=True)
+class Usage:
+    share: float
+    appearances: int
+    n: int                    # player-battles of the regulation and band
+
+
+@dataclass(frozen=True)
+class PairLift:
+    species_id: int           # the chosen member's species
+    lift: float
+    n: int                    # teams with both
+
+
+@dataclass(frozen=True)
+class Lift:
+    value: float
+    pairs: list = field(default_factory=list)          # PairLift of the supported pairs
+
+
+@dataclass(frozen=True)
+class PairMatchup:
+    species_id: int           # the opponent's species
+    vs_expected: float        # win rate minus the log5 expectation
+    n: int                    # battles
+    weight: float             # the opponent's usage share
+
+
+@dataclass(frozen=True)
+class Matchup:
+    value: float | None
+    coverage: float
+    low_coverage: bool
+    pairs: list = field(default_factory=list)          # PairMatchup of the pairs present
+    missing: list = field(default_factory=list)        # opponent species without a supported pair
+
+
+@dataclass(frozen=True)
+class Candidate:
+    species_id: int
+    poke_id: int | None
+    score: float
+    contributions: dict       # component -> weighted value; they add up to the score
+    usage: Usage
+    lift: Lift
+    matchup: Matchup
+
+
+def _opt_int(v):
+    """int, or None for None / NaN / pd.NA (no pandas import)."""
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+class _Cell:
+    """The candidates and the team-independent component values of one regulation x band."""
+
+    def __init__(self, usage_rows: dict, n: int, top_meta: int):
+        self.n = n
+        # (member, appearances) most used first; ties by species_id, poke_id (unknown form last)
+        order = sorted(usage_rows.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1] is None, kv[0][1] or 0))
+        self.candidates = [(m, a) for m, a in order if a >= MIN_N]
+        species: dict = {}
+        for (s, _), a in usage_rows.items():
+            species[s] = species.get(s, 0) + a
+        top = sorted(species.items(), key=lambda kv: (-kv[1], kv[0]))[:top_meta]
+        self.meta = {s: a / n for s, a in top}              # opponent species -> usage share (weight)
+        self.lift: dict = {}                                 # species -> {species: (lift, teams_both)}
+        self.matchup: dict = {}                              # candidate species -> {opponent: (vs_expected, battles)}
+        self._matchups: dict = {}
+        self._base: dict = {}
+
+    def base(self, weights) -> list:
+        """[(member, appearances, weighted usage, weighted matchup)] of the candidates: the team-independent
+        part of the score, computed once per weights."""
+        key = (weights["usage"], weights["matchup"])
+        if key not in self._base:
+            self._base[key] = [(m, a, weights["usage"] * (a / self.n),
+                                weights["matchup"] * (self.matchup_of(m[0]).value or 0.0))
+                               for m, a in self.candidates]
+        return self._base[key]
+
+    def matchup_of(self, species_id: int) -> Matchup:
+        if species_id not in self._matchups:
+            rows = self.matchup.get(species_id, {})
+            opponents = [(o, w) for o, w in self.meta.items() if o != species_id]
+            pairs = [PairMatchup(o, rows[o][0], rows[o][1], w) for o, w in opponents if o in rows]
+            total, present = sum(w for _, w in opponents), sum(p.weight for p in pairs)
+            value = sum(p.weight * p.vs_expected for p in pairs) / present if present > 0 else None
+            coverage = present / total if total > 0 else 0.0
+            self._matchups[species_id] = Matchup(value, coverage, coverage < MIN_MATCHUP_COVERAGE, pairs,
+                                                 [o for o, _ in opponents if o not in rows])
+        return self._matchups[species_id]
+
+
+class ComponentTables:
+    """The component tables of every regulation x band, indexed once.
+
+    usage:   regulation, rating_band, species_id, poke_id, appearances, player_battles (the usage component;
+             rows of one member with several form_basis are added up)
+    lift:    regulation, rating_band, species_a_id, species_b_id, teams_both, lift (pairs, either order)
+    matchup: regulation, rating_band, species_a_id, species_b_id, battles, win_rate_vs_expected (ordered
+             pairs, a = the candidate's team; only rows against a top_meta opponent are kept)
+    """
+
+    def __init__(self, usage, lift, matchup, *, top_meta: int = TOP_META):
+        rows: dict = {}
+        n: dict = {}
+        for reg, band, s, p, a, pb in zip(usage["regulation"], usage["rating_band"], usage["species_id"],
+                                          usage["poke_id"], usage["appearances"], usage["player_battles"]):
+            cell = rows.setdefault((reg, band), {})
+            m = (int(s), _opt_int(p))
+            cell[m] = cell.get(m, 0) + int(a)
+            n[(reg, band)] = int(pb)
+        self.cells = {key: _Cell(r, n[key], top_meta) for key, r in rows.items()}
+        for reg, band, a, b, teams, value in zip(lift["regulation"], lift["rating_band"], lift["species_a_id"],
+                                                 lift["species_b_id"], lift["teams_both"], lift["lift"]):
+            cell = self.cells.get((reg, band))
+            if cell is None or int(teams) < MIN_N:
+                continue
+            cell.lift.setdefault(int(a), {})[int(b)] = (float(value), int(teams))
+            cell.lift.setdefault(int(b), {})[int(a)] = (float(value), int(teams))
+        for reg, band, a, b, battles, vs in zip(matchup["regulation"], matchup["rating_band"], matchup["species_a_id"],
+                                                matchup["species_b_id"], matchup["battles"], matchup["win_rate_vs_expected"]):
+            cell = self.cells.get((reg, band))
+            if cell is None or int(battles) < MIN_N or int(b) not in cell.meta:
+                continue
+            cell.matchup.setdefault(int(a), {})[int(b)] = (float(vs), int(battles))
+
+
+def _lift_sums(cell: _Cell, taken: set) -> dict:
+    total: dict = {}
+    for s in taken:
+        for cand, (value, _) in cell.lift.get(s, {}).items():
+            total[cand] = total.get(cand, 0.0) + (value - 1.0)
+    return total
+
+
+def _contributions(usage: float, lift: float, matchup: float | None, weights) -> dict:
+    return {"usage": weights["usage"] * usage, "lift": weights["lift"] * lift,
+            "matchup": weights["matchup"] * (matchup if matchup is not None else 0.0)}
+
+
+def rank(team, regulation: str, band: str, *, tables: ComponentTables, weights=WEIGHTS) -> list:
+    """Every candidate member, best first (the fast path the evaluator uses; same order as recommend)."""
+    return [m for _, m, _, _ in _scored(team, regulation, band, tables, weights)[2]]
+
+
+def _scored(team, regulation, band, tables, weights):
+    """(cell, taken species, [(score, member, appearances, lift sum)] best first; ties by usage, species_id,
+    poke_id with the unknown form last)."""
+    cell = tables.cells.get((regulation, band))
+    if cell is None:
+        return None, set(), []
+    taken = {int(m[0]) for m in team}
+    lifts = _lift_sums(cell, taken)
+    scored, w_lift = [], weights["lift"]
+    for m, a, usage, matchup in cell.base(weights):
+        if m[0] in taken:
+            continue
+        lift = lifts.get(m[0], 0.0)
+        scored.append((usage + w_lift * lift + matchup, m, a, lift))      # = sum of _contributions, same order
+    scored.sort(key=lambda r: (-r[0], -r[2], r[1][0], r[1][1] is None, r[1][1] or 0))
+    return cell, taken, scored
+
+
+def recommend(team, regulation: str, band: str, k: int | None = 10, *, tables: ComponentTables,
+              weights=WEIGHTS) -> list:
+    """The k best candidates (all when k is None) with their per-component scores and n. An unknown
+    regulation or band gives []."""
+    cell, taken, scored = _scored(team, regulation, band, tables, weights)
+    out = []
+    for _, m, a, lift in scored if k is None else scored[:k]:
+        pairs = [PairLift(s, *cell.lift[m[0]][s]) for s in sorted(taken) if s in cell.lift.get(m[0], {})]
+        matchup = cell.matchup_of(m[0])
+        contributions = _contributions(a / cell.n, lift, matchup.value, weights)
+        out.append(Candidate(m[0], m[1], sum(contributions.values()), contributions,
+                             Usage(a / cell.n, a, cell.n), Lift(lift, pairs), matchup))
+    return out
