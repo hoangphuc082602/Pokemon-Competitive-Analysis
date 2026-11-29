@@ -131,7 +131,7 @@ Python · pandas · NumPy · PyArrow / Parquet · SQLAlchemy + PyMySQL · MySQL 
 │   ├── analytics/         # aggregates (usage, Tera, partners, trend), dimension tables, MySQL writer
 │   ├── models/            # build_pokemon(): final stats from species + nature + EV / IV
 │   ├── services/          # team persistence (save / load teams)
-│   ├── recommendation/    # rule-based role recommender (early prototype); Word2Vec baseline training (train_word2vec); recommender component tables (components: usage per regulation × band, #50); evaluator (evaluation: temporal split, team dedup, leave-one-out Hit@10 / MRR, #51)
+│   ├── recommendation/    # rule-based role recommender (early prototype); Word2Vec baseline training (train_word2vec); recommender component tables (components: usage per regulation × band, #50); evaluator (evaluation: temporal split, team dedup, leave-one-out Hit@10 / MRR of the popularity, lift and Word2Vec baselines, #51, #52)
 │   ├── ml/                # team feature helpers
 │   ├── untils/            # shared constants
 │   └── test/              # pytest suite
@@ -293,7 +293,7 @@ Recommender usage component (#50; writes `recommendation_usage_component.parquet
 python -m python.recommendation.components --output-dir data/output --out data/aggregates
 ```
 
-Recommender evaluation, popularity baseline (#51): temporal split by week within each regulation (train 70% / validation / test 15% of the battles), identical teams of one player counted once, leave-one-out Hit@10 and MRR per regulation × rating band with the test size; cells under 100 test teams are listed as skipped. Each step is cached in `--work` and reused on the next run (`--fresh` starts again); writes `evaluation_popularity.md` and `.csv` there:
+Recommender evaluation, baselines (#51, #52): temporal split by week within each regulation (train 70% / validation / test 15% of the battles), identical teams of one player counted once, leave-one-out Hit@10 and MRR per regulation × rating band with the test size; cells under 100 test teams are listed as skipped. Three baselines, each trained on the train weeks only, are scored on the same queries and shown side by side: popularity (usage in the regulation and band), lift (sum of the species-level co-occurrence lift with the chosen members; pairs on fewer than 100 teams never contribute; lift is not synergy) and Word2Vec (similarity to the chosen members, one model per regulation trained on the kept train teams with `train_word2vec`; a baseline, not a validated recommender). Each step is cached in `--work` and reused on the next run (`--fresh` starts again; a work dir from before #52 asks for it); `--scorers` picks a subset. Writes `evaluation_baselines.md` and `.csv` (one row per scorer × regulation × band) there:
 
 ```bash
 python -m python.recommendation.evaluation --output-dir data/output --work data/aggregates/evaluation
