@@ -143,17 +143,22 @@ def parse_members(members: str) -> tuple:
 
 
 # --- scorers ---------------------------------------------------------------------------------------------------
-def popularity_scorer(component: pd.DataFrame) -> Scorer:
-    """Ranks candidates by usage (appearances) in the regulation and band of the usage component, whatever
-    the team; ties by species_id then poke_id (unknown form last). A cell absent from the component ranks
-    nothing."""
+def _members_by_usage(component: pd.DataFrame) -> dict:
+    """(regulation, band) -> members of the usage component, most appearances first; ties by species_id then
+    poke_id (unknown form last)."""
     c = component.assign(pid=component["poke_id"].astype("Float64"))
     g = c.groupby(["regulation", "rating_band", "species_id", "pid"], dropna=False)["appearances"].sum().reset_index()
     g = g.sort_values(["regulation", "rating_band", "appearances", "species_id", "pid"],
                       ascending=[True, True, False, True, True], na_position="last")
-    ranking = {}
-    for (reg, band), cell in g.groupby(["regulation", "rating_band"], sort=False):
-        ranking[(reg, band)] = [(int(s), None if pd.isna(p) else int(p)) for s, p in zip(cell["species_id"], cell["pid"])]
+    return {(reg, band): [(int(s), None if pd.isna(p) else int(p)) for s, p in zip(cell["species_id"], cell["pid"])]
+            for (reg, band), cell in g.groupby(["regulation", "rating_band"], sort=False)}
+
+
+def popularity_scorer(component: pd.DataFrame) -> Scorer:
+    """Ranks candidates by usage (appearances) in the regulation and band of the usage component, whatever
+    the team; ties by species_id then poke_id (unknown form last). A cell absent from the component ranks
+    nothing."""
+    ranking = _members_by_usage(component)
 
     def scorer(team, regulation, band):
         return ranking.get((regulation, band), [])
