@@ -132,7 +132,7 @@ def test_exported_files_hold_only_allow_listed_keys(exported):
 
 def test_manifest_counts_and_sizes_match_the_files(exported):
     out, manifest = exported
-    assert manifest["schema_version"] == 6 and manifest["min_n"] == 100
+    assert manifest["schema_version"] == 7 and manifest["min_n"] == 100
     on_disk = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert on_disk == manifest
     for f in manifest["datasets"]["team_usage"]:
@@ -641,7 +641,7 @@ def test_missing_tera_and_trend_tables_remove_stale_files(tmp_path):
         (out / d).mkdir(parents=True)
         (out / d / f"{REG}__all.json").write_text("{}", encoding="utf-8")
     manifest = export(_write(tmp_path), out)
-    assert manifest["datasets"]["tera"] == [] and manifest["schema_version"] == 6
+    assert manifest["datasets"]["tera"] == [] and manifest["schema_version"] == 7
     assert not any((out / d / f"{REG}__all.json").exists() for d in ("tera", "trend"))
 
 
@@ -688,3 +688,112 @@ def test_regulations_carry_the_dim_regulation_label(tmp_path):
 
 def test_without_dim_regulation_the_label_follows_the_same_mapping(tmp_path):
     assert export(_write(tmp_path), tmp_path / "web")["regulations"][0]["label"] == "Reg G 2024"
+
+
+# ---- Recommendation dataset (#56): component tables + weights per regulation x band, for the scorer in Pyodide ----
+
+def _recommendation(out, manifest, band):
+    entry = next(f for f in manifest["datasets"]["recommendation"] if f["rating_band"] == band)
+    return entry, json.loads((out / entry["path"]).read_text(encoding="utf-8"))
+
+
+def test_export_writes_the_recommendation_dataset_and_its_manifest_entry(exported_pairs):
+    from python.recommendation.scorer import TOP_META, WEIGHTS
+    out, manifest = exported_pairs
+    assert [(f["rating_band"], f["path"]) for f in manifest["datasets"]["recommendation"]] == \
+           [("all", f"recommendation/{REG}__all.json"), ("1500_plus", f"recommendation/{REG}__1500_plus.json")]
+    entry, data = _recommendation(out, manifest, "all")
+    assert list(data) == ["regulation", "rating_band", "version_group", "player_battles", "min_n", "top_meta", "weights",
+                          "species", "usage", "meta", "lift", "matchup"]
+    assert (data["regulation"], data["rating_band"], data["version_group"], data["player_battles"], data["min_n"]) == \
+           (REG, "all", "scarlet-violet", 1000, 100)
+    assert data["weights"] == dict(WEIGHTS) and data["top_meta"] == TOP_META
+    assert entry["rows"] == len(data["usage"]["species_id"]) and entry["bytes"] == (out / entry["path"]).stat().st_size
+
+
+def test_recommendation_members_add_up_their_form_basis_rows_and_hide_n_below_100(exported_pairs):
+    _, data = _recommendation(*exported_pairs, "all")
+    u = data["usage"]
+    assert list(u) == ["species_id", "poke_id", "label", "appearances"]
+    members = {(s, p): (label, a) for s, p, label, a in zip(*u.values())}
+    assert members == {(727, 727): ("Incineroar", 300), (898, 10193): ("Calyrex-Shadow", 200),
+                       (892, 10191): ("Urshifu-Rapid-Strike", 150), (892, None): ("Urshifu (form unknown)", 120),
+                       (493, None): ("Arceus (form unknown)", 100)}            # Calyrex-Ice 99, Rare 99: hidden
+    assert u["appearances"] == sorted(u["appearances"], reverse=True)
+
+
+def test_recommendation_meta_is_species_totals_with_hidden_forms_counted(exported_pairs):
+    _, data = _recommendation(*exported_pairs, "all")
+    assert dict(zip(data["meta"]["species_id"], data["meta"]["appearances"])) == \
+           {727: 300, 898: 299, 892: 270, 493: 100, 1: 99}            # Calyrex-Ice counted; Rare kept: as the evaluator
+    assert data["species"] == {"Arceus": 493, "Calyrex": 898, "Incineroar": 727, "Rare": 1, "Urshifu": 892}
+
+
+def test_recommendation_pairs_below_100_are_not_exported(exported_pairs):
+    _, data = _recommendation(*exported_pairs, "all")
+    lift = list(zip(*data["lift"].values()))
+    assert list(data["lift"]) == ["species_a_id", "species_b_id", "teams_both", "lift"]
+    assert sorted(lift) == [(727, 892, 150, 1.85185), (898, 892, 120, 1.48637)]       # Calyrex-Incineroar: 99 teams
+    assert list(data["matchup"]) == ["species_a_id", "species_b_id", "battles", "win_rate_vs_expected"]
+    assert sorted(zip(*data["matchup"].values())) == [(727, 892, 200, 0.05), (892, 727, 200, -0.05)]   # vs Calyrex: 99
+    _, top = _recommendation(*exported_pairs, "1500_plus")
+    assert list(zip(*top["lift"].values())) == [(727, 892, 100, 3.33333)]              # band kept separate
+
+
+def test_the_exported_dataset_scores_like_the_scorer_on_the_full_tables(exported_pairs, tmp_path):
+    from python.recommendation import recommend_facade
+    from python.recommendation.scorer import ComponentTables, recommend
+    out, manifest = exported_pairs
+    agg = tmp_path / "agg"
+    u = pd.read_parquet(agg / "pokemon_usage_stats.parquet")
+    tables = ComponentTables(u, pd.read_parquet(agg / "pokemon_partner_stats.parquet"),
+                             pd.read_parquet(agg / "pokemon_matchup_stats.parquet"))
+    _, data = _recommendation(out, manifest, "all")
+    recommend_facade.load_dataset_json(json.dumps(data))
+    for team in ([], [(727, 727)], [(892, None)]):
+        got = json.loads(recommend_facade.recommend_json(json.dumps({"regulation": REG, "rating_band": "all",
+                                                                     "team": team, "k": None})))["candidates"]
+        want = recommend(team, REG, "all", k=None, tables=tables)
+        assert [(c["species_id"], c["poke_id"]) for c in got] == [(c.species_id, c.poke_id) for c in want]
+        assert [c["score"] for c in got] == pytest.approx([c.score for c in want], abs=1e-4)
+        assert [(c["matchup"]["coverage"], c["matchup"]["missing"]) for c in got] ==                [(pytest.approx(c.matchup.coverage), c.matchup.missing) for c in want]
+
+
+def _relabel(agg, regulation):
+    """Every aggregate table of _write / _write_pairs moved to another regulation id."""
+    for t in ("pokemon_usage_stats", "pokemon_partner_stats", "pokemon_matchup_stats"):
+        pd.read_parquet(agg / f"{t}.parquet").assign(regulation=regulation).to_parquet(agg / f"{t}.parquet", index=False)
+    totals = pd.read_csv(agg / "regulation_totals.csv").assign(regulation=regulation)
+    totals.to_csv(agg / "regulation_totals.csv", index=False)
+
+
+def test_an_unmapped_regulation_fails_the_export_without_writing(tmp_path):
+    agg, out = _write_pairs(_write(tmp_path)), tmp_path / "web"
+    _relabel(agg, "gen8vgc2022regz")                                           # no learnset version group
+    with pytest.raises(ExportError, match="gen8vgc2022regz.*version group"):
+        export(agg, out)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("table", ["pokemon_partner_stats", "pokemon_matchup_stats"])
+def test_a_regulation_without_component_rows_fails_the_export(tmp_path, table):
+    agg, out = _write_pairs(_write(tmp_path)), tmp_path / "web"
+    pd.read_parquet(agg / f"{table}.parquet").assign(regulation="gen9vgc2023regd").to_parquet(
+        agg / f"{table}.parquet", index=False)                                 # stale: built before REG was parsed
+    with pytest.raises(ExportError, match=f"{table}.*{REG}"):
+        export(agg, out)
+    assert not out.exists()
+
+
+def test_one_missing_component_table_fails_and_both_missing_give_an_empty_dataset(tmp_path):
+    agg = _write_pairs(_write(tmp_path))
+    (agg / "pokemon_matchup_stats.parquet").unlink()
+    with pytest.raises(ExportError, match="pokemon_matchup_stats"):
+        export(agg, tmp_path / "web")
+    (agg / "pokemon_partner_stats.parquet").unlink()
+    out = tmp_path / "web2"
+    stale = out / "recommendation" / f"{REG}__all.json"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("{}", encoding="utf-8")
+    assert export(agg, out)["datasets"]["recommendation"] == []
+    assert not stale.exists()

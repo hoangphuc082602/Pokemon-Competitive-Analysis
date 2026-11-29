@@ -16,6 +16,12 @@ Reads pokemon_usage_stats (Parquet, in batches; CSV fallback in chunks) and regu
                                            (pokemon_usage_monthly; 'unknown' month left out)
     tera/<regulation>__<band>.json         per species: Tera rate, win rate with / without Tera and each vs the band
                                            baseline, Tera type split (pokemon_tera_summary, pokemon_tera_types)
+    recommendation/<regulation>__<band>.json  the component tables and weights of the hybrid scorer (#56,
+                                           python.recommendation.scorer, run in the browser through Pyodide): usage
+                                           members (form_basis rows of one species_id x poke_id added up, as the
+                                           scorer does), the TOP_META species totals (meta opponents, hidden forms
+                                           counted, as in the evaluator), lift pairs and matchups against the meta with n >= 100. The export
+                                           fails when a regulation has no version group or no component rows.
 Partners, matchups, trend and Tera are species level (all forms together), as built by partner_stats / matchup_stats /
 usage_trend / tera_stats; when those tables are absent their datasets are empty. Lift is co-occurrence, not synergy;
 matchups are about teams containing the species, not about the species on the field. Tail months stay in the trend
@@ -47,8 +53,10 @@ import pyarrow.parquet as pq
 
 from python.analytics.dim_tables import parse_regulation
 from python.analytics.pokemon_usage import wilson
+from python.analytics.regulation_sources import UnmappedRegulationError, version_group
+from python.recommendation import scorer
 
-SCHEMA_VERSION = 6              # v6: species_forms with poke_id, typing and base stats (#25); v5: baselines for trend + Tera, unrated share (BR-11); v4: trend + tera datasets (#14); v3: partners + matchups (#13); v2: one row per form (#24)
+SCHEMA_VERSION = 7              # v7: recommendation dataset (#56); v6: species_forms with poke_id, typing and base stats (#25); v5: baselines for trend + Tera, unrated share (BR-11); v4: trend + tera datasets (#14); v3: partners + matchups (#13); v2: one row per form (#24)
 MIN_N = 100
 KEYS = ["regulation", "rating_band", "species_id", "species", "poke_id", "form", "form_basis"]
 NO_FORM = -1                     # poke_id of unobserved / species_only rows while grouping (NULL in the output)
@@ -83,6 +91,11 @@ MASTER_FILES = ("stats_raw.csv", "pokemon_type_raw.csv", "data_type.csv")   # cr
 TOP_PARTNERS = 12              # most frequent partners kept per species
 TOP_OPPONENTS = 8               # matchups kept per species at each end of z_vs_expected
 FORBIDDEN = re.compile(r"user|replay|battle_id|player_side|^side$|^p[12]_|rating_before|nickname|pokemon_name", re.I)
+REC_COMPONENTS = {"pokemon_partner_stats": ("teams_both", "lift"),
+                  "pokemon_matchup_stats": ("battles", "win_rate_vs_expected")}
+REC_FILE_COLUMNS = ["regulation", "rating_band", "version_group", "player_battles", "min_n", "top_meta", "weights",
+                    "species", "usage", "meta", "lift", "matchup"]
+REC_KEYS = ["regulation", "rating_band", "species_id", "species", "poke_id"]
 BAND_ORDER = ["all", "below_1200", "1200_1399", "1400_1499", "1500_plus", "unknown"]
 
 
@@ -365,6 +378,121 @@ def _write_pair_files(out: Path, dataset: str, d: pd.DataFrame | None, columns: 
     return files
 
 
+def _component_rows(agg: Path, table: str, batch_size: int) -> tuple[pd.DataFrame, set[str]] | None:
+    """(pairs with n >= MIN_N, every regulation with a row before the n filter) of a component table; None if absent."""
+    n_col, value = REC_COMPONENTS[table]
+    columns = PAIR_KEYS + [n_col, value]
+    batches = _batches(agg, table, columns, batch_size)
+    if batches is None:
+        return None
+    seen, parts = set(), []
+    for df in batches:
+        seen |= set(df["regulation"].astype(str))
+        parts.append(df[pd.to_numeric(df[n_col]) >= MIN_N])
+    df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=columns)
+    df = df[columns].astype({"regulation": str, "rating_band": str, "species_a": str, "species_b": str,
+                             "species_a_id": "int64", "species_b_id": "int64", n_col: "int64", value: float})
+    return df, seen
+
+
+def recommendation_tables(agg: Path, regulations, batch_size: int = 500_000) -> dict | None:
+    """Inputs of the recommendation dataset: {"members", "forms", "lift", "matchup"}; None when neither component table
+    was built (the dataset is then empty, like partners / matchups). Fails (ExportError) when only one was built, when
+    a regulation has no game data source (version group, regulation_sources) or has no row in a component table
+    (stale aggregates): a gap is never exported silently."""
+    comps = {t: _component_rows(agg, t, batch_size) for t in REC_COMPONENTS}
+    if all(c is None for c in comps.values()):
+        return None
+    for t, c in comps.items():
+        if c is None:
+            raise ExportError(f"{t} not found in {agg}: the recommendation dataset needs every component table")
+    for reg in regulations:
+        try:
+            version_group(reg)
+        except UnmappedRegulationError as e:
+            raise ExportError(str(e)) from e
+        for t, (_, seen) in comps.items():
+            if reg not in seen:
+                raise ExportError(f"{t} has no row for regulation {reg}: rebuild it before the export")
+    parts, forms = [], {}
+    for df in _usage_batches(agg, batch_size):
+        parts.append(df.groupby(REC_KEYS, as_index=False)["appearances"].sum())
+        forms.update({int(p): str(f) for p, f in zip(df["poke_id"], df["form"]) if p != NO_FORM and f})
+    members = pd.concat(parts, ignore_index=True).groupby(REC_KEYS, as_index=False)["appearances"].sum()
+    return {"members": members, "forms": forms, "lift": comps["pokemon_partner_stats"][0],
+            "matchup": comps["pokemon_matchup_stats"][0]}
+
+
+def _cell(df: pd.DataFrame, reg: str, band: str) -> pd.DataFrame:
+    return df[(df["regulation"] == reg) & (df["rating_band"] == band)]
+
+
+def recommendation_payload(reg: str, band: str, player_battles: int, rec: dict) -> dict | None:
+    """The dataset of one regulation x band, columnar (the scorer reads column mappings); None without a candidate.
+    usage: members with >= MIN_N appearances (the scorer's candidates), most used first. meta: the scorer.TOP_META
+    most-used species with their totals, hidden forms counted, even a species below MIN_N: exactly what the scorer
+    takes from the full usage table, so coverage and missing match the evaluator (a weight, never shown as a
+    metric; no matchup pair against such a species can reach MIN_N battles). lift: pairs touching
+    a candidate species; matchup: a candidate species against a meta species; both with n >= MIN_N."""
+    m = _cell(rec["members"], reg, band)
+    cand = m[m["appearances"] >= MIN_N].assign(unknown=lambda d: d["poke_id"] == NO_FORM)
+    if cand.empty:
+        return None
+    cand = cand.sort_values(["appearances", "species_id", "unknown", "poke_id"], ascending=[False, True, True, True])
+    totals = sorted(((int(a), int(s)) for s, a in m.groupby("species_id")["appearances"].sum().items()),
+                    key=lambda t: (-t[0], t[1]))[:scorer.TOP_META]
+    meta = [(s, a) for a, s in totals]
+    cand_species, meta_species = set(cand["species_id"].astype(int)), {s for s, _ in meta}
+    lift = _cell(rec["lift"], reg, band)
+    lift = lift[lift["species_a_id"].isin(cand_species) | lift["species_b_id"].isin(cand_species)]
+    lift = lift.sort_values(["species_a_id", "species_b_id"])
+    mu = _cell(rec["matchup"], reg, band)
+    mu = mu[mu["species_a_id"].isin(cand_species) & mu["species_b_id"].isin(meta_species)]
+    mu = mu.sort_values(["species_a_id", "species_b_id"])
+    check_columns(list(cand.columns) + list(lift.columns) + list(mu.columns), "recommendation rows")
+    # species name -> id of every species the page can meet in this file (a team member is matched by species name)
+    used = cand_species | meta_species
+    species = {str(n): int(i) for n, i in zip(m["species"], m["species_id"]) if int(i) in used}
+    for a, b, ia, ib in zip(lift["species_a"], lift["species_b"], lift["species_a_id"], lift["species_b_id"]):
+        species.setdefault(str(a), int(ia))
+        species.setdefault(str(b), int(ib))
+    labels = [f"{sp} (form unknown)" if int(pid) == NO_FORM else _label(str(sp), int(pid), rec["forms"].get(int(pid), ""), "listed")
+              for sp, pid in zip(cand["species"], cand["poke_id"])]
+    ints = lambda col: [int(v) for v in col]
+    floats = lambda col: [round(float(v), 5) for v in col]
+    payload = {
+        "regulation": reg, "rating_band": band, "version_group": version_group(reg), "player_battles": int(player_battles),
+        "min_n": MIN_N, "top_meta": scorer.TOP_META, "weights": dict(scorer.WEIGHTS),
+        "species": dict(sorted(species.items())),
+        "usage": {"species_id": ints(cand["species_id"]),
+                  "poke_id": [None if int(v) == NO_FORM else int(v) for v in cand["poke_id"]],
+                  "label": labels, "appearances": ints(cand["appearances"])},
+        "meta": {"species_id": [s for s, _ in meta], "appearances": [a for _, a in meta]},
+        "lift": {"species_a_id": ints(lift["species_a_id"]), "species_b_id": ints(lift["species_b_id"]),
+                 "teams_both": ints(lift["teams_both"]), "lift": floats(lift["lift"])},
+        "matchup": {"species_a_id": ints(mu["species_a_id"]), "species_b_id": ints(mu["species_b_id"]),
+                    "battles": ints(mu["battles"]), "win_rate_vs_expected": floats(mu["win_rate_vs_expected"])},
+    }
+    if list(payload) != REC_FILE_COLUMNS:
+        raise ExportError("recommendation file keys are not the allow-list")
+    return payload
+
+
+def _write_recommendation_files(out: Path, rec: dict | None, usage: pd.DataFrame) -> list[dict]:
+    files = []
+    if rec is None:
+        return files
+    for (reg, band), g in usage.groupby(["regulation", "rating_band"], sort=False):
+        payload = recommendation_payload(reg, band, int(g["player_battles"].iloc[0]), rec)
+        if payload is None:
+            continue
+        rel = f"recommendation/{reg}__{band}.json"
+        files.append({"regulation": reg, "rating_band": band, "path": rel, "rows": len(payload["usage"]["species_id"]),
+                      "bytes": _write_json(out / rel, payload)})
+    files.sort(key=lambda f: (f["regulation"], _band_key(f["rating_band"])))
+    return files
+
+
 def has_master(master: Path | None) -> bool:
     return master is not None and all((Path(master) / f).exists() for f in MASTER_FILES)
 
@@ -475,7 +603,8 @@ def export(agg: Path, out: Path, batch_size: int = 500_000, snapshot_date: str |
     partners, matchups = partner_lists(agg, batch_size), matchup_lists(agg, batch_size)
     trend, tera = trend_series(agg, batch_size), tera_tables(agg, batch_size)
     mapping = species_forms(usage, form_master(master))
-    for dataset in ("team_usage", "partners", "matchups", "trend", "tera"):   # files of an earlier export would be deployed but unlisted
+    rec = recommendation_tables(agg, sorted(usage["regulation"].unique()), batch_size)
+    for dataset in ("team_usage", "partners", "matchups", "trend", "tera", "recommendation"):   # files of an earlier export would be deployed but unlisted
         for old in (out / dataset).glob("*.json"):
             old.unlink()
     files = []
@@ -519,7 +648,8 @@ def export(agg: Path, out: Path, batch_size: int = 500_000, snapshot_date: str |
         "datasets": {"team_usage": files, "species_forms": forms_file,
                      "partners": _write_pair_files(out, "partners", partners, PARTNER_COLUMNS, "partners"),
                      "matchups": _write_pair_files(out, "matchups", matchups, OPPONENT_COLUMNS, "opponents"),
-                     "trend": _write_trend_files(out, trend), "tera": _write_tera_files(out, tera, baselines)},
+                     "trend": _write_trend_files(out, trend), "tera": _write_tera_files(out, tera, baselines),
+                     "recommendation": _write_recommendation_files(out, rec, usage)},
     }
     _write_json(out / "manifest.json", manifest)
     return manifest
@@ -573,6 +703,13 @@ def main(argv=None) -> int:
               + ("" if fs else f" (table not found in --agg: run {job})"))
         print(f"  checks: {len(items):,} {key}, every n >= {MIN_N}: {all(i['n'] >= MIN_N for i in items)}; "
               f"one file per regulation x band: {len({(f['regulation'], f['rating_band']) for f in fs}) == len(fs)}")
+    rec = m["datasets"]["recommendation"]
+    cands = [a for f in rec for a in json.loads((args.out / f["path"]).read_text(encoding="utf-8"))["usage"]["appearances"]]
+    print(f"recommendation: {len(rec)} files, {len(cands):,} candidates, {sum(f['bytes'] for f in rec) / 1024:,.1f} KiB, "
+          f"largest {max((f['bytes'] for f in rec), default=0) / 1024:,.1f} KiB"
+          + ("" if rec else " (pokemon_partner_stats / pokemon_matchup_stats not found in --agg)"))
+    print(f"  checks: every candidate n >= {MIN_N}: {all(a >= MIN_N for a in cands)}; "
+          f"one file per regulation x band: {len({(f['regulation'], f['rating_band']) for f in rec}) == len(rec)}")
     tails = {}
     for f in m["datasets"]["trend"]:
         for mo in json.loads((args.out / f["path"]).read_text(encoding="utf-8"))["months"]:

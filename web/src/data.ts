@@ -1,7 +1,7 @@
 // Typed loaders and selectors for the static data written by python/analytics/export_web.py.
 // The browser only displays already-correct rows: one regulation x one rating band at a time, never combined.
 
-export const SCHEMA_VERSION = 6;   // v6: species_forms with poke_id, typing, base stats (#25); v5: band baselines for trend + tera, unrated share; v4: trend + tera (#14); v3: partners + matchups (#13); v2: one row per form (#24); v1 was species level
+export const SCHEMA_VERSION = 7;   // v7: recommendation dataset (#56); v6: species_forms with poke_id, typing, base stats (#25); v5: band baselines for trend + tera, unrated share; v4: trend + tera (#14); v3: partners + matchups (#13); v2: one row per form (#24); v1 was species level
 
 export interface FileEntry {
   regulation: string;
@@ -35,6 +35,7 @@ export interface Manifest {
     matchups: FileEntry[];
     trend: FileEntry[];
     tera: FileEntry[];
+    recommendation: FileEntry[];   // recommend.ts (#56)
   };
 }
 
@@ -193,7 +194,17 @@ export class DataError extends Error {
 
 export type FetchJson = (url: string) => Promise<unknown>;
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+/** Display name of a rating band. */
+export const BAND_LABEL: Record<string, string> = {
+  all: "All players",
+  below_1200: "Below 1200",
+  "1200_1399": "1200–1399",
+  "1400_1499": "1400–1499",
+  "1500_plus": "1500+",
+  unknown: "Unrated",
+};
 
 export function parseManifest(json: unknown): Manifest {
   if (!isObject(json) || typeof json.schema_version !== "number") {
@@ -206,7 +217,7 @@ export function parseManifest(json: unknown): Manifest {
   const datasets = json.datasets;
   if (!Array.isArray(json.regulations) || !Array.isArray(json.bands) || !isObject(datasets)
       || !Array.isArray(datasets.team_usage) || !Array.isArray(datasets.partners) || !Array.isArray(datasets.matchups)
-      || !Array.isArray(datasets.trend) || !Array.isArray(datasets.tera)) {
+      || !Array.isArray(datasets.trend) || !Array.isArray(datasets.tera) || !Array.isArray(datasets.recommendation)) {
     throw new DataError("invalid", "manifest.json is missing regulations, bands or datasets");
   }
   return json as unknown as Manifest;

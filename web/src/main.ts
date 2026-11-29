@@ -35,17 +35,10 @@ import {
   type TeraFile,
   type TrendFile,
   type UsageRow,
+  BAND_LABEL,
 } from "./data";
 
 const BASE = `${import.meta.env.BASE_URL}data/`;
-const BAND_LABEL: Record<string, string> = {
-  all: "All players",
-  below_1200: "Below 1200",
-  "1200_1399": "1200–1399",
-  "1400_1499": "1400–1499",
-  "1500_plus": "1500+",
-  unknown: "Unrated",
-};
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const regSel = $<HTMLSelectElement>("regulation");

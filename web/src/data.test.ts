@@ -52,6 +52,7 @@ const manifest = (over: Record<string, unknown> = {}) => ({
     matchups: [{ regulation: "regA", rating_band: "1500_plus", path: "matchups/regA__1500_plus.json", rows: 1, bytes: 10 }],
     trend: [{ regulation: "regA", rating_band: "1500_plus", path: "trend/regA__1500_plus.json", rows: 1, bytes: 10 }],
     tera: [{ regulation: "regA", rating_band: "1500_plus", path: "tera/regA__1500_plus.json", rows: 1, bytes: 10 }],
+    recommendation: [{ regulation: "regA", rating_band: "all", path: "recommendation/regA__all.json", rows: 1, bytes: 10 }],
   },
   ...over,
 });
@@ -272,6 +273,11 @@ describe("monthly trend", () => {
     rows: [{ species_id: 727, species: "Incineroar",
              points: [point("2024-01", 0.4), point("2024-03", 0.3), point("2024-04", 0.1)] }],   // 2024-02: n < 100
   };
+
+  it("requires the recommendation dataset of a v7 manifest", () => {
+    const { recommendation: _r, ...rest } = manifest().datasets;
+    expect(() => parseManifest(manifest({ datasets: rest }))).toThrow(expect.objectContaining({ code: "invalid" }));
+  });
 
   it("requires the trend and tera datasets of a v4 manifest", () => {
     const { trend: _t, ...rest } = manifest().datasets;

@@ -34,6 +34,7 @@ The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sq
   `observed` rows count only the teams where that form was revealed; they are labelled `<Form> (seen in battle)` and stay
   separate from the `listed` row of the same form (e.g. `Zacian-Crowned` named at team preview), two populations never summed. `species_forms.json` (columns `species`, `form`,
   one row per exported form) is the join key for later form-level tables. Manifest `schema_version` 2.
+- **Recommendation dataset (#56, schema v7):** `recommendation/<regulation>__<band>.json` holds the hybrid scorer's inputs for one regulation × band: candidates (species/form, form_basis rows added up) with `n ≥ 100` appearances, the top-20 species totals as meta opponents (kept even below 100: an opponent weight, never shown as a metric, so coverage matches the evaluator), lift pairs (`n ≥ 100` teams) touching a candidate, matchups (`n ≥ 100` battles) of a candidate against a meta species, and the placeholder weights. Definitions of the components: the hybrid scorer section. Population: completed VGC battles, unit = player-battle; never summed across bands.
 - **Form typing and base stats (#25, schema v6):** `species_forms.json` adds `poke_id`, `type_1`, `type_2`, `hp`, `atk`,
   `def`, `spatk`, `spdef`, `spe` per form, from PokéAPI (mechanics, BR-16) joined on `poke_id` (never `species_id`: forms
   of one species differ, e.g. Urshifu Single / Rapid Strike). `unobserved` / `species_only` rows have no `poke_id` and get

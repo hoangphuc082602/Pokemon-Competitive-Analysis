@@ -101,3 +101,29 @@ def test_lift_with_the_chosen_members_moves_a_less_used_candidate_up():
     top = ranked[0]                                       # 0.2 + 2 x (0.4 + 0.2) = 1.4 against S3's 0.4
     assert top.lift.value == pytest.approx(0.6) and [p.species_id for p in top.lift.pairs] == [1, 2]
     assert ranked[-1].lift.value == pytest.approx(-0.5)   # lift below 1 pushes S4 down
+
+
+def _ranked(cands):
+    return [(c.species_id, c.poke_id, c.score, c.matchup.coverage, sorted(c.matchup.missing)) for c in cands]
+
+
+def test_meta_given_as_species_totals_scores_like_the_full_usage_table():
+    # The web export drops members below 100 appearances (BR-10) and sends the top species' totals as `meta` instead.
+    matchup = [(4, 1, 300, 0.02), (4, 3, 200, -0.01), (5, 3, 200, 0.03)]
+    full = _tables(USAGE, matchup=matchup)
+    kept = [r for r in USAGE if r[4] >= 100]                                           # S3 form unknown (50) dropped
+    meta = _cols([(REG, "all", 1, 600), (REG, "all", 3, 600), (REG, "all", 2, 500), (REG, "all", 4, 300),
+                  (REG, "all", 5, 200)], ["regulation", "rating_band", "species_id", "appearances"])
+    given = _tables(kept, matchup=matchup, meta=meta)
+    assert _ranked(recommend([(2, 2)], REG, "all", k=None, tables=given, weights=W)) == \
+        _ranked(recommend([(2, 2)], REG, "all", k=None, tables=full, weights=W))
+    without = _tables(kept, matchup=matchup)                                           # S3 would weigh 550, not 600
+    assert _ranked(recommend([(2, 2)], REG, "all", k=None, tables=without, weights=W)) != \
+        _ranked(recommend([(2, 2)], REG, "all", k=None, tables=full, weights=W))
+
+
+def test_meta_keeps_the_top_meta_most_used_species_of_the_cell_only():
+    meta = _cols([(REG, "all", 1, 600), (REG, "all", 2, 500), (REG, "all", 5, 200), (OTHER, "all", 4, 900)],
+                 ["regulation", "rating_band", "species_id", "appearances"])
+    c = _by_member(recommend([(9, 9)], REG, "all", k=None, tables=_tables(USAGE, meta=meta, top_meta=2), weights=W))
+    assert sorted(c[(4, 4)].matchup.missing) == [1, 2]                                 # S5 below the top 2, S4 other reg
