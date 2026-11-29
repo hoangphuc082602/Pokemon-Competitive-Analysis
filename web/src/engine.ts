@@ -17,6 +17,7 @@ import typeCalc from "../../python/calculations/type_calc.py?raw";
 import recInit from "../../python/recommendation/__init__.py?raw";
 import recFacade from "../../python/recommendation/recommend_facade.py?raw";
 import scorer from "../../python/recommendation/scorer.py?raw";
+import teamGaps from "../../python/recommendation/team_gaps.py?raw";
 import type { CalcResult } from "./calc";
 import type { Candidate, RecommendRequest } from "./recommend";
 import type { TeamSummary } from "./team-analysis";
@@ -42,6 +43,7 @@ export const ENGINE_FILES: Record<string, string> = {
   "python/recommendation/__init__.py": recInit,
   "python/recommendation/recommend_facade.py": recFacade,
   "python/recommendation/scorer.py": scorer,
+  "python/recommendation/team_gaps.py": teamGaps,
 };
 
 const HOME = "/home/pyodide";

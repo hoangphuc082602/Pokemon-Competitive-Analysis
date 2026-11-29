@@ -46,7 +46,7 @@ def test_component_contributions_are_returned_and_sum_to_the_score():
     assert c.matchup.value == pytest.approx(0.007 / 1.1)
     assert c.matchup.coverage == pytest.approx(1.1 / 1.9) and not c.matchup.low_coverage
     assert sorted(c.matchup.missing) == [3, 5]
-    assert c.contributions == pytest.approx({"usage": 0.3, "lift": 1.0, "matchup": 0.07 / 1.1})
+    assert c.contributions == pytest.approx({"usage": 0.3, "lift": 1.0, "matchup": 0.07 / 1.1, "gaps": 0.0})
     assert c.score == pytest.approx(sum(c.contributions.values()))
     assert c.score == pytest.approx(1.3 + 0.07 / 1.1)
     s5 = _by_member(recommend([(1, 1)], REG, "all", k=None, tables=tables, weights=W))[(5, 5)]

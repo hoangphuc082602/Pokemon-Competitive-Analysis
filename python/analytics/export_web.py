@@ -93,6 +93,8 @@ TOP_OPPONENTS = 8               # matchups kept per species at each end of z_vs_
 FORBIDDEN = re.compile(r"user|replay|battle_id|player_side|^side$|^p[12]_|rating_before|nickname|pokemon_name", re.I)
 REC_COMPONENTS = {"pokemon_partner_stats": ("teams_both", "lift"),
                   "pokemon_matchup_stats": ("battles", "win_rate_vs_expected")}
+# Components the web façade scores (recommend_facade has no mechanics yet, so the gaps weight of #54 is not exported).
+WEB_COMPONENTS = ("usage", "lift", "matchup")
 REC_FILE_COLUMNS = ["regulation", "rating_band", "version_group", "player_battles", "min_n", "top_meta", "weights",
                     "species", "usage", "meta", "lift", "matchup"]
 REC_KEYS = ["regulation", "rating_band", "species_id", "species", "poke_id"]
@@ -462,7 +464,7 @@ def recommendation_payload(reg: str, band: str, player_battles: int, rec: dict) 
     floats = lambda col: [round(float(v), 5) for v in col]
     payload = {
         "regulation": reg, "rating_band": band, "version_group": version_group(reg), "player_battles": int(player_battles),
-        "min_n": MIN_N, "top_meta": scorer.TOP_META, "weights": dict(scorer.WEIGHTS),
+        "min_n": MIN_N, "top_meta": scorer.TOP_META, "weights": {k: scorer.WEIGHTS[k] for k in WEB_COMPONENTS},
         "species": dict(sorted(species.items())),
         "usage": {"species_id": ints(cand["species_id"]),
                   "poke_id": [None if int(v) == NO_FORM else int(v) for v in cand["poke_id"]],

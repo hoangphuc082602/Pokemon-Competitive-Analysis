@@ -24,13 +24,15 @@ not in the master data): forms are kept apart, only the way the form is known (f
 A scorer is any callable (team members, regulation, rating band) -> candidates, best first. Baselines:
 popularity (usage in the cell), lift (species-level lift with the chosen members, pairs with n < 100 never
 contribute), Word2Vec (similarity to the chosen members, one model per regulation). Hybrid v1:
-python.recommendation.scorer (usage + lift + meta matchup, placeholder weights), the same code as recommend().
+python.recommendation.scorer (usage + lift + meta matchup + gaps, placeholder weights), the same code as recommend();
+the gaps component (#54) reads the calculator master data (--calc-master, calc_master.json).
 
     python -m python.recommendation.evaluation --output-dir data/output --work data/aggregates/evaluation
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 from collections import Counter, OrderedDict
@@ -229,10 +231,10 @@ def matchup_component(out_dir: Path, name_map: pd.DataFrame, battle_ids: Iterabl
 
 
 def hybrid_scorer(component: pd.DataFrame, pairs: pd.DataFrame, matchups: pd.DataFrame,
-                  weights: dict = WEIGHTS) -> Scorer:
-    """The hybrid v1 (python.recommendation.scorer.rank: usage + lift + meta matchup) on the train components,
-    in the order recommend() returns."""
-    tables = ComponentTables(component, pairs, matchups)
+                  weights: dict = WEIGHTS, *, mechanics: dict | None = None) -> Scorer:
+    """The hybrid (python.recommendation.scorer.rank: usage + lift + meta matchup, + gaps when the calculator
+    master data `mechanics` is given) on the train components, in the order recommend() returns."""
+    tables = ComponentTables(component, pairs, matchups, mechanics=mechanics)
 
     def scorer(team, regulation, band):
         return rank(team, regulation, band, tables=tables, weights=weights)
@@ -412,7 +414,8 @@ def baseline_report(ranks: pd.DataFrame, component: pd.DataFrame, k: int = 10, m
 
 
 def make_scorers(names: Sequence[str], component: pd.DataFrame, pairs: pd.DataFrame, teams: pd.DataFrame,
-                 word2vec_kw: dict | None = None, matchups: pd.DataFrame | None = None) -> dict:
+                 word2vec_kw: dict | None = None, matchups: pd.DataFrame | None = None,
+                 mechanics: dict | None = None) -> dict:
     """name -> scorer, every one trained on the train split only: popularity, lift and hybrid from the train
     components, Word2Vec from the kept train teams (train_corpus)."""
     unknown = sorted(set(names) - set(SCORERS))
@@ -422,14 +425,16 @@ def make_scorers(names: Sequence[str], component: pd.DataFrame, pairs: pd.DataFr
              "lift": lambda: lift_scorer(pairs, component),
              "word2vec": lambda: word2vec_scorer(train_corpus(teams), **(word2vec_kw or {})),
              "hybrid": lambda: hybrid_scorer(component, pairs, matchups if matchups is not None
-                                             else pd.DataFrame(columns=MATCHUP_COLUMNS), WEIGHTS)}
+                                             else pd.DataFrame(columns=MATCHUP_COLUMNS), WEIGHTS,
+                                             mechanics=mechanics)}
     return {name: build[name]() for name in names}
 
 
 def evaluate(out_dir: Path, name_map: pd.DataFrame, train_frac: float = 0.7, test_frac: float = 0.15,
              split: str = "test", k: int = 10, min_test: int = 100, scorers: Sequence[str] = SCORERS,
-             word2vec_kw: dict | None = None) -> Evaluation:
-    """The baselines and the hybrid, end to end, in memory (the CLI runs the same steps with a resumable work dir)."""
+             word2vec_kw: dict | None = None, mechanics: dict | None = None) -> Evaluation:
+    """The baselines and the hybrid, end to end, in memory (the CLI runs the same steps with a resumable work dir).
+    mechanics: calc_master.json as a dict, for the hybrid's gaps component (None: the hybrid has no gaps)."""
     battles = split_battles(out_dir, train_frac, test_frac)
     teams = load_teams(out_dir, name_map, battles, keep_members=SPLITS)
     train_ids = battles.index[battles["split"] == "train"]
@@ -439,7 +444,8 @@ def evaluate(out_dir: Path, name_map: pd.DataFrame, train_frac: float = 0.7, tes
     matchups = (matchup_component(out_dir, name_map, train_ids) if "hybrid" in scorers
                 else pd.DataFrame(columns=MATCHUP_COLUMNS))
     ranks = pd.concat([evaluate_ranks(teams, scorer, split).assign(scorer=name)
-                       for name, scorer in make_scorers(scorers, component, pairs, teams, word2vec_kw, matchups).items()],
+                       for name, scorer in make_scorers(scorers, component, pairs, teams, word2vec_kw, matchups,
+                                                        mechanics).items()],
                       ignore_index=True)
     return Evaluation(baseline_report(ranks, component, k, min_test), teams, component, ranks, pairs, matchups)
 
@@ -460,7 +466,9 @@ def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None =
              f"than {params['w2v_min_count']} teams dropped (a baseline, not a validated recommender). Hybrid v1 = "
              f"{WEIGHTS['usage']} x usage + {WEIGHTS['lift']} x sum of (lift - 1) with the chosen members + "
              f"{WEIGHTS['matchup']} x usage-weighted mean of the win rate against the log5 expectation versus the "
-             f"{TOP_META} most-used species (pairs on fewer than {MIN_PAIR_N} battles left out, never counted as 0); "
+             f"{TOP_META} most-used species (pairs on fewer than {MIN_PAIR_N} battles left out, never counted as 0) + "
+             f"{WEIGHTS.get('gaps', 0.0)} x gaps (rule-based role gap and type-weakness cover from the PokeAPI mechanics "
+             "and the learnsets of the regulation's version group, in [0, 1]; a heuristic, not a measured effect); "
              f"placeholder weights, not tuned; candidates with fewer than {MIN_PAIR_N} appearances are not ranked. "
              "Rating band = "
              f"the player's own; 'all' is scored on its own, never summed from the bands. Cells with fewer than "
@@ -487,12 +495,14 @@ def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None =
     return "\n".join(lines)
 
 
-def scorer_settings(name: str) -> dict:
+def scorer_settings(name: str, mechanics_sha256: str | None = None) -> dict:
     """The settings a scorer's cached ranks depend on beyond params.json (the hybrid's weights and
-    constants, which the tuning ticket changes); {} for the baselines."""
+    constants, which the tuning ticket changes, and the calc_master.json content of its gaps component);
+    {} for the baselines."""
     if name != "hybrid":
         return {}
-    return {"weights": dict(WEIGHTS), "top_meta": TOP_META, "min_n": MIN_N, "min_coverage": MIN_MATCHUP_COVERAGE}
+    return {"weights": dict(WEIGHTS), "top_meta": TOP_META, "min_n": MIN_N, "min_coverage": MIN_MATCHUP_COVERAGE,
+            "mechanics_sha256": mechanics_sha256}
 
 
 def _stale_ranks_dropped(rank_dir: Path, settings: dict) -> None:
@@ -527,8 +537,16 @@ def main(argv=None) -> int:
     ap.add_argument("--min-test", type=int, default=100, help="minimum test teams of a regulation x band cell")
     ap.add_argument("--scorers", nargs="+", default=list(SCORERS), choices=list(SCORERS))
     ap.add_argument("--w2v-min-count", type=int, default=100, help="Word2Vec: drop tokens on fewer train teams")
+    ap.add_argument("--calc-master", type=Path, default=Path("web/public/data/calc_master.json"),
+                    help="calculator master data (python.analytics.calc_master) of the hybrid's gaps component")
     ap.add_argument("--fresh", action="store_true", help="drop the cache of --work and start again")
     args = ap.parse_args(argv)
+    mechanics, mechanics_sha256 = None, None
+    if "hybrid" in args.scorers:
+        if not args.calc_master.exists():
+            raise SystemExit(f"{args.calc_master} not found: run python.analytics.calc_master (or pass --calc-master)")
+        raw = args.calc_master.read_bytes()
+        mechanics, mechanics_sha256 = json.loads(raw), hashlib.sha256(raw).hexdigest()
     if args.w2v_min_count < MIN_PAIR_N:
         ap.error(f"--w2v-min-count must be >= {MIN_PAIR_N} (a token seen on fewer teams is not supported)")
 
@@ -579,12 +597,13 @@ def main(argv=None) -> int:
     evaluated = teams.loc[teams["split"] == args.split, "members"]
     full = evaluated.str.split().str.len().eq(6).mean() if len(evaluated) else float("nan")
     print(f"\n{args.split} teams with 6 mapped members: {full:.1%} of {len(evaluated):,} (2-5 are scored too)")
-    scorers = make_scorers(args.scorers, component, pairs, teams, {"min_count": args.w2v_min_count}, matchups)
+    scorers = make_scorers(args.scorers, component, pairs, teams, {"min_count": args.w2v_min_count}, matchups,
+                           mechanics)
     parts = []
     for name, scorer in scorers.items():                     # Word2Vec trains a regulation only when its ranks are not cached
         rank_dir = work / f"ranks_{args.split}" / name
         rank_dir.mkdir(parents=True, exist_ok=True)
-        _stale_ranks_dropped(rank_dir, scorer_settings(name))
+        _stale_ranks_dropped(rank_dir, scorer_settings(name, mechanics_sha256))
         for reg, t in teams[teams["split"] == args.split].groupby("regulation", sort=True):
             path = rank_dir / f"{re.sub(r'[^A-Za-z0-9_-]', '_', reg)}.parquet"
             r = _cached(path, f"ranks {name} {reg}",

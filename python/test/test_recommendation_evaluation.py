@@ -345,3 +345,36 @@ def test_cached_hybrid_ranks_are_computed_again_when_the_weights_change(tmp_path
     printed = capsys.readouterr().out
     assert "hybrid: settings changed" in printed and "reusing ranks hybrid" not in printed
     assert "reusing ranks popularity" in printed                                # the baselines keep their cache
+
+
+# --- gaps component (#54) --------------------------------------------------------------------------------------
+def test_the_hybrid_scorer_with_mechanics_ranks_in_the_order_of_recommend(tmp_path):
+    from python.test.test_recommendation_gaps import MASTER
+    component, pairs, matchups = _component_fixture(tmp_path)
+    w = {"usage": 0.0, "lift": 0.0, "matchup": 0.0, "gaps": 1.0}
+    scorer = hybrid_scorer(component, pairs, matchups, w, mechanics=MASTER)
+    tables = ComponentTables(component, pairs, matchups, mechanics=MASTER)
+    expected = [(c.species_id, c.poke_id) for c in recommend([(1, 1)], REG, "all", k=None, tables=tables, weights=w)]
+    assert scorer([(1, 1)], REG, "all") == expected
+    # gaps 0.5 each (S2 resists fire, S4 fills the physical sweeper role, S7 is immune to fire), ties by usage
+    assert expected[:3] == [(2, 2), (4, 4), (7, 7)]
+
+
+def test_cli_hybrid_needs_the_calc_master_and_reranks_when_it_changes(tmp_path, capsys):
+    import json
+    from python.test.test_recommendation_gaps import MASTER
+    out, name_map = _write_weeks(tmp_path)
+    name_map.to_csv(tmp_path / "map.csv", index=False)
+    master = tmp_path / "calc_master.json"
+    master.write_text(json.dumps(MASTER), encoding="utf-8")
+    args = ["--output-dir", str(out), "--map", str(tmp_path / "map.csv"), "--work", str(tmp_path / "work"),
+            "--train-frac", "0.6", "--test-frac", "0.2", "--min-test", "1", "--scorers", "hybrid",
+            "--calc-master", str(master)]
+    with pytest.raises(SystemExit, match="calc_master"):
+        main(args[:-1] + [str(tmp_path / "missing.json")])
+    assert main(args) == 0
+    assert "gaps" in (tmp_path / "work" / "evaluation_baselines.md").read_text(encoding="utf-8")
+    master.write_text(json.dumps({**MASTER, "forms": MASTER["forms"][:2]}), encoding="utf-8")
+    capsys.readouterr()
+    assert main(args) == 0
+    assert "hybrid: settings changed" in capsys.readouterr().out

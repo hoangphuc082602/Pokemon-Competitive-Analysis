@@ -707,7 +707,8 @@ def test_export_writes_the_recommendation_dataset_and_its_manifest_entry(exporte
                           "species", "usage", "meta", "lift", "matchup"]
     assert (data["regulation"], data["rating_band"], data["version_group"], data["player_battles"], data["min_n"]) == \
            (REG, "all", "scarlet-violet", 1000, 100)
-    assert data["weights"] == dict(WEIGHTS) and data["top_meta"] == TOP_META
+    # the web façade has no mechanics yet (#54): the gaps weight is not exported
+    assert data["weights"] == {k: WEIGHTS[k] for k in ("usage", "lift", "matchup")} and data["top_meta"] == TOP_META
     assert entry["rows"] == len(data["usage"]["species_id"]) and entry["bytes"] == (out / entry["path"]).stat().st_size
 
 
