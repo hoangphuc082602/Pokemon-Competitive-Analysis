@@ -1,5 +1,5 @@
-"""Evaluator of the v2.0 recommender (#51, #52): temporal split, team dedup, leave-one-out Hit@k / MRR of
-the baseline scorers (popularity, lift, Word2Vec), side by side.
+"""Evaluator of the v2.0 recommender (#51, #52, #53): temporal split, team dedup, leave-one-out Hit@k / MRR of
+the baseline scorers (popularity, lift, Word2Vec) and the hybrid v1, side by side.
 
 Population: completed VGC battles (python.analytics.pokemon_usage.load_scope) with an upload time; unit =
 player-battle, one team per player-battle.
@@ -10,8 +10,8 @@ player-battle, one team per player-battle.
 2. Dedup: a player's (Showdown user id, per regulation) identical teams (same team-preview names) are one
    team, kept at its earliest battle; the later copies, in any split, are dropped (Bo3 games and team reuse
    are not independent).
-3. Every scorer is trained on the train weeks only: the usage and lift components from every battle of
-   those weeks, the Word2Vec corpus from the kept (deduplicated) train teams.
+3. Every scorer is trained on the train weeks only: the usage, lift and matchup components from every
+   battle of those weeks, the Word2Vec corpus from the kept (deduplicated) train teams.
 4. Leave-one-out on the test (or validation) teams: each member is hidden in turn, the scorer ranks
    candidates from the other members, candidates of a species already on the team are removed; the rank
    of the hidden member is kept (none when it is not ranked; a member of unknown form is matched on its
@@ -23,7 +23,8 @@ A member is (species_id, poke_id), poke_id None when the form is unknown (masked
 not in the master data): forms are kept apart, only the way the form is known (form_basis) is merged.
 A scorer is any callable (team members, regulation, rating band) -> candidates, best first. Baselines:
 popularity (usage in the cell), lift (species-level lift with the chosen members, pairs with n < 100 never
-contribute), Word2Vec (similarity to the chosen members, one model per regulation).
+contribute), Word2Vec (similarity to the chosen members, one model per regulation). Hybrid v1:
+python.recommendation.scorer (usage + lift + meta matchup, placeholder weights), the same code as recommend().
 
     python -m python.recommendation.evaluation --output-dir data/output --work data/aggregates/evaluation
 """
@@ -42,18 +43,21 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from python.analytics.batches import battle_chunks
+from python.analytics.matchup_stats import build_matchup_table
 from python.analytics.partner_stats import build_partner_table
 from python.analytics.pokemon_usage import form_keys, load_scope, rating_band
 from python.recommendation.components import usage_component
+from python.recommendation.scorer import MIN_MATCHUP_COVERAGE, MIN_N, TOP_META, WEIGHTS, ComponentTables, rank
 
 MIN_PAIR_N = 100              # a pair seen on fewer teams never contributes (hide n < 100)
 LIFT_COLUMNS = ["regulation", "rating_band", "species_a_id", "species_b_id", "teams_both", "lift"]
+MATCHUP_COLUMNS = ["regulation", "rating_band", "species_a_id", "species_b_id", "battles", "win_rate_vs_expected"]
 Member = tuple
 Scorer = Callable[[Sequence[Member], str, str], Sequence[Member]]
 WEEK = 7 * 86400
 MONDAY = 3 * 86400            # 1970-01-01 was a Thursday
 SPLITS = ("train", "validation", "test")
-SCORERS = ("popularity", "lift", "word2vec")
+SCORERS = ("popularity", "lift", "word2vec", "hybrid")
 CACHE_VERSION = 2       # 2: teams keep the train members (Word2Vec corpus), lift pairs and ranks per scorer
 TEAM_COLUMNS = ["battle_id", "side", "regulation", "rating_band", "player", "week", "split", "team_key", "members"]
 
@@ -217,6 +221,24 @@ def lift_scorer(pairs: pd.DataFrame, component: pd.DataFrame) -> Scorer:
     return scorer
 
 
+def matchup_component(out_dir: Path, name_map: pd.DataFrame, battle_ids: Iterable) -> pd.DataFrame:
+    """Species-level team matchups (python.analytics.matchup_stats, Metrics.md) of the given battles (the
+    train split), ordered pairs on at least MIN_PAIR_N battles only."""
+    table = build_matchup_table(out_dir, name_map, min_support=MIN_PAIR_N, battle_ids=battle_ids)
+    return table[MATCHUP_COLUMNS].reset_index(drop=True)
+
+
+def hybrid_scorer(component: pd.DataFrame, pairs: pd.DataFrame, matchups: pd.DataFrame,
+                  weights: dict = WEIGHTS) -> Scorer:
+    """The hybrid v1 (python.recommendation.scorer.rank: usage + lift + meta matchup) on the train components,
+    in the order recommend() returns."""
+    tables = ComponentTables(component, pairs, matchups)
+
+    def scorer(team, regulation, band):
+        return rank(team, regulation, band, tables=tables, weights=weights)
+    return scorer
+
+
 def _token(member: Member) -> str:
     return f"{member[0]}:{'-' if member[1] is None else member[1]}"
 
@@ -356,7 +378,8 @@ class Evaluation:
     teams: pd.DataFrame        # kept teams of every split (TEAM_COLUMNS)
     component: pd.DataFrame    # usage component of the train weeks
     ranks: pd.DataFrame        # one row per scorer x leave-one-out query
-    pairs: pd.DataFrame        # lift component of the train weeks (LIFT_COLUMNS; empty when lift is not scored)
+    pairs: pd.DataFrame        # lift component of the train weeks (LIFT_COLUMNS; empty when neither lift nor hybrid)
+    matchups: pd.DataFrame | None = None   # matchup component of the train weeks (MATCHUP_COLUMNS; empty without hybrid)
 
 
 def evaluate_ranks(teams: pd.DataFrame, scorer: Scorer, split: str = "test") -> pd.DataFrame:
@@ -389,37 +412,42 @@ def baseline_report(ranks: pd.DataFrame, component: pd.DataFrame, k: int = 10, m
 
 
 def make_scorers(names: Sequence[str], component: pd.DataFrame, pairs: pd.DataFrame, teams: pd.DataFrame,
-                 word2vec_kw: dict | None = None) -> dict:
-    """name -> scorer, every one trained on the train split only: popularity and lift from the train
+                 word2vec_kw: dict | None = None, matchups: pd.DataFrame | None = None) -> dict:
+    """name -> scorer, every one trained on the train split only: popularity, lift and hybrid from the train
     components, Word2Vec from the kept train teams (train_corpus)."""
     unknown = sorted(set(names) - set(SCORERS))
     if unknown:
         raise ValueError(f"unknown scorer(s) {', '.join(unknown)}; choose from {', '.join(SCORERS)}")
     build = {"popularity": lambda: popularity_scorer(component),
              "lift": lambda: lift_scorer(pairs, component),
-             "word2vec": lambda: word2vec_scorer(train_corpus(teams), **(word2vec_kw or {}))}
+             "word2vec": lambda: word2vec_scorer(train_corpus(teams), **(word2vec_kw or {})),
+             "hybrid": lambda: hybrid_scorer(component, pairs, matchups if matchups is not None
+                                             else pd.DataFrame(columns=MATCHUP_COLUMNS), WEIGHTS)}
     return {name: build[name]() for name in names}
 
 
 def evaluate(out_dir: Path, name_map: pd.DataFrame, train_frac: float = 0.7, test_frac: float = 0.15,
              split: str = "test", k: int = 10, min_test: int = 100, scorers: Sequence[str] = SCORERS,
              word2vec_kw: dict | None = None) -> Evaluation:
-    """The baselines, end to end, in memory (the CLI runs the same steps with a resumable work dir)."""
+    """The baselines and the hybrid, end to end, in memory (the CLI runs the same steps with a resumable work dir)."""
     battles = split_battles(out_dir, train_frac, test_frac)
     teams = load_teams(out_dir, name_map, battles, keep_members=SPLITS)
     train_ids = battles.index[battles["split"] == "train"]
     component = usage_component(out_dir, name_map, battle_ids=train_ids)
-    pairs = lift_component(out_dir, name_map, train_ids) if "lift" in scorers else pd.DataFrame(columns=LIFT_COLUMNS)
+    pairs = (lift_component(out_dir, name_map, train_ids) if {"lift", "hybrid"} & set(scorers)
+             else pd.DataFrame(columns=LIFT_COLUMNS))
+    matchups = (matchup_component(out_dir, name_map, train_ids) if "hybrid" in scorers
+                else pd.DataFrame(columns=MATCHUP_COLUMNS))
     ranks = pd.concat([evaluate_ranks(teams, scorer, split).assign(scorer=name)
-                       for name, scorer in make_scorers(scorers, component, pairs, teams, word2vec_kw).items()],
+                       for name, scorer in make_scorers(scorers, component, pairs, teams, word2vec_kw, matchups).items()],
                       ignore_index=True)
-    return Evaluation(baseline_report(ranks, component, k, min_test), teams, component, ranks, pairs)
+    return Evaluation(baseline_report(ranks, component, k, min_test), teams, component, ranks, pairs, matchups)
 
 
 # --- CLI (resumable: every step is cached in --work and reused when the split parameters match) -----------------
 def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None = None) -> str:
     names = list(dict.fromkeys(m["scorer"]))
-    lines = [f"# Recommendation evaluation: baselines (Hit@{k} / MRR)", "",
+    lines = [f"# Recommendation evaluation: baselines and hybrid v1 (Hit@{k} / MRR)", "",
              "Population: completed VGC battles with an upload time; unit = player-battle; identical teams of one "
              "player (per regulation) count once, at their earliest battle. Temporal split by UTC week within each "
              f"regulation: train {params['train_frac']:.0%} / test {params['test_frac']:.0%} of the battles "
@@ -429,7 +457,12 @@ def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None =
              f"Lift = sum of the species-level lift of the candidate with each chosen member, pairs on fewer than "
              f"{MIN_PAIR_N} teams ignored (lift is co-occurrence, not synergy). Word2Vec = cosine similarity to the "
              f"chosen members, one model per regulation (every band) trained on the kept train teams, tokens on fewer "
-             f"than {params['w2v_min_count']} teams dropped (a baseline, not a validated recommender). Rating band = "
+             f"than {params['w2v_min_count']} teams dropped (a baseline, not a validated recommender). Hybrid v1 = "
+             f"{WEIGHTS['usage']} x usage + {WEIGHTS['lift']} x sum of (lift - 1) with the chosen members + "
+             f"{WEIGHTS['matchup']} x usage-weighted mean of the win rate against the log5 expectation versus the "
+             f"{TOP_META} most-used species (pairs on fewer than {MIN_PAIR_N} battles left out, never counted as 0); "
+             f"placeholder weights, not tuned; candidates with fewer than {MIN_PAIR_N} appearances are not ranked. "
+             "Rating band = "
              f"the player's own; 'all' is scored on its own, never summed from the bands. Cells with fewer than "
              f"{params['min_test']} test teams are skipped.", ""]
     wide = m.pivot_table(index=["regulation", "rating_band"], columns="scorer", values=[f"hit_at_{k}", "mrr"],
@@ -454,6 +487,24 @@ def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None =
     return "\n".join(lines)
 
 
+def scorer_settings(name: str) -> dict:
+    """The settings a scorer's cached ranks depend on beyond params.json (the hybrid's weights and
+    constants, which the tuning ticket changes); {} for the baselines."""
+    if name != "hybrid":
+        return {}
+    return {"weights": dict(WEIGHTS), "top_meta": TOP_META, "min_n": MIN_N, "min_coverage": MIN_MATCHUP_COVERAGE}
+
+
+def _stale_ranks_dropped(rank_dir: Path, settings: dict) -> None:
+    """Drops the cached ranks of rank_dir when they were made with other scorer settings, then records them."""
+    stamp = rank_dir / "settings.json"
+    if stamp.exists() and json.loads(stamp.read_text(encoding="utf-8")) != settings:
+        print(f"{rank_dir.name}: settings changed, ranks computed again")
+        for f in rank_dir.glob("*.parquet"):
+            f.unlink()
+    stamp.write_text(json.dumps(settings), encoding="utf-8")
+
+
 def _cached(path: Path, label: str, build: Callable[[], pd.DataFrame]) -> pd.DataFrame:
     if path.exists():
         print(f"reusing {label}: {path}")
@@ -464,7 +515,7 @@ def _cached(path: Path, label: str, build: Callable[[], pd.DataFrame]) -> pd.Dat
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Evaluation of the baseline scorers (#51, #52): Hit@k / MRR report.")
+    ap = argparse.ArgumentParser(description="Evaluation of the baselines and the hybrid (#51-#53): Hit@k / MRR report.")
     ap.add_argument("--output-dir", type=Path, default=Path("data/output"))
     ap.add_argument("--map", type=Path, default=Path("data/mapping/pokemon_name_map.csv"))
     ap.add_argument("--work", type=Path, default=Path("data/aggregates/evaluation"),
@@ -488,6 +539,7 @@ def main(argv=None) -> int:
     stamp = work / "params.json"
     if args.fresh:
         for f in [stamp, work / "teams.parquet", work / "train_usage_component.parquet", work / "train_lift_pairs.parquet",
+                  work / "train_matchup_pairs.parquet",
                   *work.glob("ranks_*/*.parquet"), *work.glob("ranks_*/*/*.parquet")]:
             f.unlink(missing_ok=True)
     if stamp.exists() and json.loads(stamp.read_text(encoding="utf-8")) != params:
@@ -515,19 +567,24 @@ def main(argv=None) -> int:
                         lambda: usage_component(args.output_dir, name_map, battle_ids=train_ids()))
     pairs = (_cached(work / "train_lift_pairs.parquet", "train lift pairs",
                      lambda: lift_component(args.output_dir, name_map, train_ids()))
-             if "lift" in args.scorers else pd.DataFrame(columns=LIFT_COLUMNS))
+             if {"lift", "hybrid"} & set(args.scorers) else pd.DataFrame(columns=LIFT_COLUMNS))
+    matchups = (_cached(work / "train_matchup_pairs.parquet", "train matchup pairs",
+                        lambda: matchup_component(args.output_dir, name_map, train_ids()))
+                if "hybrid" in args.scorers else pd.DataFrame(columns=MATCHUP_COLUMNS))
     print("\nKept (deduplicated) teams per regulation and split:")
     print(teams.groupby(["regulation", "split"]).size().unstack(fill_value=0).to_string())
-    print(f"train lift pairs (>= {MIN_PAIR_N} teams): {len(pairs):,}")
+    print(f"train lift pairs (>= {MIN_PAIR_N} teams): {len(pairs):,}; train matchup pairs (>= {MIN_PAIR_N} battles): "
+          f"{len(matchups):,}")
 
     evaluated = teams.loc[teams["split"] == args.split, "members"]
     full = evaluated.str.split().str.len().eq(6).mean() if len(evaluated) else float("nan")
     print(f"\n{args.split} teams with 6 mapped members: {full:.1%} of {len(evaluated):,} (2-5 are scored too)")
-    scorers = make_scorers(args.scorers, component, pairs, teams, {"min_count": args.w2v_min_count})
+    scorers = make_scorers(args.scorers, component, pairs, teams, {"min_count": args.w2v_min_count}, matchups)
     parts = []
     for name, scorer in scorers.items():                     # Word2Vec trains a regulation only when its ranks are not cached
         rank_dir = work / f"ranks_{args.split}" / name
         rank_dir.mkdir(parents=True, exist_ok=True)
+        _stale_ranks_dropped(rank_dir, scorer_settings(name))
         for reg, t in teams[teams["split"] == args.split].groupby("regulation", sort=True):
             path = rank_dir / f"{re.sub(r'[^A-Za-z0-9_-]', '_', reg)}.parquet"
             r = _cached(path, f"ranks {name} {reg}",
