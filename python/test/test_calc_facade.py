@@ -130,10 +130,10 @@ def test_facade_path_imports_neither_pandas_nor_the_database(type_chart_df):
     assert json.loads(result)["max_damage"] > 0
 
 
-def _engine_closure(module="python.calculations.calc_facade"):
-    """Repo files the façade imports, transitively, plus their package __init__ files."""
+def _engine_closure(modules=("python.calculations.calc_facade", "python.recommendation.recommend_facade")):
+    """Repo files the façades import, transitively, plus their package __init__ files."""
     import ast
-    seen, todo = set(), [module]
+    seen, todo = set(), list(modules)
     while todo:
         mod = todo.pop()
         path = REPO_ROOT.joinpath(*mod.split(".")).with_suffix(".py")

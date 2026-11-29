@@ -1,5 +1,5 @@
 // Runs the project's Python damage engine in the browser with Pyodide (ADR-014, #16). Imported only by the calc page
-// and the team page (team analysis, #19, loaded on request), so no other page downloads Pyodide. The engine source files are bundled as text (?raw) straight from python/ —
+// and the team page (team analysis #19 and recommendations #56, loaded on request), so no other page downloads Pyodide. The engine source files are bundled as text (?raw) straight from python/ —
 // one source of truth, tested by pytest — and written into Pyodide's file system before the façade is imported.
 import pkgInit from "../../python/__init__.py?raw";
 import calcInit from "../../python/calculations/__init__.py?raw";
@@ -14,7 +14,11 @@ import stabModifier from "../../python/calculations/stab_modifier.py?raw";
 import statsCalc from "../../python/calculations/stats_calc.py?raw";
 import teamSynergy from "../../python/calculations/team_synergy.py?raw";
 import typeCalc from "../../python/calculations/type_calc.py?raw";
+import recInit from "../../python/recommendation/__init__.py?raw";
+import recFacade from "../../python/recommendation/recommend_facade.py?raw";
+import scorer from "../../python/recommendation/scorer.py?raw";
 import type { CalcResult } from "./calc";
+import type { Candidate, RecommendRequest } from "./recommend";
 import type { TeamSummary } from "./team-analysis";
 
 export const PYODIDE_VERSION = "0.26.4";   // Python 3.12, as CI
@@ -35,6 +39,9 @@ export const ENGINE_FILES: Record<string, string> = {
   "python/calculations/stats_calc.py": statsCalc,
   "python/calculations/team_synergy.py": teamSynergy,
   "python/calculations/type_calc.py": typeCalc,
+  "python/recommendation/__init__.py": recInit,
+  "python/recommendation/recommend_facade.py": recFacade,
+  "python/recommendation/scorer.py": scorer,
 };
 
 const HOME = "/home/pyodide";
@@ -49,6 +56,10 @@ export interface Engine {
   calculate(request: unknown): CalcResult;
   /** calc_facade.team_summary (#19). */
   teamSummary(request: unknown): TeamSummary;
+  /** recommend_facade.load_dataset_json (#56): index one recommendation file (its JSON text). */
+  loadRecommendation(fileJson: string): void;
+  /** recommend_facade.recommend_json (#56): the hybrid scorer's candidates, best first. */
+  recommend(request: RecommendRequest): Candidate[];
   /** Seconds from the start of the download to the façade being importable. */
   seconds: number;
   /** Bytes transferred for Pyodide's own files (0 when the browser does not report it, e.g. from cache). */
@@ -75,15 +86,20 @@ export function loadEngine(): Promise<Engine> {
       py.FS.mkdirTree(`${HOME}/${path.slice(0, path.lastIndexOf("/"))}`);
       py.FS.writeFile(`${HOME}/${path}`, source);
     }
-    py.runPython(`import sys\nsys.path.insert(0, "${HOME}")\nfrom python.calculations.calc_facade import calculate_json, team_summary_json`);
+    py.runPython(`import sys\nsys.path.insert(0, "${HOME}")\nfrom python.calculations.calc_facade import calculate_json, team_summary_json\nfrom python.recommendation.recommend_facade import load_dataset_json, recommend_json`);
     const calculateJson = py.globals.get("calculate_json");
     const teamSummaryJson = py.globals.get("team_summary_json");
+    const loadDatasetJson = py.globals.get("load_dataset_json");
+    const recommendJson = py.globals.get("recommend_json");
     const bytes = performance.getEntriesByType("resource")
       .filter((e) => e.name.startsWith(PYODIDE_URL))
       .reduce((t, e) => t + ((e as PerformanceResourceTiming).transferSize || 0), 0);
     return {
       calculate: (request: unknown) => JSON.parse(calculateJson(JSON.stringify(request))) as CalcResult,
       teamSummary: (request: unknown) => JSON.parse(teamSummaryJson(JSON.stringify(request))) as TeamSummary,
+      loadRecommendation: (fileJson: string) => { loadDatasetJson(fileJson); },
+      recommend: (request: RecommendRequest) =>
+        (JSON.parse(recommendJson(JSON.stringify(request))) as { candidates: Candidate[] }).candidates,
       seconds: (performance.now() - t0) / 1000,
       bytes,
     };

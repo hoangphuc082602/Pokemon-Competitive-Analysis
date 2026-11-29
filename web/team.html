@@ -18,13 +18,16 @@
         Overview; moves are limited to the damaging moves the calculator knows. Item clause: no two Pokémon of a team may hold
         the same item (a team breaking it cannot be saved or shared). Items are PokéAPI's holdable battle items; which
         items a regulation allows is not checked. The team analysis (speed tiers, roles, type weaknesses) runs the
-        project's Python engine in the browser, downloaded only when you ask for it.
+        project's Python engine in the browser, downloaded only when you ask for it; so do the suggestions for the
+        next slot (the project's hybrid recommender: usage, co-occurrence with your members and matchup against the most-used
+        Pokémon of the regulation and rating band, each shown with its n).
       </p>
       <p id="data-status" class="context" role="status" aria-live="polite">Loading the game data…</p>
     </header>
 
     <main class="wrap">
       <section id="team" class="team" aria-label="Team" hidden></section>
+      <section id="recommend" class="team" aria-label="Suggestions for the next slot" hidden></section>
       <section id="analysis" class="team" aria-label="Team analysis" hidden></section>
     </main>
 

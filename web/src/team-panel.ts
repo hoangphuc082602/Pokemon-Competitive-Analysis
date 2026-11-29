@@ -2,7 +2,7 @@
 // moves), named teams saved in this browser, a share link, a Showdown paste (#20), and a link that opens a member in
 // the damage calculator.
 // Needs only calc_master.json: no Python engine. DOM only; the logic is in team.ts and showdown.ts.
-import { defaultSide, displayName, type CalcMaster } from "./calc";
+import { defaultSide, displayName, type CalcForm, type CalcMaster } from "./calc";
 import { createPokemonEditor, el } from "./pokemon-editor";
 import { showdownPaste } from "./showdown";
 import {
@@ -26,9 +26,10 @@ import {
 const LINK_PREFIX = "#team=";
 const UNTITLED = "Untitled team";
 
-/** onChange: called with the team shown after every edit, add, remove or open (team analysis, #19). */
+/** onChange: called with the team shown after every edit, add, remove or open (team analysis #19, recommendations #56).
+ * Returns addForm: adds a member of that form with the default spread (one-click add, #56); false when the team is full. */
 export function mountTeamPanel(root: HTMLElement, master: CalcMaster, store: TeamStore, calcUrl: string,
-  onChange: (team: Team) => void = () => {}): void {
+  onChange: (team: Team) => void = () => {}): { addForm: (form: CalcForm) => boolean } {
   const forms = new Map(master.forms.map((f) => [f.poke_id, f]));
   let team: Team = { name: "", members: [] };
   let savedId: string | null = null;
@@ -144,12 +145,15 @@ export function mountTeamPanel(root: HTMLElement, master: CalcMaster, store: Tea
     return teamError(team) ?? team;   // includes each member's EV / IV limits
   };
 
-  addBtn.addEventListener("click", () => {
-    if (team.members.length >= MAX_MEMBERS) return;
-    const first = [...master.forms].sort((a, b) => displayName(a.form).localeCompare(displayName(b.form)))[0];
-    team.members.push(memberFromSide(defaultSide(first), [], ""));
+  const addForm = (form: CalcForm): boolean => {
+    if (team.members.length >= MAX_MEMBERS) return false;
+    team.members.push(memberFromSide(defaultSide(form), [], ""));
     edited();
     renderMembers();
+    return true;
+  };
+  addBtn.addEventListener("click", () => {
+    addForm([...master.forms].sort((a, b) => displayName(a.form).localeCompare(displayName(b.form)))[0]);
   });
   name.addEventListener("input", () => { team.name = name.value; edited(); });
   saved.addEventListener("change", () => {
@@ -236,4 +240,5 @@ export function mountTeamPanel(root: HTMLElement, master: CalcMaster, store: Tea
     if (refused || notes.length) say(...[refused, ...notes].filter(Boolean));
   }
   root.hidden = false;
+  return { addForm };
 }
