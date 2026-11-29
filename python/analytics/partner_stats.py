@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from python.analytics.batches import battle_chunks
-from python.analytics.pokemon_usage import BAND_LABELS, load_scope, rating_band, species_labels, wilson
+from python.analytics.pokemon_usage import BAND_LABELS, load_scope, rating_band, restrict_scope, species_labels, wilson
 
 BAND_CODES = {label: i for i, label in enumerate(BAND_LABELS + ["unknown"])}
 BAND_NAMES = {i: label for label, i in BAND_CODES.items()}
@@ -67,8 +67,9 @@ def pair_counts(team_slot_path: Path, scope: pd.DataFrame, name_map: pd.DataFram
     return pairs, singles, teams, regs
 
 
-def build_partner_table(out_dir: Path, name_map: pd.DataFrame, min_support: int = 100):
-    scope = load_scope(out_dir)
+def build_partner_table(out_dir: Path, name_map: pd.DataFrame, min_support: int = 100, *, battle_ids=None):
+    """battle_ids: optional subset of battles to count (e.g. a train split); None = every in-scope battle."""
+    scope = restrict_scope(load_scope(out_dir), battle_ids, out_dir)
     pairs, singles, teams, regs = pair_counts(out_dir / "battle_team_slot.parquet", scope, name_map)
     total_pair_events, n_teams = int(pairs["teams_both"].sum()), int(teams["teams"].sum())
 
