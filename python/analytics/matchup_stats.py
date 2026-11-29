@@ -22,7 +22,7 @@ import pandas as pd
 
 from python.analytics.batches import battle_chunks
 from python.analytics.partner_stats import BAND_CODES, BAND_NAMES
-from python.analytics.pokemon_usage import load_scope, rating_band, species_labels, wilson
+from python.analytics.pokemon_usage import load_scope, rating_band, restrict_scope, species_labels, wilson
 
 KEYS = ["reg", "band", "a", "b"]
 
@@ -68,8 +68,10 @@ def is_antisymmetric(table: pd.DataFrame) -> bool:
     return bool(len(m) > 0 and (m["battles"] == m["n2"]).all() and (m["wins"] + m["w2"] == m["battles"]).all())
 
 
-def build_matchup_table(out_dir: Path, name_map: pd.DataFrame, min_support: int = 200) -> pd.DataFrame:
-    scope = load_scope(out_dir)
+def build_matchup_table(out_dir: Path, name_map: pd.DataFrame, min_support: int = 200, *,
+                        battle_ids=None) -> pd.DataFrame:
+    """battle_ids: optional subset of battles to count (e.g. a train split); None = every in-scope battle."""
+    scope = restrict_scope(load_scope(out_dir), battle_ids, out_dir)
     pairs, singles, regs = matchup_counts(out_dir / "battle_team_slot.parquet", scope, name_map)
     every = pairs.groupby(["reg", "a", "b"], as_index=False)[["battles", "wins"]].sum().assign(band=-1)
     pairs = pd.concat([every, pairs], ignore_index=True)
