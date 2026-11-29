@@ -1,4 +1,5 @@
-"""Evaluator of the v2.0 recommender (#51): temporal split, team dedup, leave-one-out Hit@k / MRR.
+"""Evaluator of the v2.0 recommender (#51, #52): temporal split, team dedup, leave-one-out Hit@k / MRR of
+the baseline scorers (popularity, lift, Word2Vec), side by side.
 
 Population: completed VGC battles (python.analytics.pokemon_usage.load_scope) with an upload time; unit =
 player-battle, one team per player-battle.
@@ -9,7 +10,8 @@ player-battle, one team per player-battle.
 2. Dedup: a player's (Showdown user id, per regulation) identical teams (same team-preview names) are one
    team, kept at its earliest battle; the later copies, in any split, are dropped (Bo3 games and team reuse
    are not independent).
-3. The components are built from the train weeks' battles only (every battle of those weeks).
+3. Every scorer is trained on the train weeks only: the usage and lift components from every battle of
+   those weeks, the Word2Vec corpus from the kept (deduplicated) train teams.
 4. Leave-one-out on the test (or validation) teams: each member is hidden in turn, the scorer ranks
    candidates from the other members, candidates of a species already on the team are removed; the rank
    of the hidden member is kept (none when it is not ranked; a member of unknown form is matched on its
@@ -19,7 +21,9 @@ player-battle, one team per player-battle.
 
 A member is (species_id, poke_id), poke_id None when the form is unknown (masked and never sent out, or
 not in the master data): forms are kept apart, only the way the form is known (form_basis) is merged.
-A scorer is any callable (team members, regulation, rating band) -> candidates, best first.
+A scorer is any callable (team members, regulation, rating band) -> candidates, best first. Baselines:
+popularity (usage in the cell), lift (species-level lift with the chosen members, pairs with n < 100 never
+contribute), Word2Vec (similarity to the chosen members, one model per regulation).
 
     python -m python.recommendation.evaluation --output-dir data/output --work data/aggregates/evaluation
 """
@@ -28,7 +32,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections import Counter, OrderedDict
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,14 +42,19 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from python.analytics.batches import battle_chunks
+from python.analytics.partner_stats import build_partner_table
 from python.analytics.pokemon_usage import form_keys, load_scope, rating_band
 from python.recommendation.components import usage_component
 
+MIN_PAIR_N = 100              # a pair seen on fewer teams never contributes (hide n < 100)
+LIFT_COLUMNS = ["regulation", "rating_band", "species_a_id", "species_b_id", "teams_both", "lift"]
 Member = tuple
 Scorer = Callable[[Sequence[Member], str, str], Sequence[Member]]
 WEEK = 7 * 86400
 MONDAY = 3 * 86400            # 1970-01-01 was a Thursday
 SPLITS = ("train", "validation", "test")
+SCORERS = ("popularity", "lift", "word2vec")
+CACHE_VERSION = 2       # 2: teams keep the train members (Word2Vec corpus), lift pairs and ranks per scorer
 TEAM_COLUMNS = ["battle_id", "side", "regulation", "rating_band", "player", "week", "split", "team_key", "members"]
 
 
@@ -143,20 +153,152 @@ def parse_members(members: str) -> tuple:
 
 
 # --- scorers ---------------------------------------------------------------------------------------------------
-def popularity_scorer(component: pd.DataFrame) -> Scorer:
-    """Ranks candidates by usage (appearances) in the regulation and band of the usage component, whatever
-    the team; ties by species_id then poke_id (unknown form last). A cell absent from the component ranks
-    nothing."""
+def _members_by_usage(component: pd.DataFrame) -> dict:
+    """(regulation, band) -> members of the usage component, most appearances first; ties by species_id then
+    poke_id (unknown form last)."""
     c = component.assign(pid=component["poke_id"].astype("Float64"))
     g = c.groupby(["regulation", "rating_band", "species_id", "pid"], dropna=False)["appearances"].sum().reset_index()
     g = g.sort_values(["regulation", "rating_band", "appearances", "species_id", "pid"],
                       ascending=[True, True, False, True, True], na_position="last")
-    ranking = {}
-    for (reg, band), cell in g.groupby(["regulation", "rating_band"], sort=False):
-        ranking[(reg, band)] = [(int(s), None if pd.isna(p) else int(p)) for s, p in zip(cell["species_id"], cell["pid"])]
+    return {(reg, band): [(int(s), None if pd.isna(p) else int(p)) for s, p in zip(cell["species_id"], cell["pid"])]
+            for (reg, band), cell in g.groupby(["regulation", "rating_band"], sort=False)}
+
+
+def popularity_scorer(component: pd.DataFrame) -> Scorer:
+    """Ranks candidates by usage (appearances) in the regulation and band of the usage component, whatever
+    the team; ties by species_id then poke_id (unknown form last). A cell absent from the component ranks
+    nothing."""
+    ranking = _members_by_usage(component)
 
     def scorer(team, regulation, band):
         return ranking.get((regulation, band), [])
+    return scorer
+
+
+def lift_component(out_dir: Path, name_map: pd.DataFrame, battle_ids: Iterable) -> pd.DataFrame:
+    """Species-level partner lift (python.analytics.partner_stats, Metrics.md) of the given battles (the
+    train split), pairs on at least MIN_PAIR_N teams only."""
+    table, _ = build_partner_table(out_dir, name_map, min_support=MIN_PAIR_N, battle_ids=battle_ids)
+    return table[LIFT_COLUMNS].reset_index(drop=True)
+
+
+def _forms_by_usage(component: pd.DataFrame) -> dict:
+    """(regulation, band) -> {species_id: [members of that species, most used first]}."""
+    forms: dict = {}
+    for cell, members in _members_by_usage(component).items():
+        for m in members:
+            forms.setdefault(cell, {}).setdefault(m[0], []).append(m)
+    return forms
+
+
+def lift_scorer(pairs: pd.DataFrame, component: pd.DataFrame) -> Scorer:
+    """Ranks candidate species by the sum of their lift with the chosen members' species, in the regulation
+    and band; pairs on fewer than MIN_PAIR_N teams never contribute, and a species without any such pair
+    with the team is not ranked. Ties by species_id. Lift is species level: each species is expanded into
+    its forms, most used first (usage component, same cell); a species absent from it is (species_id, None)."""
+    p = pairs[pairs["teams_both"] >= MIN_PAIR_N]
+    lifts: dict = {}
+    for reg, band, a, b, lift in zip(p["regulation"], p["rating_band"], p["species_a_id"], p["species_b_id"], p["lift"]):
+        cell = lifts.setdefault((reg, band), {})
+        cell.setdefault(int(a), {})[int(b)] = float(lift)
+        cell.setdefault(int(b), {})[int(a)] = float(lift)
+    forms = _forms_by_usage(component)
+
+    def scorer(team, regulation, band):
+        cell, total = lifts.get((regulation, band), {}), {}
+        taken = {m[0] for m in team}
+        for s in taken:
+            for cand, lift in cell.get(s, {}).items():
+                if cand not in taken:
+                    total[cand] = total.get(cand, 0.0) + lift
+        cell_forms = forms.get((regulation, band), {})
+        order = sorted(total, key=lambda s: (-total[s], s))
+        return [m for s in order for m in cell_forms.get(s, [(s, None)])]
+    return scorer
+
+
+def _token(member: Member) -> str:
+    return f"{member[0]}:{'-' if member[1] is None else member[1]}"
+
+
+class TrainCorpus(Mapping):
+    """regulation -> member-token lists of the kept (deduplicated) train teams, the Word2Vec corpus. The
+    token lists of a regulation are built when it is read and not kept (memory: Python lists of every
+    regulation at once do not fit a 16 GB machine); sizes() gives the team counts without building them."""
+
+    def __init__(self, teams: pd.DataFrame):
+        train = teams.loc[(teams["split"] == "train") & teams["members"].notna(), ["regulation", "members"]]
+        self._rows = {reg: t["members"] for reg, t in train.groupby("regulation", sort=True)}
+
+    def __getitem__(self, regulation):
+        return self._rows[regulation].str.split().tolist()
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def __len__(self):
+        return len(self._rows)
+
+    def sizes(self) -> dict:
+        return {reg: len(m) for reg, m in self._rows.items()}
+
+
+def train_corpus(teams: pd.DataFrame) -> TrainCorpus:
+    """The Word2Vec corpus of the kept train teams, read one regulation at a time (TrainCorpus)."""
+    return TrainCorpus(teams)
+
+
+def word2vec_scorer(corpus: Mapping[str, Sequence[Sequence[str]]], *, cache_size: int = 4096, **train_kw) -> Scorer:
+    """Ranks the vocabulary by cosine similarity to the mean of the chosen members' vectors (gensim
+    most_similar), one Word2Vec model per regulation trained on `corpus[regulation]` (train teams, member
+    tokens 'species_id:poke_id') with python.recommendation.word2vec_baseline.train_word2vec(**train_kw),
+    lazily on the first query. The band is not used: one model serves every band. Candidates of a species on
+    the team are removed; a team with no member in the vocabulary, a regulation without corpus, or a corpus
+    with no token on min_count teams (default 100) ranks nothing. A baseline, not a validated recommender.
+
+    Memory (a 16 GB machine): only the current regulation's model is kept (a regulation queried again after
+    another is trained again, so query one regulation at a time), and at most `cache_size` rankings, least
+    recently used dropped first; `scorer.cached()` gives the number held."""
+    from python.recommendation.word2vec_baseline import train_word2vec
+
+    min_count = train_kw.get("min_count", 100)
+    current: dict = {"regulation": object(), "model": None, "members": {}}
+    cache: OrderedDict = OrderedDict()
+
+    def model_of(regulation):
+        if current["regulation"] != regulation:
+            current.update(regulation=regulation, model=None, members={})
+            cache.clear()
+            teams = corpus.get(regulation, [])
+            counts = Counter(tok for team in teams for tok in team)
+            if counts and max(counts.values()) >= min_count:
+                model = train_word2vec(teams, **train_kw)
+                current["model"] = model
+                current["members"] = {tok: parse_members(tok)[0] for tok in model.wv.index_to_key}   # shared tuples
+            del teams, counts
+        return current["model"]
+
+    def scorer(team, regulation, band):
+        model = model_of(regulation)
+        if model is None:
+            return []
+        members = current["members"]
+        known = sorted({_token(m) for m in team} & members.keys())
+        if not known:
+            return []
+        key = (tuple(known), frozenset(m[0] for m in team))
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+        taken = key[1]
+        similar = model.wv.most_similar(positive=known, topn=len(model.wv))
+        ranked = [m for m in (members[tok] for tok, _ in similar) if m[0] not in taken]
+        cache[key] = ranked
+        if len(cache) > cache_size:
+            cache.popitem(last=False)
+        return ranked
+
+    scorer.cached = lambda: len(cache)
     return scorer
 
 
@@ -210,10 +352,11 @@ def metrics(ranks: pd.DataFrame, k: int = 10, min_test: int = 100) -> pd.DataFra
 # --- end to end ------------------------------------------------------------------------------------------------
 @dataclass
 class Evaluation:
-    metrics: pd.DataFrame      # per regulation x band: test size, Hit@k, MRR, train player-battles, skipped
+    metrics: pd.DataFrame      # per scorer x regulation x band: test size, Hit@k, MRR, train player-battles, skipped
     teams: pd.DataFrame        # kept teams of every split (TEAM_COLUMNS)
     component: pd.DataFrame    # usage component of the train weeks
-    ranks: pd.DataFrame        # one row per leave-one-out query
+    ranks: pd.DataFrame        # one row per scorer x leave-one-out query
+    pairs: pd.DataFrame        # lift component of the train weeks (LIFT_COLUMNS; empty when lift is not scored)
 
 
 def evaluate_ranks(teams: pd.DataFrame, scorer: Scorer, split: str = "test") -> pd.DataFrame:
@@ -238,59 +381,114 @@ def report(ranks: pd.DataFrame, component: pd.DataFrame, k: int = 10, min_test: 
     return m.join(n, on=["regulation", "rating_band"])
 
 
+def baseline_report(ranks: pd.DataFrame, component: pd.DataFrame, k: int = 10, min_test: int = 100) -> pd.DataFrame:
+    """report() of each scorer (ranks has a `scorer` column), one row per scorer x regulation x band."""
+    parts = [report(r, component, k, min_test).assign(scorer=name) for name, r in ranks.groupby("scorer", sort=False)]
+    m = pd.concat(parts, ignore_index=True)
+    return m[["scorer"] + [c for c in m.columns if c != "scorer"]]
+
+
+def make_scorers(names: Sequence[str], component: pd.DataFrame, pairs: pd.DataFrame, teams: pd.DataFrame,
+                 word2vec_kw: dict | None = None) -> dict:
+    """name -> scorer, every one trained on the train split only: popularity and lift from the train
+    components, Word2Vec from the kept train teams (train_corpus)."""
+    unknown = sorted(set(names) - set(SCORERS))
+    if unknown:
+        raise ValueError(f"unknown scorer(s) {', '.join(unknown)}; choose from {', '.join(SCORERS)}")
+    build = {"popularity": lambda: popularity_scorer(component),
+             "lift": lambda: lift_scorer(pairs, component),
+             "word2vec": lambda: word2vec_scorer(train_corpus(teams), **(word2vec_kw or {}))}
+    return {name: build[name]() for name in names}
+
+
 def evaluate(out_dir: Path, name_map: pd.DataFrame, train_frac: float = 0.7, test_frac: float = 0.15,
-             split: str = "test", k: int = 10, min_test: int = 100) -> Evaluation:
-    """Popularity scorer, end to end, in memory (the CLI runs the same steps with a resumable work dir)."""
+             split: str = "test", k: int = 10, min_test: int = 100, scorers: Sequence[str] = SCORERS,
+             word2vec_kw: dict | None = None) -> Evaluation:
+    """The baselines, end to end, in memory (the CLI runs the same steps with a resumable work dir)."""
     battles = split_battles(out_dir, train_frac, test_frac)
-    teams = load_teams(out_dir, name_map, battles)
-    component = usage_component(out_dir, name_map, battle_ids=battles.index[battles["split"] == "train"])
-    ranks = evaluate_ranks(teams, popularity_scorer(component), split)
-    return Evaluation(report(ranks, component, k, min_test), teams, component, ranks)
+    teams = load_teams(out_dir, name_map, battles, keep_members=SPLITS)
+    train_ids = battles.index[battles["split"] == "train"]
+    component = usage_component(out_dir, name_map, battle_ids=train_ids)
+    pairs = lift_component(out_dir, name_map, train_ids) if "lift" in scorers else pd.DataFrame(columns=LIFT_COLUMNS)
+    ranks = pd.concat([evaluate_ranks(teams, scorer, split).assign(scorer=name)
+                       for name, scorer in make_scorers(scorers, component, pairs, teams, word2vec_kw).items()],
+                      ignore_index=True)
+    return Evaluation(baseline_report(ranks, component, k, min_test), teams, component, ranks, pairs)
 
 
 # --- CLI (resumable: every step is cached in --work and reused when the split parameters match) -----------------
-def _markdown(m: pd.DataFrame, k: int, params: dict) -> str:
-    lines = [f"# Recommendation evaluation: popularity (Hit@{k} / MRR)", "",
+def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None = None) -> str:
+    names = list(dict.fromkeys(m["scorer"]))
+    lines = [f"# Recommendation evaluation: baselines (Hit@{k} / MRR)", "",
              "Population: completed VGC battles with an upload time; unit = player-battle; identical teams of one "
              "player (per regulation) count once, at their earliest battle. Temporal split by UTC week within each "
              f"regulation: train {params['train_frac']:.0%} / test {params['test_frac']:.0%} of the battles "
              f"(validation in between); evaluated split: {params['split']}. Leave-one-out: each member of a test "
              "team is hidden and ranked from the others; candidates already on the team are excluded. "
-             f"Popularity = usage in the train weeks of the same regulation and band. Rating band = the player's own; "
-             f"'all' is scored on its own, never summed from the bands. Cells with fewer than {params['min_test']} "
-             "test teams are skipped.", ""]
-    for reg, cell in m.groupby("regulation", sort=True):
-        lines += [f"## {reg}", "", f"| rating band | test teams | queries | train player-battles | Hit@{k} | MRR |",
-                  "|---|---:|---:|---:|---:|---:|"]
-        for r in cell.itertuples(index=False):
-            hit, mrr = getattr(r, f"hit_at_{k}"), r.mrr
-            shown = ("skipped", "skipped") if r.skipped else (f"{hit:.3f}", f"{mrr:.3f}")
-            train_n = "-" if pd.isna(r.train_player_battles) else f"{int(r.train_player_battles):,}"
-            lines.append(f"| {r.rating_band} | {r.test_teams:,} | {r.queries:,} | {train_n} | {shown[0]} | {shown[1]} |")
+             "Every scorer is trained on the train weeks only. Popularity = usage in the same regulation and band. "
+             f"Lift = sum of the species-level lift of the candidate with each chosen member, pairs on fewer than "
+             f"{MIN_PAIR_N} teams ignored (lift is co-occurrence, not synergy). Word2Vec = cosine similarity to the "
+             f"chosen members, one model per regulation (every band) trained on the kept train teams, tokens on fewer "
+             f"than {params['w2v_min_count']} teams dropped (a baseline, not a validated recommender). Rating band = "
+             f"the player's own; 'all' is scored on its own, never summed from the bands. Cells with fewer than "
+             f"{params['min_test']} test teams are skipped.", ""]
+    wide = m.pivot_table(index=["regulation", "rating_band"], columns="scorer", values=[f"hit_at_{k}", "mrr"],
+                         dropna=False, aggfunc="first")
+    size = m.groupby(["regulation", "rating_band"])[["test_teams", "queries", "train_player_battles", "skipped"]].first()
+    head = " | ".join(f"Hit@{k} {n} | MRR {n}" for n in names)
+    for reg, cell in size.groupby(level="regulation", sort=True):
+        lines += [f"## {reg}", ""]
+        if "word2vec" in names and corpus_teams is not None:
+            lines += [f"Word2Vec corpus: {corpus_teams.get(reg, 0):,} kept train teams (every band; the train "
+                      "player-battles column is the n of popularity and lift).", ""]
+        lines += [ f"| rating band | test teams | queries | train player-battles | {head} |",
+                  "|---|---:|---:|---:|" + "---:|" * (2 * len(names))]
+        for (_, band), r in cell.iterrows():
+            values = []
+            for n in names:
+                hit, mrr = wide.loc[(reg, band), (f"hit_at_{k}", n)], wide.loc[(reg, band), ("mrr", n)]
+                values += ["skipped", "skipped"] if r["skipped"] else [f"{hit:.3f}", f"{mrr:.3f}"]
+            train_n = "-" if pd.isna(r["train_player_battles"]) else f"{int(r['train_player_battles']):,}"
+            lines.append(f"| {band} | {int(r['test_teams']):,} | {int(r['queries']):,} | {train_n} | {' | '.join(values)} |")
         lines.append("")
     return "\n".join(lines)
 
 
+def _cached(path: Path, label: str, build: Callable[[], pd.DataFrame]) -> pd.DataFrame:
+    if path.exists():
+        print(f"reusing {label}: {path}")
+        return pd.read_parquet(path)
+    df = build()
+    df.to_parquet(path, index=False)
+    return df
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Evaluation of the popularity scorer (#51): Hit@k / MRR report.")
+    ap = argparse.ArgumentParser(description="Evaluation of the baseline scorers (#51, #52): Hit@k / MRR report.")
     ap.add_argument("--output-dir", type=Path, default=Path("data/output"))
     ap.add_argument("--map", type=Path, default=Path("data/mapping/pokemon_name_map.csv"))
     ap.add_argument("--work", type=Path, default=Path("data/aggregates/evaluation"),
-                    help="cache of each step (teams, train component, ranks) and the report")
+                    help="cache of each step (teams, train components, ranks per scorer) and the report")
     ap.add_argument("--train-frac", type=float, default=0.7)
     ap.add_argument("--test-frac", type=float, default=0.15)
     ap.add_argument("--split", default="test", choices=["validation", "test"])
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--min-test", type=int, default=100, help="minimum test teams of a regulation x band cell")
+    ap.add_argument("--scorers", nargs="+", default=list(SCORERS), choices=list(SCORERS))
+    ap.add_argument("--w2v-min-count", type=int, default=100, help="Word2Vec: drop tokens on fewer train teams")
     ap.add_argument("--fresh", action="store_true", help="drop the cache of --work and start again")
     args = ap.parse_args(argv)
+    if args.w2v_min_count < MIN_PAIR_N:
+        ap.error(f"--w2v-min-count must be >= {MIN_PAIR_N} (a token seen on fewer teams is not supported)")
 
     work = args.work
-    params = {"train_frac": args.train_frac, "test_frac": args.test_frac,
-              "output_dir": str(args.output_dir.resolve()), "map": str(args.map.resolve())}
+    params = {"cache": CACHE_VERSION, "train_frac": args.train_frac, "test_frac": args.test_frac,
+              "output_dir": str(args.output_dir.resolve()), "map": str(args.map.resolve()),
+              "w2v_min_count": args.w2v_min_count}
     stamp = work / "params.json"
     if args.fresh:
-        for f in [stamp, work / "teams.parquet", work / "train_usage_component.parquet", *work.glob("ranks_*/*.parquet")]:
+        for f in [stamp, work / "teams.parquet", work / "train_usage_component.parquet", work / "train_lift_pairs.parquet",
+                  *work.glob("ranks_*/*.parquet"), *work.glob("ranks_*/*/*.parquet")]:
             f.unlink(missing_ok=True)
     if stamp.exists() and json.loads(stamp.read_text(encoding="utf-8")) != params:
         raise SystemExit(f"{work} holds a run with {stamp.read_text(encoding='utf-8')}; pass --fresh or another --work")
@@ -298,50 +496,54 @@ def main(argv=None) -> int:
     stamp.write_text(json.dumps(params), encoding="utf-8")
     name_map = pd.read_csv(args.map, dtype={"showdown_name": str})
 
-    teams_path, comp_path = work / "teams.parquet", work / "train_usage_component.parquet"
     battles = None
-    if teams_path.exists():
-        print(f"reusing teams: {teams_path}")
-        teams = pd.read_parquet(teams_path)
-    else:
-        battles = split_battles(args.output_dir, args.train_frac, args.test_frac)
-        print("Battles per regulation and split:")
-        print(battles.groupby(["regulation", "split"]).size().unstack(fill_value=0).to_string())
-        teams = load_teams(args.output_dir, name_map, battles)
-        teams.to_parquet(teams_path, index=False)
-    if comp_path.exists():
-        print(f"reusing train component: {comp_path}")
-        component = pd.read_parquet(comp_path)
-    else:
+
+    def train_ids():
+        nonlocal battles
         if battles is None:
             battles = split_battles(args.output_dir, args.train_frac, args.test_frac)
-        component = usage_component(args.output_dir, name_map, battle_ids=battles.index[battles["split"] == "train"])
-        component.to_parquet(comp_path, index=False)
+            print("Battles per regulation and split:")
+            print(battles.groupby(["regulation", "split"]).size().unstack(fill_value=0).to_string())
+        return battles.index[battles["split"] == "train"]
+
+    def build_teams():
+        train_ids()
+        return load_teams(args.output_dir, name_map, battles, keep_members=SPLITS)
+
+    teams = _cached(work / "teams.parquet", "teams", build_teams)
+    component = _cached(work / "train_usage_component.parquet", "train usage component",
+                        lambda: usage_component(args.output_dir, name_map, battle_ids=train_ids()))
+    pairs = (_cached(work / "train_lift_pairs.parquet", "train lift pairs",
+                     lambda: lift_component(args.output_dir, name_map, train_ids()))
+             if "lift" in args.scorers else pd.DataFrame(columns=LIFT_COLUMNS))
     print("\nKept (deduplicated) teams per regulation and split:")
     print(teams.groupby(["regulation", "split"]).size().unstack(fill_value=0).to_string())
+    print(f"train lift pairs (>= {MIN_PAIR_N} teams): {len(pairs):,}")
 
     evaluated = teams.loc[teams["split"] == args.split, "members"]
     full = evaluated.str.split().str.len().eq(6).mean() if len(evaluated) else float("nan")
     print(f"\n{args.split} teams with 6 mapped members: {full:.1%} of {len(evaluated):,} (2-5 are scored too)")
-    scorer, rank_dir, parts = popularity_scorer(component), work / f"ranks_{args.split}", []
-    rank_dir.mkdir(exist_ok=True)
-    for reg, t in teams[teams["split"] == args.split].groupby("regulation", sort=True):
-        path = rank_dir / f"{re.sub(r'[^A-Za-z0-9_-]', '_', reg)}.parquet"
-        if path.exists():
-            print(f"reusing ranks {reg}: {path}")
-            parts.append(pd.read_parquet(path))
-            continue
-        r = leave_one_out(t.assign(members=t["members"].map(parse_members)), scorer)
-        r.to_parquet(path, index=False)
-        parts.append(r)
-    ranks = pd.concat(parts, ignore_index=True) if parts else leave_one_out(teams.iloc[:0], scorer)
-    m = report(ranks, component, args.k, args.min_test)
-    m.to_csv(work / "evaluation_popularity.csv", index=False)
-    (work / "evaluation_popularity.md").write_text(
-        _markdown(m, args.k, {**params, "split": args.split, "min_test": args.min_test}), encoding="utf-8")
+    scorers = make_scorers(args.scorers, component, pairs, teams, {"min_count": args.w2v_min_count})
+    parts = []
+    for name, scorer in scorers.items():                     # Word2Vec trains a regulation only when its ranks are not cached
+        rank_dir = work / f"ranks_{args.split}" / name
+        rank_dir.mkdir(parents=True, exist_ok=True)
+        for reg, t in teams[teams["split"] == args.split].groupby("regulation", sort=True):
+            path = rank_dir / f"{re.sub(r'[^A-Za-z0-9_-]', '_', reg)}.parquet"
+            r = _cached(path, f"ranks {name} {reg}",
+                        lambda: leave_one_out(t.assign(members=t["members"].map(parse_members)), scorer))
+            parts.append(r.assign(scorer=name))
+    ranks = (pd.concat(parts, ignore_index=True) if parts
+             else pd.concat([leave_one_out(teams.iloc[:0], s).assign(scorer=n) for n, s in scorers.items()], ignore_index=True))
+    m = baseline_report(ranks, component, args.k, args.min_test)
+    m.to_csv(work / "evaluation_baselines.csv", index=False)
+    (work / "evaluation_baselines.md").write_text(
+        _markdown(m, args.k, {**params, "split": args.split, "min_test": args.min_test},
+                  train_corpus(teams).sizes()), encoding="utf-8")
     print(f"\n{m.to_string(index=False)}")
-    print(f"\nqueries ranked (hidden member among the candidates): {ranks['rank'].notna().mean():.1%} of {len(ranks):,}; "
-          f"report: {work / 'evaluation_popularity.md'}")
+    ranked = ranks.groupby("scorer", sort=False)["rank"].apply(lambda r: f"{r.notna().mean():.1%}")
+    print(f"\nqueries ranked (hidden member among the candidates) of {len(ranks) // max(len(scorers), 1):,}: "
+          f"{', '.join(f'{n} {v}' for n, v in ranked.items())}; report: {work / 'evaluation_baselines.md'}")
     return 0
 
 

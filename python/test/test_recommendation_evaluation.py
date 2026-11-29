@@ -1,8 +1,12 @@
 """Evaluator of the v2.0 recommender (#51): leave-one-out Hit@10 / MRR, temporal split, team dedup."""
+from collections.abc import Mapping
+
 import pandas as pd
 import pytest
 
-from python.recommendation.evaluation import evaluate, leave_one_out, main, metrics, report
+from python.recommendation.evaluation import (evaluate, leave_one_out, lift_component, lift_scorer, main, metrics,
+                                               report, train_corpus, word2vec_scorer)
+from python.recommendation.components import usage_component
 
 REG = "gen9vgc2024regg"
 A, A2, B, C = (1, 1), (1, 99), (2, 2), (3, None)          # A2: another form of A's species; C: form unknown
@@ -66,14 +70,14 @@ BATTLES = [  # week, (p1 user, team), (p2 user, team): one battle a week, every 
 ]
 
 
-def _write_weeks(tmp_path, extra_slots=()):
+def _write_weeks(tmp_path, extra_slots=(), battles=BATTLES, ids=None):
     out = tmp_path / "out"
     out.mkdir()
-    ids = [f"w{w}" for w, _, _ in BATTLES]
+    ids = ids or [f"w{w}" for w, _, _ in battles]
     pd.DataFrame({"battle_id": ids, "format_id": REG, "turn_count": 5,
-                  "upload_time": [WEEK0 + w * 604800 + 3600 for w, _, _ in BATTLES]}).to_parquet(out / "battle.parquet")
+                  "upload_time": [WEEK0 + w * 604800 + 3600 for w, _, _ in battles]}).to_parquet(out / "battle.parquet")
     players, slots = [], []
-    for bid, (_, p1, p2) in zip(ids, BATTLES):
+    for bid, (_, p1, p2) in zip(ids, battles):
         for side, (user, team), result in (("p1", p1, "WIN"), ("p2", p2, "LOSS")):
             players.append((bid, side, result, 1500.0, user))
             slots += [(bid, side, name, name, "listed", 1, 0) for name in team.split()]
@@ -88,12 +92,12 @@ def _write_weeks(tmp_path, extra_slots=()):
 
 def _evaluate(tmp_path, **kw):
     out, name_map = _write_weeks(tmp_path)
-    return evaluate(out, name_map, train_frac=0.6, test_frac=0.2, min_test=1, **kw)
+    return evaluate(out, name_map, train_frac=0.6, test_frac=0.2, min_test=1, scorers=("popularity",), **kw)
 
 
 def test_popularity_report_matches_hand_computed_hit_at_10_and_mrr(tmp_path):
     res = _evaluate(tmp_path)
-    m = res.metrics.set_index("rating_band")
+    m = res.metrics[res.metrics["scorer"] == "popularity"].set_index("rating_band")
     assert list(m.index) == ["1500_plus", "all"] and set(m["regulation"]) == {REG}
     # Train popularity (weeks 0-5): S1 10, S2 7, S4 7 (tie -> lower species_id first), S5 5, S3 4, S6 3.
     # alice S1 S2 S4: every hidden member ranks 1st. dave S9 S5 S6: S9 unranked, S5 4th, S6 5th.
@@ -129,14 +133,18 @@ def test_cli_writes_the_report_and_resumes_from_its_work_dir(tmp_path, capsys):
     args = ["--output-dir", str(out), "--map", str(tmp_path / "map.csv"), "--work", str(tmp_path / "work"),
             "--train-frac", "0.6", "--test-frac", "0.2", "--min-test", "1"]
     assert main(args) == 0
-    report = pd.read_csv(tmp_path / "work" / "evaluation_popularity.csv")
-    assert report.set_index("rating_band").loc["all", "test_teams"] == 2
-    assert report.set_index("rating_band").loc["all", "mrr"] == pytest.approx((3 + 1 / 4 + 1 / 5) / 6)
-    assert "Hit@10" in (tmp_path / "work" / "evaluation_popularity.md").read_text(encoding="utf-8")
+    report = pd.read_csv(tmp_path / "work" / "evaluation_baselines.csv").set_index(["scorer", "rating_band"])
+    assert set(report.index.get_level_values("scorer")) == {"popularity", "lift", "word2vec"}
+    assert report.loc[("popularity", "all"), "test_teams"] == 2
+    assert report.loc[("popularity", "all"), "mrr"] == pytest.approx((3 + 1 / 4 + 1 / 5) / 6)
+    assert report.loc[("lift", "all"), "mrr"] == 0                              # every train pair is under 100 teams
+    md = (tmp_path / "work" / "evaluation_baselines.md").read_text(encoding="utf-8")
+    assert "Word2Vec corpus: 4 kept train teams" in md                       # alice, bob, erin, carol (deduplicated)
+    assert "| Hit@10 popularity | MRR popularity | Hit@10 lift | MRR lift | Hit@10 word2vec | MRR word2vec |" in md
     capsys.readouterr()
     assert main(args) == 0                                                      # second run: every step cached
     printed = capsys.readouterr().out
-    assert printed.count("reusing") == 3
+    assert printed.count("reusing") == 6                                        # teams, usage, pairs, 3 scorers' ranks
     assert "test teams with 6 mapped members: 0.0%" in printed                 # the fixture teams have 3
     with pytest.raises(SystemExit, match="--fresh"):                            # other split, same work dir
         main(args[:-4] + ["--test-frac", "0.3"])
@@ -144,6 +152,8 @@ def test_cli_writes_the_report_and_resumes_from_its_work_dir(tmp_path, capsys):
     with pytest.raises(SystemExit, match="--fresh"):                            # other mapping, same work dir
         main([a if a != str(tmp_path / "map.csv") else str(tmp_path / "map2.csv") for a in args])
     assert main(args[:-4] + ["--test-frac", "0.3", "--fresh"]) == 0
+    with pytest.raises(SystemExit):                                             # below the n >= 100 rule
+        main(args + ["--w2v-min-count", "5"])
 
 
 def test_a_regulation_without_test_teams_is_listed_as_skipped_with_size_0():
@@ -177,3 +187,122 @@ def test_a_team_slot_table_from_an_older_parse_fails_with_the_missing_columns(tm
     slots.to_parquet(out / "battle_team_slot.parquet")
     with pytest.raises(ValueError, match="species_observed.*form_status"):
         evaluate(out, name_map, train_frac=0.6, test_frac=0.2, min_test=1)
+
+
+# --- lift scorer (#52) -----------------------------------------------------------------------------------------
+def _pairs(*rows, band="all"):
+    return pd.DataFrame([(REG, band, a, b, n, lift) for a, b, n, lift in rows],
+                        columns=["regulation", "rating_band", "species_a_id", "species_b_id", "teams_both", "lift"])
+
+
+def _usage(*rows, band="all"):
+    return pd.DataFrame([(REG, band, s, p, n) for s, p, n in rows],
+                        columns=["regulation", "rating_band", "species_id", "poke_id", "appearances"])
+
+
+def test_lift_ranks_the_partner_that_always_comes_along_first(tmp_path):
+    # S7 and S8 are always on the same team (100 teams); S1 is on every team, so popularity would rank it first.
+    battles = [(0, ("p%d" % i, "S7 S8 S1" if i % 2 == 0 else "S1 S2 S3"), ("q%d" % i, "S1 S2 S4")) for i in range(200)]
+    ids = [f"b{i}" for i in range(200)]
+    out, name_map = _write_weeks(tmp_path, battles=battles, ids=ids)
+    scorer = lift_scorer(lift_component(out, name_map, ids), usage_component(out, name_map, battle_ids=ids))
+    ranked = scorer([(7, 7)], REG, "all")
+    assert ranked[0] == (8, 8)                          # lift 100 x 400 / (100 x 100) = 4 against S1's 1
+    assert ranked == [(8, 8), (1, 1)]                   # S2, S3, S4 never share a team with S7: not ranked
+    assert scorer([(7, 7)], REG, "1500_plus")[0] == (8, 8)
+    assert scorer([(7, 7)], "gen9vgc2025regh", "all") == []
+
+
+def test_pairs_below_100_teams_never_contribute():
+    usage = _usage((7, 7, 500), (8, 8, 300), (5, 5, 99), (6, 6, 200))
+    scorer = lift_scorer(_pairs((5, 7, 99, 50.0), (7, 8, 100, 2.0), (6, 8, 400, 3.0)), usage)
+    assert scorer([(7, 7)], REG, "all") == [(8, 8)]                  # S5: lift 50 on 99 teams, ignored
+    assert scorer([(5, 5)], REG, "all") == []
+
+
+def test_lift_sums_over_the_chosen_members_and_lists_the_forms_of_a_species_by_usage():
+    usage = _usage((1, 1, 900), (2, 2, 800), (3, 31, 50), (3, 30, 400), (3, None, 10), (4, 4, 700))
+    pairs = _pairs((1, 3, 200, 1.5), (2, 3, 150, 1.5), (1, 4, 300, 2.5), (2, 4, 300, 0.2))
+    ranked = lift_scorer(pairs, usage)([(1, 1), (2, 2)], REG, "all")
+    assert ranked == [(3, 30), (3, 31), (3, None), (4, 4)]           # 1.5 + 1.5 = 3.0 > 2.5 + 0.2 = 2.7
+
+
+# --- Word2Vec scorer (#52) -------------------------------------------------------------------------------------
+W2V_TEAMS = [["1:1", "2:2", "3:30", "4:4"], ["1:1", "2:2", "5:5", "6:-"], ["3:31", "4:4", "5:5", "6:-"]] * 20
+W2V_KW = {"min_count": 1, "vector_size": 8, "workers": 1, "epochs": 5}
+
+
+def test_word2vec_ranks_the_vocabulary_without_the_team_members():
+    scorer = word2vec_scorer({REG: W2V_TEAMS}, **W2V_KW)
+    ranked = scorer([(1, 1), (3, 30)], REG, "all")
+    assert set(ranked) == {(2, 2), (4, 4), (5, 5), (6, None)}       # species 1 and 3 (any form) are on the team
+    assert len(ranked) == len(set(ranked))
+    assert scorer([(1, 1), (3, 30)], REG, "1500_plus") == ranked    # one model per regulation, every band
+    assert scorer([(9, 9)], REG, "all") == []                         # no member in the vocabulary
+    assert scorer([(1, 1)], "gen9vgc2025regh", "all") == []           # no corpus for that regulation
+
+
+class _SpyCorpus(Mapping):
+    """A corpus that records which regulation is read (each read = one model training)."""
+    def __init__(self, data):
+        self.data, self.reads = data, []
+
+    def __getitem__(self, reg):
+        self.reads.append(reg)
+        return self.data[reg]
+
+    def __iter__(self):
+        return iter(self.data)
+
+    def __len__(self):
+        return len(self.data)
+
+
+def test_word2vec_keeps_only_the_current_regulation_model_in_memory():
+    corpus = _SpyCorpus({REG: W2V_TEAMS, "gen9vgc2025regi": W2V_TEAMS})
+    scorer = word2vec_scorer(corpus, **W2V_KW)
+    scorer([(1, 1)], REG, "all")
+    scorer([(2, 2)], REG, "1500_plus")                                # same regulation: model reused
+    scorer([(1, 1)], "gen9vgc2025regi", "all")
+    scorer([(1, 1)], REG, "all")                                       # REG's model was released: trained again
+    assert corpus.reads == [REG, "gen9vgc2025regi", REG]
+
+
+def test_word2vec_ranking_cache_is_bounded():
+    scorer = word2vec_scorer({REG: W2V_TEAMS}, cache_size=2, **W2V_KW)
+    first = scorer([(1, 1)], REG, "all")
+    for team in ([(2, 2)], [(4, 4)], [(5, 5)], [(1, 1), (2, 2)]):
+        scorer(team, REG, "all")
+        assert scorer.cached() <= 2
+    assert scorer([(1, 1)], REG, "all") == first                       # evicted, recomputed from the same model
+
+
+def test_train_corpus_reads_one_regulation_at_a_time():
+    teams = pd.DataFrame({"regulation": [REG, REG, "gen9vgc2025regi", REG, "gen9vgc2023regd"],
+                          "split": ["train", "train", "train", "test", "train"],
+                          "members": ["1:1 2:2", "3:- 4:4", "5:5 6:6", "7:7 8:8", None]})
+    corpus = train_corpus(teams)
+    assert sorted(corpus) == [REG, "gen9vgc2025regi"]                 # regd: no member mapped in train
+    assert corpus[REG] == [["1:1", "2:2"], ["3:-", "4:4"]]               # test teams never in the corpus
+    assert corpus.get("gen9vgc2024regf", []) == []
+    assert corpus.sizes() == {"gen9vgc2025regi": 1, REG: 2}
+
+
+def test_word2vec_with_no_species_above_min_count_ranks_nothing():
+    scorer = word2vec_scorer({REG: W2V_TEAMS}, **{**W2V_KW, "min_count": 100})   # 60 teams: every token < 100
+    assert scorer([(1, 1)], REG, "all") == []
+
+
+def test_the_three_baselines_are_scored_on_the_same_test_queries_side_by_side(tmp_path):
+    out, name_map = _write_weeks(tmp_path)
+    res = evaluate(out, name_map, train_frac=0.6, test_frac=0.2, min_test=1, word2vec_kw=W2V_KW)
+    m = res.metrics.set_index(["scorer", "rating_band"])
+    assert set(m.index.get_level_values("scorer")) == {"popularity", "lift", "word2vec"}
+    for band in ("all", "1500_plus"):
+        sizes = {m.loc[(s, band), "test_teams"] for s in ("popularity", "lift", "word2vec")}
+        assert sizes == {2}                                                     # same test teams for every scorer
+    assert m.loc[("popularity", "all"), "mrr"] == pytest.approx((3 + 1 / 4 + 1 / 5) / 6)
+    assert m.loc[("lift", "all"), "hit_at_10"] == 0                             # 12 train player-battles: no pair >= 100
+    assert m.loc[("word2vec", "all"), "hit_at_10"] > 0                          # S1, S2, S4 are in the train vocabulary (< 10 tokens)
+    w2v = res.ranks[res.ranks["scorer"] == "word2vec"]
+    assert w2v.loc[w2v["hidden_species_id"] == 9, "rank"].isna().all()          # S9 is only seen in test weeks

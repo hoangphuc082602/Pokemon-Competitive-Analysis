@@ -67,6 +67,20 @@ def test_min_support_drops_rare_pairs(tmp_path):
     assert set(zip(t["species_a_id"], t["species_b_id"])) == {(727, 812)}
 
 
+def test_battle_ids_restrict_every_count_to_those_battles(tmp_path):
+    out, name_map = _write(tmp_path)
+    pd.DataFrame(TEAMS, columns=["battle_id", "player_side", "pokemon_name"]).to_parquet(out / "battle_team_slot.parquet")
+    extra = pd.DataFrame([("Rillaboom", 812, "rillaboom", 812, "exact", "known")],
+                         columns=["showdown_name", "poke_id", "pokemon", "species_id", "method", "form_status"])
+    name_map = pd.concat([name_map, extra], ignore_index=True)
+    t, _ = build_partner_table(out, name_map, min_support=1, battle_ids=["b1", "b3", "nope"])   # b3: other format
+    r = _pair(t, 727, 812)
+    assert (r["teams_both"], r["teams_a"], r["teams_b"], r["teams_total"]) == (2, 2, 2, 2)        # b1 only
+    assert set(t["species_a_id"]) | set(t["species_b_id"]) == {727, 812, 892}                   # no Arceus (b2)
+    with pytest.raises(ValueError, match="battle_ids"):
+        build_partner_table(out, name_map, min_support=1, battle_ids=["b3"])
+
+
 def test_partners_of_lists_the_other_species(table):
     t, _ = table
     p = partners_of(t, "Incineroar", REG).set_index("partner")
