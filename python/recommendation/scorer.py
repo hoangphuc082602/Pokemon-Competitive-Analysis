@@ -94,14 +94,17 @@ def _opt_int(v):
 class _Cell:
     """The candidates and the team-independent component values of one regulation x band."""
 
-    def __init__(self, usage_rows: dict, n: int, top_meta: int):
+    def __init__(self, usage_rows: dict, n: int, top_meta: int, species_totals: dict | None = None):
         self.n = n
         # (member, appearances) most used first; ties by species_id, poke_id (unknown form last)
         order = sorted(usage_rows.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1] is None, kv[0][1] or 0))
         self.candidates = [(m, a) for m, a in order if a >= MIN_N]
         species: dict = {}
-        for (s, _), a in usage_rows.items():
-            species[s] = species.get(s, 0) + a
+        if species_totals is not None:
+            species = species_totals
+        else:
+            for (s, _), a in usage_rows.items():
+                species[s] = species.get(s, 0) + a
         top = sorted(species.items(), key=lambda kv: (-kv[1], kv[0]))[:top_meta]
         self.meta = {s: a / n for s, a in top}              # opponent species -> usage share (weight)
         self.lift: dict = {}                                 # species -> {species: (lift, teams_both)}
@@ -140,9 +143,12 @@ class ComponentTables:
     lift:    regulation, rating_band, species_a_id, species_b_id, teams_both, lift (pairs, either order)
     matchup: regulation, rating_band, species_a_id, species_b_id, battles, win_rate_vs_expected (ordered
              pairs, a = the candidate's team; only rows against a top_meta opponent are kept)
+    meta:    optional regulation, rating_band, species_id, appearances: the species totals the opponents are
+             taken from (the top_meta most used of each cell) instead of the usage rows. The web export passes
+             them because it drops usage members below MIN_N (BR-10) while the species totals still count them.
     """
 
-    def __init__(self, usage, lift, matchup, *, top_meta: int = TOP_META):
+    def __init__(self, usage, lift, matchup, *, top_meta: int = TOP_META, meta=None):
         rows: dict = {}
         n: dict = {}
         for reg, band, s, p, a, pb in zip(usage["regulation"], usage["rating_band"], usage["species_id"],
@@ -151,7 +157,14 @@ class ComponentTables:
             m = (int(s), _opt_int(p))
             cell[m] = cell.get(m, 0) + int(a)
             n[(reg, band)] = int(pb)
-        self.cells = {key: _Cell(r, n[key], top_meta) for key, r in rows.items()}
+        totals: dict | None = None
+        if meta is not None:
+            totals = {key: {} for key in rows}
+            for reg, band, s, a in zip(meta["regulation"], meta["rating_band"], meta["species_id"], meta["appearances"]):
+                if (reg, band) in totals:
+                    totals[(reg, band)][int(s)] = totals[(reg, band)].get(int(s), 0) + int(a)
+        self.cells = {key: _Cell(r, n[key], top_meta, None if totals is None else totals[key])
+                      for key, r in rows.items()}
         for reg, band, a, b, teams, value in zip(lift["regulation"], lift["rating_band"], lift["species_a_id"],
                                                  lift["species_b_id"], lift["teams_both"], lift["lift"]):
             cell = self.cells.get((reg, band))
