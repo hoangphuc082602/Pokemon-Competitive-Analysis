@@ -25,7 +25,8 @@ component is returned with its `n`, and the weighted contributions add up to the
              regulation's version group; no `n` (no Showdown statistic). Without mechanics, Candidate.gaps is
              None and the contribution 0; a weights mapping without "gaps" gives it weight 0.
 
-WEIGHTS are placeholders (tuning on the validation split is a later ticket).
+WEIGHTS are placeholders: the evaluated weights are chosen on the validation split and frozen in hybrid_weights.json
+(python.recommendation.tuning, #55); component_values() gives the unweighted values the grid search scores.
 """
 from __future__ import annotations
 
@@ -245,6 +246,23 @@ def _scored(team, regulation, band, tables, weights) -> _Scored:
         scored.append((usage + w_lift * lift + matchup + gap_values.get(m, 0.0), m, a, lift))   # = sum of _contributions
     scored.sort(key=lambda r: (-r[0], -r[2], r[1][0], r[1][1] is None, r[1][1] or 0))
     return _Scored(cell, taken, gaps, scored)
+
+
+def component_values(team, regulation: str, band: str, *, tables: ComponentTables) -> list:
+    """[(member, usage, lift, matchup, gaps)] of every candidate rank() orders for this team, unweighted (matchup and
+    gaps 0.0 when None, gaps 0.0 without mechanics), in its tie order (appearances first, then species_id, poke_id
+    with the unknown form last). For any weights w, rank() sorts them by
+    ((w_usage x usage + w_lift x lift) + w_matchup x matchup) + w_gaps x gaps, the same float operations in the same
+    order, ties kept in this order: the grid search (python.recommendation.tuning) scores many weights at once."""
+    cell = tables.cells.get((regulation, band))
+    if cell is None:
+        return []
+    taken = {int(m[0]) for m in team}
+    lifts = _lift_sums(cell, taken)
+    gaps = None if tables.mechanics is None else TeamGaps(tables.mechanics, [(int(s), p) for s, p in team], regulation)
+    gap_values = cell.gaps_of(gaps, 1.0) if gaps is not None else {}
+    return [(m, a / cell.n, lifts.get(m[0], 0.0), cell.matchup_of(m[0]).value or 0.0, gap_values.get(m, 0.0))
+            for m, a in cell.candidates if m[0] not in taken]
 
 
 def recommend(team, regulation: str, band: str, k: int | None = 10, *, tables: ComponentTables,

@@ -1,0 +1,61 @@
+{
+  "version": "1847d9b8071c",
+  "created": "2026-11-29",
+  "file_version": 1,
+  "weights": {
+    "usage": 1.0,
+    "lift": 0.03,
+    "matchup": 1.0,
+    "gaps": 0.01
+  },
+  "objective": "MRR of the leave-one-out queries, band all, pooled over the regulations",
+  "split": "validation",
+  "k": 10,
+  "train_frac": 0.7,
+  "test_frac": 0.15,
+  "max_teams_per_regulation": 3000,
+  "seed": 0,
+  "grid": {
+    "usage": [
+      1.0
+    ],
+    "lift": [
+      0.0,
+      0.003,
+      0.01,
+      0.03,
+      0.1,
+      0.3
+    ],
+    "matchup": [
+      0.0,
+      0.3,
+      1.0,
+      3.0,
+      10.0
+    ],
+    "gaps": [
+      0.0,
+      0.01,
+      0.03,
+      0.1,
+      0.3
+    ]
+  },
+  "validation": {
+    "teams": {
+      "gen9vgc2023regd": 169,
+      "gen9vgc2024regf": 3000,
+      "gen9vgc2024regg": 3000,
+      "gen9vgc2025regh": 3000,
+      "gen9vgc2025regi": 3000,
+      "gen9vgc2025regj": 3000,
+      "gen9vgc2026regf": 3000,
+      "gen9vgc2026regi": 3000
+    },
+    "queries": 126325,
+    "hit_at_10": 0.4449,
+    "mrr": 0.200685
+  },
+  "mechanics_sha256": "22006443d9b5d474d93a7c7c59749b8bde6e08db66478997f2f0e8387f4237e2"
+}

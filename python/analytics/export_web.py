@@ -22,6 +22,9 @@ Reads pokemon_usage_stats (Parquet, in batches; CSV fallback in chunks) and regu
                                            scorer does), the TOP_META species totals (meta opponents, hidden forms
                                            counted, as in the evaluator), lift pairs and matchups against the meta with n >= 100. The export
                                            fails when a regulation has no version group or no component rows.
+                                           weights / weights_version: the frozen weights of --weights
+                                           (python.recommendation.tuning, #55; 'placeholder' without the file),
+                                           also in the manifest (recommendation_weights).
 Partners, matchups, trend and Tera are species level (all forms together), as built by partner_stats / matchup_stats /
 usage_trend / tera_stats; when those tables are absent their datasets are empty. Lift is co-occurrence, not synergy;
 matchups are about teams containing the species, not about the species on the field. Tail months stay in the trend
@@ -55,6 +58,7 @@ from python.analytics.dim_tables import parse_regulation
 from python.analytics.pokemon_usage import wilson
 from python.analytics.regulation_sources import UnmappedRegulationError, version_group
 from python.recommendation import scorer
+from python.recommendation.tuning import PLACEHOLDER, WEIGHTS_FILE, load_weights
 
 SCHEMA_VERSION = 7              # v7: recommendation dataset (#56); v6: species_forms with poke_id, typing and base stats (#25); v5: baselines for trend + Tera, unrated share (BR-11); v4: trend + tera datasets (#14); v3: partners + matchups (#13); v2: one row per form (#24)
 MIN_N = 100
@@ -96,7 +100,7 @@ REC_COMPONENTS = {"pokemon_partner_stats": ("teams_both", "lift"),
 # Components the web façade scores (recommend_facade has no mechanics yet, so the gaps weight of #54 is not exported).
 WEB_COMPONENTS = ("usage", "lift", "matchup")
 REC_FILE_COLUMNS = ["regulation", "rating_band", "version_group", "player_battles", "min_n", "top_meta", "weights",
-                    "species", "usage", "meta", "lift", "matchup"]
+                    "weights_version", "species", "usage", "meta", "lift", "matchup"]
 REC_KEYS = ["regulation", "rating_band", "species_id", "species", "poke_id"]
 BAND_ORDER = ["all", "below_1200", "1200_1399", "1400_1499", "1500_plus", "unknown"]
 
@@ -429,13 +433,27 @@ def _cell(df: pd.DataFrame, reg: str, band: str) -> pd.DataFrame:
     return df[(df["regulation"] == reg) & (df["rating_band"] == band)]
 
 
-def recommendation_payload(reg: str, band: str, player_battles: int, rec: dict) -> dict | None:
+def recommendation_weights(path: Path | None) -> dict:
+    """The hybrid weights the export writes: the frozen record of `path` (python.recommendation.tuning) or, without
+    one, scorer.WEIGHTS as version 'placeholder'. `web` = the weights the page applies (no mechanics there: no gaps)."""
+    if path is not None and Path(path).exists():
+        r = load_weights(path)
+        out = {"version": r["version"], "tuned_on": r["split"], "weights": dict(r["weights"])}
+    else:
+        out = {"version": PLACEHOLDER, "tuned_on": None, "weights": dict(scorer.WEIGHTS)}
+    return {**out, "web": {k: out["weights"][k] for k in WEB_COMPONENTS}}
+
+
+def recommendation_payload(reg: str, band: str, player_battles: int, rec: dict,
+                           weights: dict | None = None) -> dict | None:
     """The dataset of one regulation x band, columnar (the scorer reads column mappings); None without a candidate.
     usage: members with >= MIN_N appearances (the scorer's candidates), most used first. meta: the scorer.TOP_META
     most-used species with their totals, hidden forms counted, even a species below MIN_N: exactly what the scorer
     takes from the full usage table, so coverage and missing match the evaluator (a weight, never shown as a
     metric; no matchup pair against such a species can reach MIN_N battles). lift: pairs touching
-    a candidate species; matchup: a candidate species against a meta species; both with n >= MIN_N."""
+    a candidate species; matchup: a candidate species against a meta species; both with n >= MIN_N.
+    weights: recommendation_weights() (None: the placeholders)."""
+    weights = recommendation_weights(None) if weights is None else weights
     m = _cell(rec["members"], reg, band)
     cand = m[m["appearances"] >= MIN_N].assign(unknown=lambda d: d["poke_id"] == NO_FORM)
     if cand.empty:
@@ -464,7 +482,8 @@ def recommendation_payload(reg: str, band: str, player_battles: int, rec: dict) 
     floats = lambda col: [round(float(v), 5) for v in col]
     payload = {
         "regulation": reg, "rating_band": band, "version_group": version_group(reg), "player_battles": int(player_battles),
-        "min_n": MIN_N, "top_meta": scorer.TOP_META, "weights": {k: scorer.WEIGHTS[k] for k in WEB_COMPONENTS},
+        "min_n": MIN_N, "top_meta": scorer.TOP_META, "weights": weights["web"],
+        "weights_version": weights["version"],
         "species": dict(sorted(species.items())),
         "usage": {"species_id": ints(cand["species_id"]),
                   "poke_id": [None if int(v) == NO_FORM else int(v) for v in cand["poke_id"]],
@@ -480,12 +499,12 @@ def recommendation_payload(reg: str, band: str, player_battles: int, rec: dict) 
     return payload
 
 
-def _write_recommendation_files(out: Path, rec: dict | None, usage: pd.DataFrame) -> list[dict]:
+def _write_recommendation_files(out: Path, rec: dict | None, usage: pd.DataFrame, weights: dict) -> list[dict]:
     files = []
     if rec is None:
         return files
     for (reg, band), g in usage.groupby(["regulation", "rating_band"], sort=False):
-        payload = recommendation_payload(reg, band, int(g["player_battles"].iloc[0]), rec)
+        payload = recommendation_payload(reg, band, int(g["player_battles"].iloc[0]), rec, weights)
         if payload is None:
             continue
         rel = f"recommendation/{reg}__{band}.json"
@@ -596,7 +615,7 @@ def _band_key(band: str) -> int:
 
 
 def export(agg: Path, out: Path, batch_size: int = 500_000, snapshot_date: str | None = None,
-           master: Path | None = None) -> dict:
+           master: Path | None = None, weights: Path | None = None) -> dict:
     """Write the web data files and manifest.json under `out`; returns the manifest. `master` = directory of the
     PokéAPI master CSVs (MASTER_FILES); without it the forms in species_forms.json have null typing and stats."""
     agg, out = Path(agg), Path(out)
@@ -606,6 +625,7 @@ def export(agg: Path, out: Path, batch_size: int = 500_000, snapshot_date: str |
     trend, tera = trend_series(agg, batch_size), tera_tables(agg, batch_size)
     mapping = species_forms(usage, form_master(master))
     rec = recommendation_tables(agg, sorted(usage["regulation"].unique()), batch_size)
+    rec_weights = recommendation_weights(weights)
     for dataset in ("team_usage", "partners", "matchups", "trend", "tera", "recommendation"):   # files of an earlier export would be deployed but unlisted
         for old in (out / dataset).glob("*.json"):
             old.unlink()
@@ -651,7 +671,8 @@ def export(agg: Path, out: Path, batch_size: int = 500_000, snapshot_date: str |
                      "partners": _write_pair_files(out, "partners", partners, PARTNER_COLUMNS, "partners"),
                      "matchups": _write_pair_files(out, "matchups", matchups, OPPONENT_COLUMNS, "opponents"),
                      "trend": _write_trend_files(out, trend), "tera": _write_tera_files(out, tera, baselines),
-                     "recommendation": _write_recommendation_files(out, rec, usage)},
+                     "recommendation": _write_recommendation_files(out, rec, usage, rec_weights)},
+        "recommendation_weights": rec_weights,
     }
     _write_json(out / "manifest.json", manifest)
     return manifest
@@ -665,9 +686,11 @@ def main(argv=None) -> int:
                     help="directory of the PokéAPI master CSVs: " + ", ".join(MASTER_FILES))
     ap.add_argument("--snapshot-date", default=None, type=lambda v: dt.date.fromisoformat(v).isoformat(),
                     help="ISO date (YYYY-MM-DD) of the data snapshot (default: aggregate file date)")
+    ap.add_argument("--weights", type=Path, default=WEIGHTS_FILE,
+                    help="frozen hybrid weights (python.recommendation.tuning); placeholders when the file is missing")
     args = ap.parse_args(argv)
 
-    m = export(args.agg, args.out, snapshot_date=args.snapshot_date, master=args.master)
+    m = export(args.agg, args.out, snapshot_date=args.snapshot_date, master=args.master, weights=args.weights)
     files = m["datasets"]["team_usage"]
     on_disk = {f["path"]: (args.out / f["path"]).stat().st_size for f in files}
     print(f"schema v{m['schema_version']}, snapshot {m['snapshot_date']}, n >= {m['min_n']}")
@@ -712,6 +735,9 @@ def main(argv=None) -> int:
           + ("" if rec else " (pokemon_partner_stats / pokemon_matchup_stats not found in --agg)"))
     print(f"  checks: every candidate n >= {MIN_N}: {all(a >= MIN_N for a in cands)}; "
           f"one file per regulation x band: {len({(f['regulation'], f['rating_band']) for f in rec}) == len(rec)}")
+    rw = m["recommendation_weights"]
+    print(f"  weights: version {rw['version']} ({'tuned on ' + rw['tuned_on'] if rw['tuned_on'] else 'placeholders, '
+          'not tuned: run python.recommendation.evaluation --split validation --tune'}); applied on the page {rw['web']}")
     tails = {}
     for f in m["datasets"]["trend"]:
         for mo in json.loads((args.out / f["path"]).read_text(encoding="utf-8"))["months"]:
