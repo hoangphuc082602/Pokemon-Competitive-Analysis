@@ -704,12 +704,32 @@ def test_export_writes_the_recommendation_dataset_and_its_manifest_entry(exporte
            [("all", f"recommendation/{REG}__all.json"), ("1500_plus", f"recommendation/{REG}__1500_plus.json")]
     entry, data = _recommendation(out, manifest, "all")
     assert list(data) == ["regulation", "rating_band", "version_group", "player_battles", "min_n", "top_meta", "weights",
-                          "species", "usage", "meta", "lift", "matchup"]
+                          "weights_version", "species", "usage", "meta", "lift", "matchup"]
     assert (data["regulation"], data["rating_band"], data["version_group"], data["player_battles"], data["min_n"]) == \
            (REG, "all", "scarlet-violet", 1000, 100)
-    # the web façade has no mechanics yet (#54): the gaps weight is not exported
+    # the web façade has no mechanics yet (#54): the gaps weight is not exported; no weights file: placeholders
     assert data["weights"] == {k: WEIGHTS[k] for k in ("usage", "lift", "matchup")} and data["top_meta"] == TOP_META
+    assert data["weights_version"] == "placeholder" and manifest["recommendation_weights"]["tuned_on"] is None
     assert entry["rows"] == len(data["usage"]["species_id"]) and entry["bytes"] == (out / entry["path"]).stat().st_size
+
+
+def test_the_frozen_weights_and_their_version_are_written_with_the_data(tmp_path):
+    rec = {"version": "0123456789ab", "created": "2026-11-29", "file_version": 1, "split": "validation",
+           "weights": {"usage": 1.0, "lift": 0.03, "matchup": 3.0, "gaps": 0.1}}
+    path = tmp_path / "hybrid_weights.json"
+    path.write_text(json.dumps(rec), encoding="utf-8")
+    out = tmp_path / "web"
+    agg = _write_pairs(_write(tmp_path))
+    manifest = export(agg, out, weights=path)
+    for band in ("all", "1500_plus"):
+        _, data = _recommendation(out, manifest, band)
+        assert data["weights"] == {"usage": 1.0, "lift": 0.03, "matchup": 3.0} and data["weights_version"] == rec["version"]
+    assert manifest["recommendation_weights"] == {"version": rec["version"], "tuned_on": "validation",
+                                                  "weights": rec["weights"],
+                                                  "web": {"usage": 1.0, "lift": 0.03, "matchup": 3.0}}
+    path.write_text(json.dumps({**rec, "weights": {"usage": 1.0}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="not a hybrid weights file"):
+        export(agg, tmp_path / "web2", weights=path)
 
 
 def test_recommendation_members_add_up_their_form_basis_rows_and_hide_n_below_100(exported_pairs):

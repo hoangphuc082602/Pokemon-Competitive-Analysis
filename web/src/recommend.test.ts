@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Manifest } from "./data";
 import {
   candidateLabel, formToAdd, parseRecommendationFile, recommendationBands, recommendationRegulations, scorerTeam, signed,
-  visibleCandidates,
+  visibleCandidates, weightsNote,
 } from "./recommend";
 import { cand, FILE, MASTER, stats } from "./recommend.fixtures";
 import type { Team } from "./team";
@@ -53,5 +53,13 @@ describe("candidates", () => {
 
   it("signs contributions", () => {
     expect([signed(0.1234), signed(-0.05), signed(0)]).toEqual(["+0.123", "−0.050", "+0.000"]);
+  });
+});
+
+describe("weights note", () => {
+  it("names the frozen weights version, else says the weights are placeholders", () => {
+    expect(weightsNote({ ...FILE, weights_version: "0123456789ab" })).toMatch(/^weights tuned on the validation split, version 0123456789ab;/);
+    expect(weightsNote({ ...FILE, weights_version: "placeholder" })).toMatch(/^placeholder weights, not tuned;/);
+    expect(weightsNote(FILE)).toMatch(/role \/ type-gap component .* not applied/);
   });
 });

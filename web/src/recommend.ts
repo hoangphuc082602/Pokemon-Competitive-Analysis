@@ -18,6 +18,7 @@ export interface RecommendationFile {
   min_n: number;
   top_meta: number;
   weights: Record<Component, number>;
+  weights_version?: string;          // frozen weights (#55): 12 hex digits, or "placeholder"; absent before #55
   species: Record<string, number>;   // species name -> species_id of every species in the file
   usage: { species_id: number[]; poke_id: (number | null)[]; label: string[]; appearances: number[] };
   meta: { species_id: number[]; appearances: number[] };
@@ -47,6 +48,14 @@ export interface Candidate {
     pairs: { species_id: number; vs_expected: number; n: number; weight: number }[];
     missing: number[];
   };
+}
+
+/** How the file's weights were chosen, for the panel: frozen after the grid search (#55) or placeholders. The role /
+ *  type-gap component of the evaluated hybrid has no data on the page, so it is not applied here. */
+export function weightsNote(f: RecommendationFile): string {
+  const v = f.weights_version;
+  const how = v && v !== "placeholder" ? `weights tuned on the validation split, version ${v}` : "placeholder weights, not tuned";
+  return `${how}; the role / type-gap component of the evaluated hybrid is not applied here`;
 }
 
 const KEYS = ["regulation", "rating_band", "version_group", "player_battles", "min_n", "top_meta", "weights", "species",

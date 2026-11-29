@@ -8,7 +8,7 @@ import { pythonErrorMessage } from "./engine";
 import { el } from "./pokemon-editor";
 import {
   candidateLabel, formToAdd, parseRecommendationFile, recommendationBands, recommendationEntry, recommendationRegulations,
-  scorerTeam, signed, speciesName, SUGGESTIONS, visibleCandidates, type Candidate, type RecommendationFile, type RecommendRequest,
+  scorerTeam, signed, speciesName, SUGGESTIONS, visibleCandidates, weightsNote, type Candidate, type RecommendationFile, type RecommendRequest,
 } from "./recommend";
 import { MAX_MEMBERS, type Team } from "./team";
 
@@ -101,7 +101,7 @@ export function mountRecommendations(root: HTMLElement, deps: RecommendDeps): (t
     const reg = regs.find((r) => r.id === f.regulation)?.label ?? f.regulation;
     context.textContent = `${reg}, ${BAND_LABEL[f.rating_band] ?? f.rating_band}: ${int(f.player_battles)} player-battles; ` +
       `snapshot ${manifest.snapshot_date}; population: ${manifest.population}. Candidates and pairs with n < ${f.min_n} are hidden. ` +
-      "Score = usage + weighted lift + weighted meta matchup (placeholder weights, not tuned). Lift is co-occurrence, not " +
+      `Score = usage + weighted lift + weighted meta matchup (${weightsNote(f)}). Lift is co-occurrence, not ` +
       "synergy; the matchup is team-level win rate against the log5 expectation, correlational, not proof of a counter.";
   };
 

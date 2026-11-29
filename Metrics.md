@@ -34,7 +34,8 @@ The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sq
   `observed` rows count only the teams where that form was revealed; they are labelled `<Form> (seen in battle)` and stay
   separate from the `listed` row of the same form (e.g. `Zacian-Crowned` named at team preview), two populations never summed. `species_forms.json` (columns `species`, `form`,
   one row per exported form) is the join key for later form-level tables. Manifest `schema_version` 2.
-- **Recommendation dataset (#56, schema v7):** `recommendation/<regulation>__<band>.json` holds the hybrid scorer's inputs for one regulation × band: candidates (species/form, form_basis rows added up) with `n ≥ 100` appearances, the top-20 species totals as meta opponents (kept even below 100: an opponent weight, never shown as a metric, so coverage matches the evaluator), lift pairs (`n ≥ 100` teams) touching a candidate, matchups (`n ≥ 100` battles) of a candidate against a meta species, and the placeholder weights. Definitions of the components: the hybrid scorer section. Population: completed VGC battles, unit = player-battle; never summed across bands.
+- **Recommendation dataset (#56, schema v7):** `recommendation/<regulation>__<band>.json` holds the hybrid scorer's inputs for one regulation × band: candidates (species/form, form_basis rows added up) with `n ≥ 100` appearances, the top-20 species totals as meta opponents (kept even below 100: an opponent weight, never shown as a metric, so coverage matches the evaluator), lift pairs (`n ≥ 100` teams) touching a candidate, matchups (`n ≥ 100` battles) of a candidate against a meta species, and the frozen weights with their `weights_version` (#55; `placeholder` without the weights file; also
+`recommendation_weights` in the manifest; the gaps weight is not applied on the page). Definitions of the components: the hybrid scorer section. Population: completed VGC battles, unit = player-battle; never summed across bands.
 - **Form typing and base stats (#25, schema v6):** `species_forms.json` adds `poke_id`, `type_1`, `type_2`, `hp`, `atk`,
   `def`, `spatk`, `spdef`, `spe` per form, from PokéAPI (mechanics, BR-16) joined on `poke_id` (never `species_id`: forms
   of one species differ, e.g. Urshifu Single / Rapid Strike). `unobserved` / `species_only` rows have no `poke_id` and get
@@ -58,12 +59,17 @@ The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sq
 | Matchup win rate | battles won by teams containing A | battles where a team with A faces a team with B (A != B) |
 | Hit@k (recommender) | leave-one-out queries whose hidden member is ranked in the top k | leave-one-out queries of the evaluated split |
 | MRR (recommender) | sum of 1 / rank of the hidden member (0 when not ranked) | leave-one-out queries of the evaluated split |
+| Lift with the chosen members (hybrid) | sum over the chosen members' species M of (lift(candidate, M) − 1), partner lift of the train weeks, pairs on ≥ 100 teams (a missing pair adds 0) | — (a sum, not a rate) |
+| Tuning objective (hybrid weights, #55) | sum of 1 / rank over the validation queries in band `all` (0 when not ranked), at most 3,000 validation teams per regulation | validation queries in band `all`, pooled over the regulations |
+| Suggested-completion win rate (secondary, correlational) | test player-battles won among those with a query whose hidden member the hybrid ranks ≤ 10 | those player-battles (compared with the win rate of every scored test team of the regulation × band; kept teams only, each at its earliest battle, so Bo3 follow-up games and reused teams are left out) |
 | Meta matchup (hybrid) | sum over the 20 most-used species O of the cell (O ≠ candidate, pair `n` ≥ 100 battles) of usage share(O) x `win_rate_vs_expected`(candidate, O) | sum of usage share(O) over those same pairs (missing pairs excluded, never counted as 0) |
 
 Hybrid recommender v1 (#53, `python/recommendation/scorer.py`): score = w_usage x usage share + w_lift x Σ over the chosen
 members of (lift − 1) (pairs on ≥ 100 teams; a missing pair adds 0) + w_matchup x meta matchup (0 when no pair is present)
 + w_gaps x gaps (#54).
-Weights are placeholders until tuned on the validation split. Each weighted component is returned and they add up to the
+Weights (#55, ADR-019): chosen by grid search on the validation split (w_usage = 1; the objective row above), frozen in
+`python/recommendation/hybrid_weights.json` with a content-hash `version`, then the test split is scored once with them;
+`scorer.WEIGHTS` are the placeholders used only without that file (`--placeholder-weights`, labelled in the report). Each weighted component is returned and they add up to the
 score. Meta-matchup coverage = usage weight of the pairs present / usage weight of every top-20 opponent; coverage < 0.5 is
 flagged. Candidates are the forms of the regulation x band usage component with ≥ 100 appearances, minus the species
 already on the team. Lift and matchup are species level, usage is form level; all three are correlational.
@@ -76,6 +82,8 @@ hits super effectively with a damaging move of its learnset) / uncovered weaknes
 weakness is an attacking type a member is weak to and no member resists (`type_calc`; the ability counts only when
 it is the form's only one). The learnset is the regulation's version group's own (a borrowed one is not used). A
 heuristic, not a measured effect; the web panel's dataset carries no mechanics yet, so there its contribution is 0.
+Hit@k and MRR are per regulation × rating band (the player's own; `all` scored on its own), never summed or averaged
+across cells; the suggested-completion win rate hides groups under 100 player-battles and is not a causal effect.
 
 Notes:
 - `was_sent_out` means "entered the field at least once". A Pokémon brought but never sent out counts as not sent out,

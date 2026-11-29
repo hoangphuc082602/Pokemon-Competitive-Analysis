@@ -24,10 +24,17 @@ not in the master data): forms are kept apart, only the way the form is known (f
 A scorer is any callable (team members, regulation, rating band) -> candidates, best first. Baselines:
 popularity (usage in the cell), lift (species-level lift with the chosen members, pairs with n < 100 never
 contribute), Word2Vec (similarity to the chosen members, one model per regulation). Hybrid v1:
-python.recommendation.scorer (usage + lift + meta matchup + gaps, placeholder weights), the same code as recommend();
+python.recommendation.scorer (usage + lift + meta matchup + gaps), the same code as recommend();
 the gaps component (#54) reads the calculator master data (--calc-master, calc_master.json).
+6. Weights (#55): chosen on the validation split by grid search (--split validation --tune, python.recommendation.tuning),
+   frozen in --weights (hybrid_weights.json, versioned); the test split is then scored once with them. A test run
+   without that file refuses the hybrid unless --placeholder-weights is passed (the report then says so).
+7. Secondary, correlational: win rate of the player-battles whose hidden member the hybrid ranks in its top k (the
+   team played the suggested completion) against the band baseline (suggested_win_rates).
 
-    python -m python.recommendation.evaluation --output-dir data/output --work data/aggregates/evaluation
+    python -m python.recommendation.evaluation --split validation --tune --work data/aggregates/evaluation
+    python -m python.recommendation.evaluation --split test --work data/aggregates/evaluation \
+        --report documents/recommendation_evaluation.md
 """
 from __future__ import annotations
 
@@ -50,6 +57,10 @@ from python.analytics.partner_stats import build_partner_table
 from python.analytics.pokemon_usage import form_keys, load_scope, rating_band
 from python.recommendation.components import usage_component
 from python.recommendation.scorer import MIN_MATCHUP_COVERAGE, MIN_N, TOP_META, WEIGHTS, ComponentTables, rank
+from python.recommendation.tuning import (MAX_TEAMS, WEIGHTS_FILE, load_weights, tune, weights_label, weights_record,
+                                          write_weights)
+
+HEADLINE = "gen9championsvgc2026regm-a"   # Champions Reg M-A: the headline of the report (#46)
 
 MIN_PAIR_N = 100              # a pair seen on fewer teams never contributes (hide n < 100)
 LIFT_COLUMNS = ["regulation", "rating_band", "species_a_id", "species_b_id", "teams_both", "lift"]
@@ -393,6 +404,41 @@ def evaluate_ranks(teams: pd.DataFrame, scorer: Scorer, split: str = "test") -> 
     return pd.concat(parts, ignore_index=True) if parts else leave_one_out(sel.iloc[:0], scorer)
 
 
+def team_results(teams: pd.DataFrame, battles: pd.DataFrame) -> pd.Series:
+    """Whether each kept team (row label of `teams`) won its player-battle (battles: split_battles, with p1_win)."""
+    p1_win = battles["p1_win"].reindex(teams["battle_id"].astype(str))
+    if p1_win.isna().any():
+        raise ValueError(f"{int(p1_win.isna().sum())} team(s) whose battle is not in the split battles: the work dir "
+                         "was built from another parse (pass --fresh)")
+    p1_win = p1_win.astype(bool).to_numpy()
+    return pd.Series(np.where(teams["side"].to_numpy() == "p1", p1_win, ~p1_win.astype(bool)).astype(bool),
+                     index=teams.index)
+
+
+def suggested_win_rates(ranks: pd.DataFrame, won: pd.Series, k: int = 10, min_n: int = MIN_PAIR_N) -> pd.DataFrame:
+    """Secondary, correlational: per regulation x band, the win rate of the player-battles with a leave-one-out
+    query whose hidden member the scorer ranks <= k (the team played a completion it suggests), of the others (a
+    query not in the top k), and of every scored team (the band baseline), each counted once per player-battle (a
+    team with both kinds of query is in both groups). ranks: leave-one-out rows of one scorer (`team` = row label
+    of the teams table); won: team_results. A group under `min_n` player-battles has no win rate. Not a causal effect:
+    popular teams win more or less for many reasons."""
+    hit = (ranks["rank"] <= k).fillna(False).astype(bool).to_numpy()
+    r = ranks[["regulation", "rating_band", "team"]].assign(hit=hit, won=won.reindex(ranks["team"]).to_numpy())
+    cell = ["regulation", "rating_band"]
+
+    def group(df, name):
+        g = df.drop_duplicates(cell + ["team"]).groupby(cell)["won"].agg(["size", "mean"])
+        return g.rename(columns={"size": f"{name}_player_battles", "mean": f"{name}_win_rate"})
+    out = group(r, "test").join(group(r[r["hit"]], "suggested")).join(group(r[~r["hit"]], "other")).reset_index()
+    for name in ("test", "suggested", "other"):
+        n = out[f"{name}_player_battles"].fillna(0).astype(int)
+        out[f"{name}_player_battles"] = n
+        out.loc[n < min_n, f"{name}_win_rate"] = float("nan")
+    for name in ("suggested", "other"):
+        out[f"{name}_vs_baseline"] = out[f"{name}_win_rate"] - out["test_win_rate"]
+    return out.rename(columns={"test_win_rate": "baseline_win_rate"})
+
+
 def report(ranks: pd.DataFrame, component: pd.DataFrame, k: int = 10, min_test: int = 100) -> pd.DataFrame:
     """metrics() plus the `n` of the train component (player-battles of the regulation and band); a
     regulation of the train component without any test team is listed as skipped with size 0."""
@@ -415,9 +461,9 @@ def baseline_report(ranks: pd.DataFrame, component: pd.DataFrame, k: int = 10, m
 
 def make_scorers(names: Sequence[str], component: pd.DataFrame, pairs: pd.DataFrame, teams: pd.DataFrame,
                  word2vec_kw: dict | None = None, matchups: pd.DataFrame | None = None,
-                 mechanics: dict | None = None) -> dict:
+                 mechanics: dict | None = None, weights: Mapping | None = None) -> dict:
     """name -> scorer, every one trained on the train split only: popularity, lift and hybrid from the train
-    components, Word2Vec from the kept train teams (train_corpus)."""
+    components, Word2Vec from the kept train teams (train_corpus). weights: the hybrid's (None: scorer.WEIGHTS)."""
     unknown = sorted(set(names) - set(SCORERS))
     if unknown:
         raise ValueError(f"unknown scorer(s) {', '.join(unknown)}; choose from {', '.join(SCORERS)}")
@@ -425,16 +471,18 @@ def make_scorers(names: Sequence[str], component: pd.DataFrame, pairs: pd.DataFr
              "lift": lambda: lift_scorer(pairs, component),
              "word2vec": lambda: word2vec_scorer(train_corpus(teams), **(word2vec_kw or {})),
              "hybrid": lambda: hybrid_scorer(component, pairs, matchups if matchups is not None
-                                             else pd.DataFrame(columns=MATCHUP_COLUMNS), WEIGHTS,
-                                             mechanics=mechanics)}
+                                             else pd.DataFrame(columns=MATCHUP_COLUMNS),
+                                             WEIGHTS if weights is None else weights, mechanics=mechanics)}
     return {name: build[name]() for name in names}
 
 
 def evaluate(out_dir: Path, name_map: pd.DataFrame, train_frac: float = 0.7, test_frac: float = 0.15,
              split: str = "test", k: int = 10, min_test: int = 100, scorers: Sequence[str] = SCORERS,
-             word2vec_kw: dict | None = None, mechanics: dict | None = None) -> Evaluation:
+             word2vec_kw: dict | None = None, mechanics: dict | None = None,
+             weights: Mapping | None = None) -> Evaluation:
     """The baselines and the hybrid, end to end, in memory (the CLI runs the same steps with a resumable work dir).
-    mechanics: calc_master.json as a dict, for the hybrid's gaps component (None: the hybrid has no gaps)."""
+    mechanics: calc_master.json as a dict, for the hybrid's gaps component (None: the hybrid has no gaps);
+    weights: the hybrid's (None: scorer.WEIGHTS)."""
     battles = split_battles(out_dir, train_frac, test_frac)
     teams = load_teams(out_dir, name_map, battles, keep_members=SPLITS)
     train_ids = battles.index[battles["split"] == "train"]
@@ -445,15 +493,28 @@ def evaluate(out_dir: Path, name_map: pd.DataFrame, train_frac: float = 0.7, tes
                 else pd.DataFrame(columns=MATCHUP_COLUMNS))
     ranks = pd.concat([evaluate_ranks(teams, scorer, split).assign(scorer=name)
                        for name, scorer in make_scorers(scorers, component, pairs, teams, word2vec_kw, matchups,
-                                                        mechanics).items()],
+                                                        mechanics, weights).items()],
                       ignore_index=True)
     return Evaluation(baseline_report(ranks, component, k, min_test), teams, component, ranks, pairs, matchups)
 
 
 # --- CLI (resumable: every step is cached in --work and reused when the split parameters match) -----------------
-def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None = None) -> str:
+def _pct(v) -> str:
+    return "hidden (n < 100)" if pd.isna(v) else f"{v:.1%}"
+
+
+def _pp(v) -> str:
+    return "-" if pd.isna(v) else f"{100 * v:+.1f} pp"
+
+
+def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None = None,
+              weights: Mapping | None = None, weights_text: str = weights_label(None),
+              suggested: pd.DataFrame | None = None, tuned_teams: Mapping | None = None) -> str:
+    """tuned_teams: validation teams per regulation the frozen weights were searched on (the weights file's
+    validation.teams); a regulation of the report without any is named as not tuned on. None: placeholders."""
+    w = dict(WEIGHTS if weights is None else weights)
     names = list(dict.fromkeys(m["scorer"]))
-    lines = [f"# Recommendation evaluation: baselines and hybrid v1 (Hit@{k} / MRR)", "",
+    lines = [f"# Recommendation evaluation: baselines and hybrid (Hit@{k} / MRR, {params['split']} split)", "",
              "Population: completed VGC battles with an upload time; unit = player-battle; identical teams of one "
              "player (per regulation) count once, at their earliest battle. Temporal split by UTC week within each "
              f"regulation: train {params['train_frac']:.0%} / test {params['test_frac']:.0%} of the battles "
@@ -463,13 +524,13 @@ def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None =
              f"Lift = sum of the species-level lift of the candidate with each chosen member, pairs on fewer than "
              f"{MIN_PAIR_N} teams ignored (lift is co-occurrence, not synergy). Word2Vec = cosine similarity to the "
              f"chosen members, one model per regulation (every band) trained on the kept train teams, tokens on fewer "
-             f"than {params['w2v_min_count']} teams dropped (a baseline, not a validated recommender). Hybrid v1 = "
-             f"{WEIGHTS['usage']} x usage + {WEIGHTS['lift']} x sum of (lift - 1) with the chosen members + "
-             f"{WEIGHTS['matchup']} x usage-weighted mean of the win rate against the log5 expectation versus the "
+             f"than {params['w2v_min_count']} teams dropped (a baseline, not a validated recommender). Hybrid = "
+             f"{w['usage']:g} x usage + {w['lift']:g} x sum of (lift - 1) with the chosen members + "
+             f"{w['matchup']:g} x usage-weighted mean of the win rate against the log5 expectation versus the "
              f"{TOP_META} most-used species (pairs on fewer than {MIN_PAIR_N} battles left out, never counted as 0) + "
-             f"{WEIGHTS.get('gaps', 0.0)} x gaps (rule-based role gap and type-weakness cover from the PokeAPI mechanics "
+             f"{w.get('gaps', 0.0):g} x gaps (rule-based role gap and type-weakness cover from the PokeAPI mechanics "
              "and the learnsets of the regulation's version group, in [0, 1]; a heuristic, not a measured effect); "
-             f"placeholder weights, not tuned; candidates with fewer than {MIN_PAIR_N} appearances are not ranked. "
+             f"{weights_text}; candidates with fewer than {MIN_PAIR_N} appearances are not ranked. "
              "Rating band = "
              f"the player's own; 'all' is scored on its own, never summed from the bands. Cells with fewer than "
              f"{params['min_test']} test teams are skipped.", ""]
@@ -477,6 +538,41 @@ def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None =
                          dropna=False, aggfunc="first")
     size = m.groupby(["regulation", "rating_band"])[["test_teams", "queries", "train_player_battles", "skipped"]].first()
     head = " | ".join(f"Hit@{k} {n} | MRR {n}" for n in names)
+
+    def verdict(reg):
+        if not ("hybrid" in names and "popularity" in names and (reg, "all") in size.index) or size.loc[(reg, "all"), "skipped"]:
+            return None
+        out = []
+        for metric, label in ((f"hit_at_{k}", f"Hit@{k}"), ("mrr", "MRR")):
+            h, p = wide.loc[(reg, "all"), (metric, "hybrid")], wide.loc[(reg, "all"), (metric, "popularity")]
+            out.append(f"{'beats' if h > p else 'does not beat'} popularity on {label} ({h:.3f} vs {p:.3f})")
+        return "Band all: the hybrid " + " and ".join(out) + "."
+    regs = list(size.index.get_level_values("regulation").unique())
+    untuned = [] if tuned_teams is None else [r for r in regs if not tuned_teams.get(r)]
+
+    def untuned_note(reg):
+        return (f"The weights were not tuned on {reg}: it has no validation team (no week falls in its validation "
+                "share), so the weights chosen on the other regulations are applied unchanged.")
+    if untuned:
+        lines += [f"Not tuned on: {', '.join(untuned)} (no validation team); the frozen weights, chosen on the other "
+                  "regulations, are applied there unchanged.", ""]
+    if HEADLINE in regs:
+        r = size.loc[(HEADLINE, "all")] if (HEADLINE, "all") in size.index else None
+        lines += [f"## Headline: Champions Reg M-A ({HEADLINE}), band all", ""]
+        if r is None or r["skipped"]:
+            lines += [f"Skipped: {0 if r is None else int(r['test_teams']):,} {params['split']} teams "
+                      f"(fewer than {params['min_test']}).", ""]
+        else:
+            lines += [f"{int(r['test_teams']):,} {params['split']} teams, {int(r['queries']):,} queries; "
+                      + "; ".join(f"{n}: Hit@{k} {wide.loc[(HEADLINE, 'all'), (f'hit_at_{k}', n)]:.3f}, "
+                                  f"MRR {wide.loc[(HEADLINE, 'all'), ('mrr', n)]:.3f}" for n in names) + ".", ""]
+            v = verdict(HEADLINE)
+            if v:
+                lines += [v, ""]
+        if HEADLINE in untuned:
+            lines += [untuned_note(HEADLINE), ""]
+    else:
+        lines += [f"Headline regulation {HEADLINE} (Champions Reg M-A) is not in this data.", ""]
     for reg, cell in size.groupby(level="regulation", sort=True):
         lines += [f"## {reg}", ""]
         if "word2vec" in names and corpus_teams is not None:
@@ -492,17 +588,42 @@ def _markdown(m: pd.DataFrame, k: int, params: dict, corpus_teams: dict | None =
             train_n = "-" if pd.isna(r["train_player_battles"]) else f"{int(r['train_player_battles']):,}"
             lines.append(f"| {band} | {int(r['test_teams']):,} | {int(r['queries']):,} | {train_n} | {' | '.join(values)} |")
         lines.append("")
+        v = verdict(reg)
+        if v:
+            lines += [v, ""]
+        if reg in untuned:
+            lines += [untuned_note(reg), ""]
+    if suggested is not None and len(suggested):
+        lines += ["## Secondary (correlational): win rate of suggested completions", "",
+                  f"Per regulation x band, the win rate of the {params['split']} player-battles with a leave-one-out "
+                  f"query whose hidden member the hybrid ranks in its top {k} (the team played a completion the "
+                  "hybrid suggests) and of the others, against the band baseline (win rate of every scored "
+                  f"{params['split']} team of that regulation and band). Each kept (deduplicated) team counts once, at "
+                  "its earliest battle: the later games of a Bo3 set and reused teams are left out, so this is not "
+                  "the band baseline of every player-battle. A team with both kinds of query counts in "
+                  "both groups; groups under 100 player-battles are hidden. Correlation, not causation: it does not "
+                  "show that following a suggestion wins games.", "",
+                  "| regulation | rating band | player-battles | baseline | suggested (n) | suggested vs baseline "
+                  "| other (n) | other vs baseline |",
+                  "|---|---|---:|---:|---:|---:|---:|---:|"]
+        for _, r in suggested.sort_values(["regulation", "rating_band"]).iterrows():
+            lines.append(f"| {r['regulation']} | {r['rating_band']} | {int(r['test_player_battles']):,} | "
+                         f"{_pct(r['baseline_win_rate'])} | {_pct(r['suggested_win_rate'])} "
+                         f"({int(r['suggested_player_battles']):,}) | {_pp(r['suggested_vs_baseline'])} | "
+                         f"{_pct(r['other_win_rate'])} ({int(r['other_player_battles']):,}) | "
+                         f"{_pp(r['other_vs_baseline'])} |")
+        lines.append("")
     return "\n".join(lines)
 
 
-def scorer_settings(name: str, mechanics_sha256: str | None = None) -> dict:
+def scorer_settings(name: str, mechanics_sha256: str | None = None, weights: Mapping | None = None) -> dict:
     """The settings a scorer's cached ranks depend on beyond params.json (the hybrid's weights and
-    constants, which the tuning ticket changes, and the calc_master.json content of its gaps component);
+    constants, which the tuning changes, and the calc_master.json content of its gaps component);
     {} for the baselines."""
     if name != "hybrid":
         return {}
-    return {"weights": dict(WEIGHTS), "top_meta": TOP_META, "min_n": MIN_N, "min_coverage": MIN_MATCHUP_COVERAGE,
-            "mechanics_sha256": mechanics_sha256}
+    return {"weights": dict(WEIGHTS if weights is None else weights), "top_meta": TOP_META, "min_n": MIN_N,
+            "min_coverage": MIN_MATCHUP_COVERAGE, "mechanics_sha256": mechanics_sha256}
 
 
 def _stale_ranks_dropped(rank_dir: Path, settings: dict) -> None:
@@ -524,8 +645,19 @@ def _cached(path: Path, label: str, build: Callable[[], pd.DataFrame]) -> pd.Dat
     return df
 
 
+def frozen_weights(path: Path, train_frac: float, test_frac: float, mechanics_sha256: str | None) -> dict:
+    """The weights record of `path`, checked against this run: tuned on the same split fractions (else raises)."""
+    rec = load_weights(path)
+    if (rec.get("train_frac"), rec.get("test_frac")) != (train_frac, test_frac):
+        raise SystemExit(f"{path} was tuned with train {rec.get('train_frac')} / test {rec.get('test_frac')}, this run "
+                         f"splits {train_frac} / {test_frac}: tune again on this split (--split validation --tune)")
+    if rec.get("mechanics_sha256") != mechanics_sha256:
+        print(f"note: {path} was tuned with another calc_master.json (gaps component); its weights are used as frozen")
+    return rec
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Evaluation of the baselines and the hybrid (#51-#53): Hit@k / MRR report.")
+    ap = argparse.ArgumentParser(description="Evaluation of the baselines and the hybrid (#51-#55): Hit@k / MRR report.")
     ap.add_argument("--output-dir", type=Path, default=Path("data/output"))
     ap.add_argument("--map", type=Path, default=Path("data/mapping/pokemon_name_map.csv"))
     ap.add_argument("--work", type=Path, default=Path("data/aggregates/evaluation"),
@@ -539,16 +671,40 @@ def main(argv=None) -> int:
     ap.add_argument("--w2v-min-count", type=int, default=100, help="Word2Vec: drop tokens on fewer train teams")
     ap.add_argument("--calc-master", type=Path, default=Path("web/public/data/calc_master.json"),
                     help="calculator master data (python.analytics.calc_master) of the hybrid's gaps component")
+    ap.add_argument("--weights", type=Path, default=WEIGHTS_FILE,
+                    help="frozen hybrid weights (python.recommendation.tuning): written by --tune, read otherwise")
+    ap.add_argument("--tune", action="store_true",
+                    help="grid search of the hybrid weights on the validation split (needs --split validation); "
+                         "writes --weights and tuning_grid.csv in --work")
+    ap.add_argument("--tune-max-teams", type=int, default=MAX_TEAMS,
+                    help="validation teams per regulation in the grid search (seeded sample)")
+    ap.add_argument("--placeholder-weights", action="store_true",
+                    help="score the hybrid with the untuned scorer.WEIGHTS, ignoring --weights (the report says so)")
+    ap.add_argument("--report", type=Path, help="also write the Markdown report there (e.g. documents/...)")
     ap.add_argument("--fresh", action="store_true", help="drop the cache of --work and start again")
     args = ap.parse_args(argv)
+    hybrid = "hybrid" in args.scorers
+    if args.tune and (args.split != "validation" or not hybrid or args.placeholder_weights):
+        ap.error("--tune needs --split validation, the hybrid scorer and no --placeholder-weights")
     mechanics, mechanics_sha256 = None, None
-    if "hybrid" in args.scorers:
+    if hybrid:
         if not args.calc_master.exists():
             raise SystemExit(f"{args.calc_master} not found: run python.analytics.calc_master (or pass --calc-master)")
         raw = args.calc_master.read_bytes()
         mechanics, mechanics_sha256 = json.loads(raw), hashlib.sha256(raw).hexdigest()
     if args.w2v_min_count < MIN_PAIR_N:
         ap.error(f"--w2v-min-count must be >= {MIN_PAIR_N} (a token seen on fewer teams is not supported)")
+    weights, weights_text, tuned_teams = dict(WEIGHTS), weights_label(None), None
+    if hybrid and not args.tune and not args.placeholder_weights:
+        if args.weights.exists():
+            rec = frozen_weights(args.weights, args.train_frac, args.test_frac, mechanics_sha256)
+            weights = dict(rec["weights"])
+            weights_text, tuned_teams = weights_label(rec["version"]), rec.get("validation", {}).get("teams", {})
+        elif args.split == "test":
+            raise SystemExit(f"{args.weights} not found: tune the hybrid first (--split validation --tune), or pass "
+                             "--placeholder-weights to score it untuned")
+        else:
+            print(f"{args.weights} not found: the hybrid is scored with the placeholder weights")
 
     work = args.work
     params = {"cache": CACHE_VERSION, "train_frac": args.train_frac, "test_frac": args.test_frac,
@@ -568,16 +724,20 @@ def main(argv=None) -> int:
 
     battles = None
 
-    def train_ids():
+    def load_battles():
         nonlocal battles
         if battles is None:
             battles = split_battles(args.output_dir, args.train_frac, args.test_frac)
             print("Battles per regulation and split:")
             print(battles.groupby(["regulation", "split"]).size().unstack(fill_value=0).to_string())
-        return battles.index[battles["split"] == "train"]
+        return battles
+
+    def train_ids():
+        b = load_battles()
+        return b.index[b["split"] == "train"]
 
     def build_teams():
-        train_ids()
+        load_battles()
         return load_teams(args.output_dir, name_map, battles, keep_members=SPLITS)
 
     teams = _cached(work / "teams.parquet", "teams", build_teams)
@@ -588,22 +748,35 @@ def main(argv=None) -> int:
              if {"lift", "hybrid"} & set(args.scorers) else pd.DataFrame(columns=LIFT_COLUMNS))
     matchups = (_cached(work / "train_matchup_pairs.parquet", "train matchup pairs",
                         lambda: matchup_component(args.output_dir, name_map, train_ids()))
-                if "hybrid" in args.scorers else pd.DataFrame(columns=MATCHUP_COLUMNS))
+                if hybrid else pd.DataFrame(columns=MATCHUP_COLUMNS))
     print("\nKept (deduplicated) teams per regulation and split:")
     print(teams.groupby(["regulation", "split"]).size().unstack(fill_value=0).to_string())
     print(f"train lift pairs (>= {MIN_PAIR_N} teams): {len(pairs):,}; train matchup pairs (>= {MIN_PAIR_N} battles): "
           f"{len(matchups):,}")
 
+    if args.tune:                                            # reads the validation teams only
+        tuning = tune(teams, ComponentTables(component, pairs, matchups, mechanics=mechanics), k=args.k,
+                      max_teams=args.tune_max_teams)
+        tuning.grid.sort_values("rank").to_csv(work / "tuning_grid.csv", index=False)
+        rec = weights_record(tuning, train_frac=args.train_frac, test_frac=args.test_frac, mechanics_sha256=mechanics_sha256)
+        write_weights(args.weights, rec)
+        weights = dict(rec["weights"])
+        weights_text, tuned_teams = weights_label(rec["version"]), rec["validation"]["teams"]
+        print(f"\ngrid search: {len(tuning.grid)} weight sets on {rec['validation']['queries']:,} validation queries "
+              f"({', '.join(f'{r} {n:,} teams' for r, n in sorted(tuning.teams.items()))}); chosen {weights} "
+              f"(MRR {rec['validation']['mrr']:.4f}, Hit@{args.k} {rec['validation'][f'hit_at_{args.k}']:.4f}); "
+              f"written to {args.weights} (version {rec['version']}); grid: {work / 'tuning_grid.csv'}")
+
     evaluated = teams.loc[teams["split"] == args.split, "members"]
     full = evaluated.str.split().str.len().eq(6).mean() if len(evaluated) else float("nan")
     print(f"\n{args.split} teams with 6 mapped members: {full:.1%} of {len(evaluated):,} (2-5 are scored too)")
     scorers = make_scorers(args.scorers, component, pairs, teams, {"min_count": args.w2v_min_count}, matchups,
-                           mechanics)
+                           mechanics, weights)
     parts = []
     for name, scorer in scorers.items():                     # Word2Vec trains a regulation only when its ranks are not cached
         rank_dir = work / f"ranks_{args.split}" / name
         rank_dir.mkdir(parents=True, exist_ok=True)
-        _stale_ranks_dropped(rank_dir, scorer_settings(name, mechanics_sha256))
+        _stale_ranks_dropped(rank_dir, scorer_settings(name, mechanics_sha256, weights))
         for reg, t in teams[teams["split"] == args.split].groupby("regulation", sort=True):
             path = rank_dir / f"{re.sub(r'[^A-Za-z0-9_-]', '_', reg)}.parquet"
             r = _cached(path, f"ranks {name} {reg}",
@@ -613,13 +786,22 @@ def main(argv=None) -> int:
              else pd.concat([leave_one_out(teams.iloc[:0], s).assign(scorer=n) for n, s in scorers.items()], ignore_index=True))
     m = baseline_report(ranks, component, args.k, args.min_test)
     m.to_csv(work / "evaluation_baselines.csv", index=False)
-    (work / "evaluation_baselines.md").write_text(
-        _markdown(m, args.k, {**params, "split": args.split, "min_test": args.min_test},
-                  train_corpus(teams).sizes()), encoding="utf-8")
+    suggested = None
+    if hybrid and len(ranks):
+        suggested = suggested_win_rates(ranks[ranks["scorer"] == "hybrid"], team_results(teams, load_battles()), args.k)
+        suggested.to_csv(work / "evaluation_suggested_win_rates.csv", index=False)
+    md = _markdown(m, args.k, {**params, "split": args.split, "min_test": args.min_test},
+                   train_corpus(teams).sizes(), weights, weights_text, suggested, tuned_teams)
+    (work / "evaluation_baselines.md").write_text(md, encoding="utf-8")
+    if args.report is not None:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(md, encoding="utf-8")
     print(f"\n{m.to_string(index=False)}")
+    if suggested is not None:
+        print(f"\nsecondary (correlational), win rate of suggested completions:\n{suggested.to_string(index=False)}")
     ranked = ranks.groupby("scorer", sort=False)["rank"].apply(lambda r: f"{r.notna().mean():.1%}")
     print(f"\nqueries ranked (hidden member among the candidates) of {len(ranks) // max(len(scorers), 1):,}: "
-          f"{', '.join(f'{n} {v}' for n, v in ranked.items())}; report: {work / 'evaluation_baselines.md'}")
+          f"{', '.join(f'{n} {v}' for n, v in ranked.items())}; report: {args.report or work / 'evaluation_baselines.md'}")
     return 0
 
 

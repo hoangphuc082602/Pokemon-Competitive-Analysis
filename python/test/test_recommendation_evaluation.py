@@ -132,7 +132,7 @@ def test_cli_writes_the_report_and_resumes_from_its_work_dir(tmp_path, capsys):
     out, name_map = _write_weeks(tmp_path)
     name_map.to_csv(tmp_path / "map.csv", index=False)
     args = ["--output-dir", str(out), "--map", str(tmp_path / "map.csv"), "--work", str(tmp_path / "work"),
-            "--train-frac", "0.6", "--test-frac", "0.2", "--min-test", "1"]
+            "--train-frac", "0.6", "--test-frac", "0.2", "--min-test", "1", "--placeholder-weights"]
     assert main(args) == 0
     report = pd.read_csv(tmp_path / "work" / "evaluation_baselines.csv").set_index(["scorer", "rating_band"])
     assert set(report.index.get_level_values("scorer")) == {"popularity", "lift", "word2vec", "hybrid"}
@@ -149,11 +149,11 @@ def test_cli_writes_the_report_and_resumes_from_its_work_dir(tmp_path, capsys):
     assert printed.count("reusing") == 8                         # teams, usage, pairs, matchups, 4 scorers' ranks
     assert "test teams with 6 mapped members: 0.0%" in printed                 # the fixture teams have 3
     with pytest.raises(SystemExit, match="--fresh"):                            # other split, same work dir
-        main(args[:-4] + ["--test-frac", "0.3"])
+        main(args[:-5] + ["--test-frac", "0.3", "--placeholder-weights"])
     name_map.to_csv(tmp_path / "map2.csv", index=False)
     with pytest.raises(SystemExit, match="--fresh"):                            # other mapping, same work dir
         main([a if a != str(tmp_path / "map.csv") else str(tmp_path / "map2.csv") for a in args])
-    assert main(args[:-4] + ["--test-frac", "0.3", "--fresh"]) == 0
+    assert main(args[:-5] + ["--test-frac", "0.3", "--fresh", "--placeholder-weights"]) == 0
     with pytest.raises(SystemExit):                                             # below the n >= 100 rule
         main(args + ["--w2v-min-count", "5"])
 
@@ -337,7 +337,7 @@ def test_cached_hybrid_ranks_are_computed_again_when_the_weights_change(tmp_path
     out, name_map = _write_weeks(tmp_path)
     name_map.to_csv(tmp_path / "map.csv", index=False)
     args = ["--output-dir", str(out), "--map", str(tmp_path / "map.csv"), "--work", str(tmp_path / "work"),
-            "--train-frac", "0.6", "--test-frac", "0.2", "--min-test", "1", "--scorers", "popularity", "hybrid"]
+            "--train-frac", "0.6", "--test-frac", "0.2", "--min-test", "1", "--scorers", "popularity", "hybrid", "--placeholder-weights"]
     assert main(args) == 0
     capsys.readouterr()
     monkeypatch.setattr("python.recommendation.evaluation.WEIGHTS", {"usage": 0.0, "lift": 1.0, "matchup": 0.0})
@@ -368,7 +368,7 @@ def test_cli_hybrid_needs_the_calc_master_and_reranks_when_it_changes(tmp_path, 
     master = tmp_path / "calc_master.json"
     master.write_text(json.dumps(MASTER), encoding="utf-8")
     args = ["--output-dir", str(out), "--map", str(tmp_path / "map.csv"), "--work", str(tmp_path / "work"),
-            "--train-frac", "0.6", "--test-frac", "0.2", "--min-test", "1", "--scorers", "hybrid",
+            "--train-frac", "0.6", "--test-frac", "0.2", "--min-test", "1", "--scorers", "hybrid", "--placeholder-weights",
             "--calc-master", str(master)]
     with pytest.raises(SystemExit, match="calc_master"):
         main(args[:-1] + [str(tmp_path / "missing.json")])
