@@ -3,7 +3,7 @@
 // no Pyodide; tested with Vitest. Forms, abilities, natures and moves
 // are the ids / slugs of calc_master.json (calc.ts); checking them against the master data is the page's job.
 import {
-  defaultVersionGroup, displayName, movesFor, spreadError, STATS, type CalcForm, type CalcMaster, type SideInput, type Stats,
+  CALC_TERA_TYPES, defaultVersionGroup, displayName, movesFor, spreadError, STATS, type CalcForm, type CalcMaster, type SideInput, type Stats,
 } from "./calc";
 
 export const MAX_MEMBERS = 6, MAX_MOVES = 4, MAX_NAME = 60;
@@ -25,8 +25,7 @@ export interface Team {
 }
 
 /** Tera types a member can pick: the 18 types plus Stellar. */
-export const TERA_TYPES = ["bug", "dark", "dragon", "electric", "fairy", "fighting", "fire", "flying", "ghost", "grass",
-  "ground", "ice", "normal", "poison", "psychic", "rock", "steel", "water", "stellar"] as const;
+export const TERA_TYPES = [...CALC_TERA_TYPES, "stellar"] as const;
 
 /** Version of the share-link format; a link of another version is refused, never guessed. 2: Tera type (#41). */
 export const LINK_VERSION = 2;

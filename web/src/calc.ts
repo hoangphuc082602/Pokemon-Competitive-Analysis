@@ -175,21 +175,29 @@ export function facadeSide(master: CalcMaster, s: SideInput) {
 
 /** Battle conditions the page asks for: `multiple_targets`, a spread move hitting more than one target (×0.75, #60);
  * `critical_hit`, the hit is critical (×1.5, #61; sent with the move); `weather`, sun or rain (#62);
- * `attacker_burned`, the attacker is burned (#63; sent with the attacker). */
+ * `attacker_burned`, the attacker is burned (#63; sent with the attacker); `attacker_tera`, the attacker's Tera type
+ * (#64; STAB only, sent with the attacker; null: not Terastallized). */
 export interface CalcField {
   multiple_targets: boolean;
   critical_hit: boolean;
   weather: CalcWeather;
   attacker_burned: boolean;
+  attacker_tera: CalcTeraType | null;
 }
+
+/** Tera types the damage façade accepts: the 18 types (Stellar is not modelled in damage). */
+export const CALC_TERA_TYPES = ["bug", "dark", "dragon", "electric", "fairy", "fighting", "fire", "flying", "ghost",
+  "grass", "ground", "ice", "normal", "poison", "psychic", "rock", "steel", "water"] as const;
+export type CalcTeraType = (typeof CALC_TERA_TYPES)[number];
 
 /** Weather the façade models: sun / rain change Fire and Water moves (×1.5 / ×0.5); null is none. */
 export type CalcWeather = "sun" | "rain" | null;
 
 /** The JSON request of calc_facade.calculate. */
 export function buildRequest(master: CalcMaster, attacker: SideInput, defender: SideInput, move: CalcMove,
-  field: CalcField = { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false }) {
-  return { attacker: { ...facadeSide(master, attacker), burned: field.attacker_burned },
+  field: CalcField = { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null }) {
+  return { attacker: { ...facadeSide(master, attacker), burned: field.attacker_burned,
+    tera_type: field.attacker_tera },
     defender: facadeSide(master, defender),
     move: { name: move.name, type: move.type, power: move.power, damage_class: move.damage_class,
       critical_hit: field.critical_hit },

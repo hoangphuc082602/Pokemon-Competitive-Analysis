@@ -132,7 +132,8 @@ describe("buildRequest", () => {
     const req = buildRequest(MASTER, attacker, defaultSide(shadow), MASTER.moves[1]);
     expect(req).toEqual({
       attacker: { types: ["fire", "flying"], ability: "blaze", base_stats: stats(80),
-        nature: { increased: "spatk", decreased: "atk" }, evs: { ...stats(0), spatk: 252 }, ivs: stats(31), burned: false },
+        nature: { increased: "spatk", decreased: "atk" }, evs: { ...stats(0), spatk: 252 }, ivs: stats(31), burned: false,
+        tera_type: null },
       defender: { types: ["psychic", "ghost"], ability: "unnerve", base_stats: stats(100),
         nature: { increased: null, decreased: null }, evs: stats(0), ivs: stats(31) },
       move: { name: "flamethrower", type: "fire", power: 90, damage_class: "special", critical_hit: false },
@@ -143,13 +144,13 @@ describe("buildRequest", () => {
 
   it("tells the façade when the move hits more than one target (spread move, #60)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
-      { multiple_targets: true, critical_hit: false, weather: null, attacker_burned: false });
+      { multiple_targets: true, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null });
     expect(req.field).toEqual({ multiple_targets: true, weather: null });
   });
 
   it("marks the move as a critical hit when asked (#61)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
-      { multiple_targets: false, critical_hit: true, weather: null, attacker_burned: false });
+      { multiple_targets: false, critical_hit: true, weather: null, attacker_burned: false, attacker_tera: null });
     expect(req.move.critical_hit).toBe(true);
     expect(req.field).toEqual({ multiple_targets: false, weather: null });
   });
@@ -157,17 +158,25 @@ describe("buildRequest", () => {
   it("sends the weather picked (#62)", () => {
     for (const weather of ["sun", "rain"] as const) {
       const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
-        { multiple_targets: false, critical_hit: false, weather, attacker_burned: false });
+        { multiple_targets: false, critical_hit: false, weather, attacker_burned: false, attacker_tera: null });
       expect(req.field).toEqual({ multiple_targets: false, weather });
     }
   });
 
   it("marks the attacker as burned when asked, never the defender (#63)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[2],
-      { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: true });
+      { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: true, attacker_tera: null });
     expect(req.attacker.burned).toBe(true);
     expect(req.defender).not.toHaveProperty("burned");
     expect(req.move.name).toBe("flare-blitz");   // the engine reads the name for Facade
+  });
+
+  it("sends the attacker's Tera type, never the defender's (#64)", () => {
+    const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
+      { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: "fire" });
+    expect(req.attacker.tera_type).toBe("fire");
+    expect(req.attacker.types).toEqual(["fire", "flying"]);   // original types stay: STAB counts both
+    expect(req.defender).not.toHaveProperty("tera_type");
   });
 });
 
