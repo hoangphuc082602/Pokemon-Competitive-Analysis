@@ -30,7 +30,8 @@ attack stat and the defender's defence stat for the move's category are read. No
 Press (other stats), stage-changing abilities and items (Simple, Contrary, Intimidate...: the caller gives the stage).
 
 Base-power modifiers (#66), chained 4096-based in this order: Facade x2 (burned), Technician x1.5 (listed power 60 or less),
--ate / Normalize x1.2 (a move whose
+Fairy Aura x1.33 (a Fairy move, the attacker's or the defender's ability; allies and Aura Break not modelled), -ate /
+Normalize x1.2 (a move whose
 type the ability changed; Normalize: every move), type-boosting item x1.2 (TYPE_ITEMS: the attacker's side["item"]
 boosts a move of its type).
 
@@ -70,6 +71,7 @@ BURN_MODIFIER = 0.5
 GUTS_MODIFIER = 1.5
 FACADE_MODIFIER = 8192          # 4096-based modifiers, chained (chain_modifiers)
 TECHNICIAN_MODIFIER, TECHNICIAN_MAX_POWER = 6144, 60
+AURA_MODIFIER, AURAS = 5448, {"fairy-aura": "fairy"}
 ATE_MODIFIER = TYPE_ITEM_MODIFIER = 4915
 TYPE_ITEMS = {"fairy-feather": "fairy", "mystic-water": "water", "black-glasses": "dark", "charcoal": "fire",
               "dragon-fang": "dragon", "spell-tag": "ghost", "silk-scarf": "normal"}   # #66: the most used ones
@@ -115,12 +117,15 @@ def _item(side):
     return normalize_ability_name(side.get("item"))
 
 
-def power_modifiers(attacker, move, move_type, facade):
+def power_modifiers(attacker, defender, move, move_type, facade):
     """The base-power modifiers that act, in the game's order: [(name, 4096-based modifier)]."""
     mods = [("facade", FACADE_MODIFIER)] if facade else []
     ability = normalize_ability_name(attacker.get("ability"))
     if ability == "technician" and move["power"] <= TECHNICIAN_MAX_POWER:
         mods.append((ability, TECHNICIAN_MODIFIER))
+    for aura, aura_type in AURAS.items():
+        if move_type == aura_type and aura in (ability, normalize_ability_name(defender.get("ability"))):
+            mods.append((aura, AURA_MODIFIER))
     if ability in OFFENSIVE_TYPE_OVERRIDE and (ability == "normalize" or move["type"].lower() == "normal"):
         mods.append((ability, ATE_MODIFIER))
     item = _item(attacker)
@@ -222,7 +227,7 @@ def calculate_damage(
     facade, guts, burn = burn_effects(attacker, move)
     attack_stat = max(1, apply_modifier(attack_stat, guts))      # 0b. Guts
     move_type = get_actual_move_type(attacker, move)
-    power_mods = power_modifiers(attacker, move, move_type, facade)
+    power_mods = power_modifiers(attacker, defender, move, move_type, facade)
     power = base_power(move["power"], power_mods)                # 0c. base power
     base_damage = calc_base_damage(attacker=attacker, move={**move, "power": power}, attack_stat=attack_stat,
                                    defense_stat=defense_stat)

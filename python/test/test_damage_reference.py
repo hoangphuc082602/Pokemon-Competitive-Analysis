@@ -697,3 +697,29 @@ def test_technician_matches_the_reference(attacker, defender, move, power, mods,
 def test_technician_reads_the_listed_power_not_the_doubled_facade():
     out = run66(burned({**CONK, "ability": "technician"}), AMOONGUSS, {**FACADE, "power": 60})
     assert (out["power"], out["power_modifiers"]) == (180, ["technician"])
+
+
+# Fairy Aura: base power x1.33 (5448 / 4096) on a Fairy move when the attacker or the defender has it (allies and Aura
+# Break are not modelled)
+BASE.update({"xerneas": (["fairy"], [126, 131, 95, 131, 98, 99])})
+XERNEAS = {**side("xerneas", "modest", spatk=252, spe=252), "ability": "fairy-aura"}
+XERNEAS_DEF = {**side("xerneas", "calm", hp=252, spdef=252), "ability": "fairy-aura"}
+FAIRY_AURA = [
+    ("xerneas moonblast vs garchomp: attacker's aura", XERNEAS, GARCHOMP_DEF, MOONBLAST, 126, ["fairy-aura"],
+     [272, 276, 278, 284, 288, 290, 294, 296, 300, 302, 306, 308, 312, 314, 318, 324]),
+    ("flutter mane moonblast vs xerneas: defender's aura", FLUTTER, XERNEAS_DEF, MOONBLAST, 126, ["fairy-aura"],
+     [88, 90, 90, 91, 93, 94, 94, 96, 97, 97, 99, 100, 100, 102, 103, 105]),
+    ("xerneas focus blast vs heatran: not a fairy move", XERNEAS, HEATRAN,
+     {"type": "fighting", "power": 120, "damage_class": "special"}, 120, [],
+     [106, 108, 108, 110, 112, 112, 114, 114, 116, 118, 118, 120, 122, 122, 124, 126]),
+    ("pixilate fairy feather sylveon hyper voice vs xerneas: aura, -ate, item chained", holding(SYLVEON, "fairy-feather"),
+     XERNEAS_DEF, HYPER_VOICE, 172, ["fairy-aura", "pixilate", "fairy-feather"],
+     [105, 106, 108, 109, 109, 111, 112, 114, 115, 117, 117, 118, 120, 121, 123, 124]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,power,mods,rolls", [c[1:] for c in FAIRY_AURA], ids=[c[0] for c in FAIRY_AURA])
+def test_fairy_aura_matches_the_reference(attacker, defender, move, power, mods, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["power"], out["power_modifiers"]) == (power, mods)
