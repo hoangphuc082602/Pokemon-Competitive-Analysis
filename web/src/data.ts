@@ -1,7 +1,7 @@
 // Typed loaders and selectors for the static data written by python/analytics/export_web.py.
 // The browser only displays already-correct rows: one regulation x one rating band at a time, never combined.
 
-export const SCHEMA_VERSION = 7;   // v7: recommendation dataset (#56); v6: species_forms with poke_id, typing, base stats (#25); v5: band baselines for trend + tera, unrated share; v4: trend + tera (#14); v3: partners + matchups (#13); v2: one row per form (#24); v1 was species level
+export const SCHEMA_VERSION = 8;   // v8: common set info in the recommendation files (#58); v7: recommendation dataset (#56); v6: species_forms with poke_id, typing, base stats (#25); v5: band baselines for trend + tera, unrated share; v4: trend + tera (#14); v3: partners + matchups (#13); v2: one row per form (#24); v1 was species level
 
 export interface FileEntry {
   regulation: string;

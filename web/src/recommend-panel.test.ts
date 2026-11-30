@@ -91,6 +91,29 @@ describe("recommendations panel", () => {
     expect(recRoot.textContent).not.toContain("n = 99");
   });
 
+  it("shows a suggestion's common set with n as observed usage, and that items and EV / IV are not available", async () => {
+    const { recRoot } = await mount();
+    const set = recRoot.querySelector("li.candidate .set-info")!;
+    expect(set.querySelector("summary")!.textContent).toBe("Common set: observed usage, not a recommendation");
+    const list = (title: string) => [...[...set.querySelectorAll("h4")].find((h) => h.textContent === title)!
+      .nextElementSibling!.querySelectorAll("li")].map((li) => li.textContent);
+    expect(list("Tera types (share of 150 Tera events)")).toEqual(["Ghost 80.0% (n = 120)"]);           // Grass: n = 99
+    expect(list("Abilities (share of 400 sent-out appearances)")).toEqual(["Intimidate 95.0% (n = 380)"]);
+    const moves = list("Top 8 moves (share of 400 sent-out appearances)");
+    expect(moves).toHaveLength(8);
+    expect(moves[0]).toBe("Move 0 97.5% (n = 390)");
+    expect(set.textContent).toContain("Held items and EV / IV spreads are not available");
+    expect(set.querySelector("p.context")!.textContent).toContain(`revealed in ${FILE.regulation}, band `);
+    expect(recRoot.textContent).not.toMatch(/recommended set/i);
+  });
+
+  it("says when a suggestion has no common set with n ≥ 100, and still states the missing items / EV-IV", async () => {
+    const { recRoot } = await mount([cand(892, 10191, 150)]);
+    const set = recRoot.querySelector("li.candidate .set-info")!;
+    expect(set.textContent).toContain("No Tera type, ability or move with n ≥ 100 in this regulation and band.");
+    expect(set.textContent).toContain("Held items and EV / IV spreads are not available");
+  });
+
   it("adds a suggestion to the team in one click and re-ranks without it", async () => {
     const { recRoot, requests, team } = await mount();
     expect(requests.at(-1)!.team).toEqual([]);
@@ -129,12 +152,13 @@ describe("member swap (#57)", () => {
     expect(swapRequests.at(-1)!.team).toHaveLength(2);           // Gholdengo is not in the file: unseen
     const swap = root.querySelector(".swap")!;
     expect(swap.querySelector("h3")!.textContent).toBe("Swap Urshifu-Rapid-Strike out for Incineroar: score +0.250 (threshold +0.050)");
-    const heads = [...swap.querySelectorAll("h4")].map((h) => h.textContent);
+    const heads = [...swap.querySelectorAll(":scope > h4")].map((h) => h.textContent);
     expect(heads).toEqual(["Out: Urshifu-Rapid-Strike, score 0.150 with the other members",
       "In: Incineroar, score 0.400 in the same slot"]);
     const tables = [...swap.querySelectorAll("table")];
     expect(tables).toHaveLength(2);
     expect(tables[1].querySelectorAll("tbody tr")[1].children[3].textContent).toBe("with Urshifu: lift 1.85 (n = 150 teams)");
+    expect([...swap.querySelectorAll(".set-info")]).toHaveLength(1);                  // the candidate in's common set (#58)
   });
 
   it("says no swap is suggested when none clears the threshold, and names the unscored members", async () => {

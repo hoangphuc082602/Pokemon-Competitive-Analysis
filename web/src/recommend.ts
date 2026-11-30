@@ -24,6 +24,34 @@ export interface RecommendationFile {
   meta: { species_id: number[]; appearances: number[] };
   lift: { species_a_id: number[]; species_b_id: number[]; teams_both: number[]; lift: number[] };
   matchup: { species_a_id: number[]; species_b_id: number[]; battles: number[]; win_rate_vs_expected: number[] };
+  sets?: Record<string, SetInfo>;    // #58: common set per candidate species_id (schema v8); absent before
+}
+
+/** One Tera type / ability / move of a common set: n player-battles, share of the set's denominator. */
+export interface SetItem { name: string; n: number; share: number }
+
+/** Common set of a species (#58), species level, observed usage, not a recommendation: Tera types as a share of its
+ *  Tera events, abilities and moves as a share of its sent-out appearances. */
+export interface SetInfo {
+  sent_out: number | null;
+  tera_events: number | null;
+  tera_types: SetItem[];
+  abilities: SetItem[];
+  moves: SetItem[];
+}
+
+export const TOP_MOVES = 8;
+export const SET_NOT_AVAILABLE = "Held items and EV / IV spreads are not available: the parser has no held-item " +
+  "table, and EVs / IVs are not visible in replays.";
+
+/** The common set of a species in the file, items with n >= min_n only (BR-10) and at most TOP_MOVES moves;
+ *  undefined when nothing is left. */
+export function setInfo(file: RecommendationFile, speciesId: number): SetInfo | undefined {
+  const s = file.sets?.[String(speciesId)];
+  if (!s) return undefined;
+  const keep = (items: SetItem[]) => items.filter((i) => i.n >= file.min_n);
+  const out = { ...s, tera_types: keep(s.tera_types), abilities: keep(s.abilities), moves: keep(s.moves).slice(0, TOP_MOVES) };
+  return out.tera_types.length || out.abilities.length || out.moves.length ? out : undefined;
 }
 
 export interface RecommendRequest {

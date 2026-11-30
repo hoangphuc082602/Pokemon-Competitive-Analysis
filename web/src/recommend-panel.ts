@@ -9,8 +9,8 @@ import { pythonErrorMessage } from "./engine";
 import { el } from "./pokemon-editor";
 import {
   candidateLabel, formToAdd, parseRecommendationFile, recommendationBands, recommendationEntry, recommendationRegulations,
-  scorerTeam, signed, speciesName, SUGGESTIONS, visibleCandidates, weightsNote, type Candidate, type RecommendationFile, type RecommendRequest,
-  type SwapRequest, type SwapResult,
+  scorerTeam, SET_NOT_AVAILABLE, setInfo, signed, speciesName, SUGGESTIONS, TOP_MOVES, visibleCandidates, weightsNote, type Candidate,
+  type RecommendationFile, type RecommendRequest, type SetItem, type SwapRequest, type SwapResult,
 } from "./recommend";
 import { MAX_MEMBERS, type Team } from "./team";
 
@@ -67,10 +67,30 @@ function explanation(file: RecommendationFile, c: Candidate, team: Team) {
           matchupDetail + (c.matchup.low_coverage ? " — low coverage" : ""), c.matchup.low_coverage ? "down" : ""))));
 }
 
+/** The common set of a suggestion (#58): Tera types, abilities, top moves with n; information, never a recommendation. */
+function setBlock(file: RecommendationFile, c: Candidate) {
+  const s = setInfo(file, c.species_id);
+  const list = (title: string, items: SetItem[]) => items.length
+    ? [el("h4", { textContent: title }),
+       el("ul", {}, ...items.map((i) => el("li", { textContent: `${i.name} ${pct(i.share)} (n = ${int(i.n)})` })))]
+    : [];
+  const body = s
+    ? [...list(`Tera types (share of ${int(s.tera_events ?? 0)} Tera events)`, s.tera_types),
+       ...list(`Abilities (share of ${int(s.sent_out ?? 0)} sent-out appearances)`, s.abilities),
+       ...list(`Top ${TOP_MOVES} moves (share of ${int(s.sent_out ?? 0)} sent-out appearances)`, s.moves)]
+    : [el("p", { className: "muted", textContent: `No Tera type, ability or move with n ≥ ${file.min_n} in this regulation and band.` })];
+  return el("details", { className: "set-info" },
+    el("summary", { textContent: "Common set: observed usage, not a recommendation" }),
+    el("p", { className: "context", textContent: `What players of ${speciesName(file, c.species_id)} (all forms together) ` +
+      `revealed in ${file.regulation}, band ${BAND_LABEL[file.rating_band] ?? file.rating_band}, counted once per player-battle; items with n < ${file.min_n} are hidden. ` +
+      "A move never used or an ability that never activated is not seen." }),
+    ...body, el("p", { className: "muted", textContent: SET_NOT_AVAILABLE }));
+}
+
 function candidateItem(file: RecommendationFile, c: Candidate, rank: number, team: Team, add: HTMLButtonElement) {
   return el("li", { className: "candidate" },
     el("h3", {}, `${rank}. ${candidateLabel(file, c)} `, el("span", { className: "muted", textContent: `score ${c.score.toFixed(3)}` })),
-    explanation(file, c, team), el("div", { className: "team-actions" }, add));
+    explanation(file, c, team), setBlock(file, c), el("div", { className: "team-actions" }, add));
 }
 
 /** The member swaps of a full team (#57), or "no swap suggested"; members without a score are named. */
@@ -89,7 +109,7 @@ function swapItems(file: RecommendationFile, result: SwapResult, unseen: string[
       el("h4", { textContent: `Out: ${out}, score ${s.member_out.score.toFixed(3)} with the other members` }),
       explanation(file, s.member_out, team),
       el("h4", { textContent: `In: ${into}, score ${s.candidate_in.score.toFixed(3)} in the same slot` }),
-      explanation(file, s.candidate_in, team));
+      explanation(file, s.candidate_in, team), setBlock(file, s.candidate_in));
   }), ...(note ? [el("p", { className: "muted", textContent: note.trim() })] : [])];
 }
 

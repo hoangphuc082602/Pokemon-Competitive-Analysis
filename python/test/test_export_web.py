@@ -132,7 +132,7 @@ def test_exported_files_hold_only_allow_listed_keys(exported):
 
 def test_manifest_counts_and_sizes_match_the_files(exported):
     out, manifest = exported
-    assert manifest["schema_version"] == 7 and manifest["min_n"] == 100
+    assert manifest["schema_version"] == 8 and manifest["min_n"] == 100
     on_disk = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert on_disk == manifest
     for f in manifest["datasets"]["team_usage"]:
@@ -641,7 +641,7 @@ def test_missing_tera_and_trend_tables_remove_stale_files(tmp_path):
         (out / d).mkdir(parents=True)
         (out / d / f"{REG}__all.json").write_text("{}", encoding="utf-8")
     manifest = export(_write(tmp_path), out)
-    assert manifest["datasets"]["tera"] == [] and manifest["schema_version"] == 7
+    assert manifest["datasets"]["tera"] == [] and manifest["schema_version"] == 8
     assert not any((out / d / f"{REG}__all.json").exists() for d in ("tera", "trend"))
 
 
@@ -704,7 +704,7 @@ def test_export_writes_the_recommendation_dataset_and_its_manifest_entry(exporte
            [("all", f"recommendation/{REG}__all.json"), ("1500_plus", f"recommendation/{REG}__1500_plus.json")]
     entry, data = _recommendation(out, manifest, "all")
     assert list(data) == ["regulation", "rating_band", "version_group", "player_battles", "min_n", "top_meta", "weights",
-                          "weights_version", "species", "usage", "meta", "lift", "matchup"]
+                          "weights_version", "species", "usage", "meta", "lift", "matchup", "sets"]
     assert (data["regulation"], data["rating_band"], data["version_group"], data["player_battles"], data["min_n"]) == \
            (REG, "all", "scarlet-violet", 1000, 100)
     # the web façade has no mechanics yet (#54): the gaps weight is not exported; no weights file: placeholders
@@ -818,3 +818,76 @@ def test_one_missing_component_table_fails_and_both_missing_give_an_empty_datase
     stale.write_text("{}", encoding="utf-8")
     assert export(agg, out)["datasets"]["recommendation"] == []
     assert not stale.exists()
+
+
+# ---- Common set info (#58): Tera types, abilities, top 8 moves with n, per candidate species --------------------------
+
+SET_COLS = ["regulation", "rating_band", "species_id", "species", "kind", "name", "n", "sent_out", "share"]
+
+
+def _write_sets(agg):
+    """Synthetic pokemon_set_stats as written by set_stats (species level, 'all' rows given)."""
+    rows = [  # band, species_id, species, kind, name, n, sent_out
+        ("all", 727, "Incineroar", "ability", "Intimidate", 380, 400),
+        ("all", 727, "Incineroar", "ability", "Blaze", 99, 400),                   # n < 100: hidden
+        *[("all", 727, "Incineroar", "move", f"Move {i}", 390 - 10 * i, 400) for i in range(9)],   # 9 moves >= 100
+        ("all", 727, "Incineroar", "move", "Rare Move", 99, 400),
+        ("all", 892, "Urshifu", "move", "Close Combat", 200, 250),
+        ("all", 1, "Rare", "move", "Tackle", 120, 150),                            # not a candidate: not exported
+        ("1500_plus", 727, "Incineroar", "move", "Fake Out", 110, 120),
+    ]
+    df = pd.DataFrame(rows, columns=["rating_band", "species_id", "species", "kind", "name", "n", "sent_out"])
+    df = df.assign(regulation=REG, share=df["n"] / df["sent_out"])[SET_COLS]
+    df.to_parquet(agg / "pokemon_set_stats.parquet", index=False)
+    return agg
+
+
+@pytest.fixture
+def exported_sets(tmp_path):
+    out = tmp_path / "web"
+    manifest = export(_write_sets(_write_tera(_write_pairs(_write(tmp_path)))), out, batch_size=2)
+    return out, manifest
+
+
+def test_set_info_lists_tera_types_abilities_and_top_8_moves_with_n_at_least_100(exported_sets):
+    _, data = _recommendation(*exported_sets, "all")
+    inc = data["sets"]["727"]
+    assert list(inc) == ["sent_out", "tera_events", "tera_types", "abilities", "moves"]
+    assert (inc["sent_out"], inc["tera_events"]) == (400, 150)
+    assert inc["tera_types"] == [{"name": "Ghost", "n": 120, "share": 0.8}]          # Grass: 30 Tera events, hidden
+    assert inc["abilities"] == [{"name": "Intimidate", "n": 380, "share": 0.95}]     # Blaze: 99, hidden
+    assert [(m["name"], m["n"]) for m in inc["moves"]] == [(f"Move {i}", 390 - 10 * i) for i in range(8)]
+    assert inc["moves"][0]["share"] == 0.975
+
+
+def test_set_info_covers_candidate_species_only_and_keeps_bands_apart(exported_sets):
+    _, data = _recommendation(*exported_sets, "all")
+    assert sorted(data["sets"]) == ["727", "892"]              # Rare: not a candidate; Calyrex, Arceus: no set data
+    assert data["sets"]["892"] == {"sent_out": 250, "tera_events": 60, "tera_types": [], "abilities": [],
+                                   "moves": [{"name": "Close Combat", "n": 200, "share": 0.8}]}
+    _, top = _recommendation(*exported_sets, "1500_plus")
+    assert top["sets"]["727"]["moves"] == [{"name": "Fake Out", "n": 110, "share": 0.91667}]
+    assert top["sets"]["727"]["tera_types"] == [{"name": "Ghost", "n": 100, "share": 1.0}]
+
+
+def test_without_set_and_tera_tables_the_set_info_is_empty(exported_pairs):
+    _, data = _recommendation(*exported_pairs, "all")
+    assert data["sets"] == {}
+
+
+def test_a_forbidden_column_in_the_set_table_makes_the_export_fail(tmp_path):
+    agg = _write_sets(_write_pairs(_write(tmp_path)))
+    pd.read_parquet(agg / "pokemon_set_stats.parquet").assign(username="x").to_parquet(
+        agg / "pokemon_set_stats.parquet", index=False)
+    with pytest.raises(ExportError, match="forbidden"):
+        export(agg, tmp_path / "web")
+
+
+def test_set_info_leaves_out_illusion_species_even_with_tera_rows():
+    """Zorua / Zoroark: sent-out and Tera events are recorded under the disguise (#58), so no set info at all."""
+    from python.analytics.export_web import set_info
+    summary = pd.DataFrame([(REG, "all", 571, 300, 200), (REG, "all", 727, 400, 150)],
+                           columns=["regulation", "rating_band", "species_id", "sent_out", "tera_events"])
+    types = pd.DataFrame([(REG, "all", 571, "Normal", 150), (REG, "all", 727, "Ghost", 120)],
+                         columns=["regulation", "rating_band", "species_id", "tera_type", "events"])
+    assert list(set_info(None, (summary, types), REG, "all", [571, 727])) == ["727"]
