@@ -667,3 +667,33 @@ def test_pixilate_and_fairy_feather_on_a_spread_move_match_the_reference():
     out = run66(holding(SYLVEON, "fairy-feather"), GARCHOMP_DEF, HYPER_VOICE, field={"multiple_targets": True})
     assert out["rolls"] == [186, 186, 188, 192, 192, 194, 198, 200, 200, 204, 206, 210, 210, 212, 216, 218]
     assert out["power_modifiers"] == ["pixilate", "fairy-feather"]
+
+
+# Technician: base power x1.5 (6144 / 4096) on a move of 60 power or less (its listed power, before Facade)
+BASE.update({"scizor": (["bug", "steel"], [70, 130, 100, 55, 80, 65])})
+SCIZOR = {**side("scizor", "adamant", hp=252, atk=252), "ability": "technician"}
+TECHNICIAN = [
+    ("scizor bullet punch (40) vs flutter mane", SCIZOR, side("flutter-mane", "hardy", hp=4),
+     {"type": "steel", "power": 40, "damage_class": "physical"}, 60, ["technician"],
+     [182, 182, 186, 188, 192, 192, 194, 198, 198, 200, 204, 206, 206, 210, 212, 216]),
+    ("scizor aerial ace (60) vs amoonguss", SCIZOR, AMOONGUSS,
+     {"type": "flying", "power": 60, "damage_class": "physical"}, 90, ["technician"],
+     [102, 104, 106, 106, 108, 108, 110, 112, 112, 114, 114, 116, 118, 118, 120, 122]),
+    ("scizor fire fang (65) vs amoonguss: no boost", SCIZOR, AMOONGUSS, FIRE_FANG, 65, [],
+     [74, 74, 76, 76, 78, 78, 80, 80, 80, 82, 82, 84, 84, 86, 86, 88]),
+    ("scizor silk scarf quick attack (40) vs amoonguss: chained", holding(SCIZOR, "silk-scarf"), AMOONGUSS,
+     {"type": "normal", "power": 40, "damage_class": "physical"}, 72, ["technician", "silk-scarf"],
+     [41, 42, 42, 43, 43, 44, 44, 45, 45, 46, 46, 47, 47, 48, 48, 49]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,power,mods,rolls", [c[1:] for c in TECHNICIAN], ids=[c[0] for c in TECHNICIAN])
+def test_technician_matches_the_reference(attacker, defender, move, power, mods, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["power"], out["power_modifiers"]) == (power, mods)
+
+
+def test_technician_reads_the_listed_power_not_the_doubled_facade():
+    out = run66(burned({**CONK, "ability": "technician"}), AMOONGUSS, {**FACADE, "power": 60})
+    assert (out["power"], out["power_modifiers"]) == (180, ["technician"])
