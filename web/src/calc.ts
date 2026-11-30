@@ -79,6 +79,7 @@ export interface CalcResult {
   defender_stats: Stats;
   min_damage: number;
   max_damage: number;
+  rolls: number[];
   min_percent: number;
   max_percent: number;
   ohko_chance: number;

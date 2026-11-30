@@ -143,7 +143,7 @@ describe("buildRequest", () => {
 
 describe("koLabel", () => {
   const r = (ohko: number, two: number, max = 100): CalcResult => ({
-    attacker_stats: stats(1), defender_stats: stats(1), min_damage: 85, max_damage: max, min_percent: 0,
+    attacker_stats: stats(1), defender_stats: stats(1), min_damage: 85, max_damage: max, rolls: [], min_percent: 0,
     max_percent: 0, ohko_chance: ohko, two_hko_chance: two, type_modifier: 1, stab: 1, category: "special",
   });
   it("names the best KO the 16 rolls reach", () => {

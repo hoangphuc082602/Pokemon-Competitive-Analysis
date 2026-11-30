@@ -11,8 +11,8 @@ Request:
     side = {"types": ["fire"], "ability": "blaze", "base_stats": {hp, atk, def, spatk, spdef, spe},
             "nature": {"increased": "atk" | None, "decreased": "spatk" | None},
             "evs": {hp..spe: 0-252, total <= 508}, "ivs": {hp..spe: 0-31}}
-Response: both sides' level-50 stats, min / max damage, the same as % of the defender's HP, OHKO / 2HKO chance (% of
-the 16 rolls), type modifier, STAB, category. Only the mechanics the engine models (see damage_calc_v2).
+Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
+HP, OHKO / 2HKO chance (% of the 16 rolls), type modifier, STAB, category. Only the mechanics the engine models (see damage_calc_v2).
 
 Team analysis (#19), team_summary / team_summary_json:
     {"members": [side + {"name": str, "item": "choice-scarf" | ""}], "type_chart": [...]}   # at most 6 members
@@ -81,7 +81,7 @@ def calculate(request):
     r = calculate_damage(_battler(request["attacker"], a_stats), _battler(request["defender"], d_stats), move, chart)
     hp = d_stats["hp"]
     return {"attacker_stats": a_stats, "defender_stats": d_stats,
-            "min_damage": r["min_damage"], "max_damage": r["max_damage"],
+            "min_damage": r["min_damage"], "max_damage": r["max_damage"], "rolls": r["rolls"],
             "min_percent": round(100 * r["min_damage"] / hp, 1), "max_percent": round(100 * r["max_damage"] / hp, 1),
             "ohko_chance": r["ohko_chance"], "two_hko_chance": r["two_hko_chance"],
             "type_modifier": r["type_modifier"], "stab": r["stab"], "category": r["category"]}
