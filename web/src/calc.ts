@@ -90,6 +90,9 @@ export interface CalcResult {
   burn_modifier: number;
   /** Guts on a burned attacker's physical move: Atk ×1.5 (1 otherwise). */
   guts_modifier: number;
+  /** Stat stages applied to the attack / defence stat the move uses (0 where a critical hit ignores them, #65). */
+  attack_stage: number;
+  defense_stage: number;
   /** The power the engine used (Facade doubled when burned). */
   power: number;
   type_modifier: number;
@@ -176,14 +179,20 @@ export function facadeSide(master: CalcMaster, s: SideInput) {
 /** Battle conditions the page asks for: `multiple_targets`, a spread move hitting more than one target (×0.75, #60);
  * `critical_hit`, the hit is critical (×1.5, #61; sent with the move); `weather`, sun or rain (#62);
  * `attacker_burned`, the attacker is burned (#63; sent with the attacker); `attacker_tera`, the attacker's Tera type
- * (#64; STAB only, sent with the attacker; null: not Terastallized). */
+ * (#64; STAB only, sent with the attacker; null: not Terastallized); `attacker_stages` / `defender_stages`, stat stages
+ * -6..+6 on the attacker's Atk / SpA and the defender's Def / SpD (#65; the move's category picks which one is used). */
 export interface CalcField {
   multiple_targets: boolean;
   critical_hit: boolean;
   weather: CalcWeather;
   attacker_burned: boolean;
   attacker_tera: CalcTeraType | null;
+  attacker_stages: { atk: number; spatk: number };
+  defender_stages: { def: number; spdef: number };
 }
+
+/** Stat stages the page offers: -6..+6. */
+export const CALC_STAGES = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6] as const;
 
 /** Tera types the damage façade accepts: the 18 types (Stellar is not modelled in damage). */
 export const CALC_TERA_TYPES = ["bug", "dark", "dragon", "electric", "fairy", "fighting", "fire", "flying", "ghost",
@@ -195,10 +204,11 @@ export type CalcWeather = "sun" | "rain" | null;
 
 /** The JSON request of calc_facade.calculate. */
 export function buildRequest(master: CalcMaster, attacker: SideInput, defender: SideInput, move: CalcMove,
-  field: CalcField = { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null }) {
+  field: CalcField = { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null,
+    attacker_stages: { atk: 0, spatk: 0 }, defender_stages: { def: 0, spdef: 0 } }) {
   return { attacker: { ...facadeSide(master, attacker), burned: field.attacker_burned,
-    tera_type: field.attacker_tera },
-    defender: facadeSide(master, defender),
+    tera_type: field.attacker_tera, boosts: { ...field.attacker_stages } },
+    defender: { ...facadeSide(master, defender), boosts: { ...field.defender_stages } },
     move: { name: move.name, type: move.type, power: move.power, damage_class: move.damage_class,
       critical_hit: field.critical_hit },
     type_chart: master.type_chart,
