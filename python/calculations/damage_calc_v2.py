@@ -12,7 +12,8 @@
     6. STAB                   d * 1.5 / 2 / 2.25, game rounding (halves round down); Tera and Adaptability (stab_modifier)
     7. type effectiveness     floor(d * multiplier); the defender's ability resistances / immunities are in it (type_calc)
     8. burn                   floor(d * 0.5) for a physical move of a burned attacker, except Guts and Facade
-    9. at least 1 damage      unless the target is immune (multiplier 0)
+    9. final modifiers        d * the chained final modifiers (final_modifiers), at least 1, game rounding,
+                              unless the target is immune (multiplier 0)
 
 field: {"multiple_targets": bool, "weather": "sun" | "rain" | None} (both optional). Whether a move hits more than one
 target is the caller's input: the engine does not know move targets or how many Pokémon are on the field.
@@ -30,6 +31,9 @@ Press (other stats), stage-changing abilities and items (Simple, Contrary, Intim
 
 Base-power modifiers (#66), chained 4096-based in this order: Facade x2 (burned), type-boosting item x1.2 (TYPE_ITEMS:
 the attacker's side["item"] boosts a move of its type).
+
+Final modifiers (#66), chained 4096-based: resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
+super-effective move of its type; not eaten when the attacker has Unnerve / As One). A berry is assumed uneaten.
 
 Burn: attacker["burned"] is the caller's input. Guts and Facade react to any status in the game; only burn is
 modelled, so they act only on a burned attacker. The move's name (move["name"], optional) is read for Facade only.
@@ -65,7 +69,11 @@ FACADE_MODIFIER = 8192          # 4096-based modifiers, chained (chain_modifiers
 TYPE_ITEM_MODIFIER = 4915
 TYPE_ITEMS = {"fairy-feather": "fairy", "mystic-water": "water", "black-glasses": "dark", "charcoal": "fire",
               "dragon-fang": "dragon", "spell-tag": "ghost", "silk-scarf": "normal"}   # #66: the most used ones
-POWER_CHAIN_BOUNDS = (41, 2097152)
+RESIST_BERRY_MODIFIER = 2048
+RESIST_BERRIES = {"chople-berry": "fighting", "colbur-berry": "dark", "roseli-berry": "fairy", "kasib-berry": "ghost",
+                  "shuca-berry": "ground", "passho-berry": "water", "occa-berry": "fire"}   # #66: the most used ones
+UNNERVE = {"unnerve", "as-one-glastrier", "as-one-spectrier"}   # the defender cannot eat its berry
+POWER_CHAIN_BOUNDS, FINAL_CHAIN_BOUNDS = (41, 2097152), (41, 131072)
 WEATHER_MODIFIERS = {"sun": {"fire": 1.5, "water": 0.5}, "rain": {"water": 1.5, "fire": 0.5}}
 
 
@@ -109,6 +117,16 @@ def power_modifiers(attacker, move, move_type, facade):
     item = _item(attacker)
     if TYPE_ITEMS.get(item) == move_type:
         mods.append((item, TYPE_ITEM_MODIFIER))
+    return mods
+
+
+def final_modifiers(attacker, defender, move_type, type_modifier):
+    """The final modifiers that act, in the game's order: [(name, 4096-based modifier)]."""
+    mods = []
+    berry = _item(defender)
+    if (RESIST_BERRIES.get(berry) == move_type and type_modifier > 1
+            and normalize_ability_name(attacker.get("ability")) not in UNNERVE):
+        mods.append((berry, RESIST_BERRY_MODIFIER))
     return mods
 
 
@@ -160,7 +178,7 @@ def crit_modifier(move):
     return CRIT_MODIFIER if move.get("critical_hit") else 1
 
 
-def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1, crit=1, weather=1, burn=1):
+def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1, crit=1, weather=1, burn=1, final=4096):
     """The 16 damage rolls, lowest first, after base damage (steps 2-9 of the module docstring)."""
     damage = apply_modifier(base_damage, spread)                # 2. spread move
     damage = apply_modifier(damage, weather)                    # 3. weather
@@ -172,7 +190,7 @@ def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1, crit=1, we
         roll = math.floor(roll * type_modifier)                 # 7. type effectiveness
         roll = math.floor(roll * burn)                          # 8. burn
         if type_modifier > 0:
-            roll = max(1, roll)                                 # 9. at least 1
+            roll = poke_round(max(1, roll * final / 4096))      # 9. final modifiers, at least 1
         rolls.append(roll)
     return rolls
 
@@ -203,7 +221,9 @@ def calculate_damage(
     type_modifier = calculate_type_multiplier(type_chart_df, attacker, defender, move)
 
     spread, crit, weather = spread_modifier(field), crit_modifier(move), weather_modifier(field, move_type)
-    rolls = damage_rolls(base_damage, stab_modifier, type_modifier, spread, crit, weather, burn)
+    final_mods = final_modifiers(attacker, defender, move_type, type_modifier)
+    final = chain_modifiers([m for _, m in final_mods], FINAL_CHAIN_BOUNDS)
+    rolls = damage_rolls(base_damage, stab_modifier, type_modifier, spread, crit, weather, burn, final)
     final_damage = random.choice(rolls)
     hp = defender["stats"]["hp"]
 
@@ -224,6 +244,7 @@ def calculate_damage(
         "defense_stage": defense_stage,
         "power": power,
         "power_modifiers": [name for name, _ in power_mods if name != "facade"],
+        "final_modifiers": [name for name, _ in final_mods],
         "type_modifier": type_modifier,
         "stab": stab_modifier,
         "category": move["damage_class"]

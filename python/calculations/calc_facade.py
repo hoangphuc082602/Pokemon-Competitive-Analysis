@@ -22,7 +22,7 @@ Request:
 Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
 HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1),
 the attack / defence stages applied (0 where a critical hit ignores them), the power used (after Facade and
-the base-power modifiers), the items / abilities that changed the power (power_modifiers), type modifier, STAB (Tera / Adaptability: 1, 1.5, 2 or 2.25), category. Only the
+the base-power modifiers), the items / abilities that changed the power (power_modifiers) and the final damage (final_modifiers), type modifier, STAB (Tera / Adaptability: 1, 1.5, 2 or 2.25), category. Only the
 mechanics the engine models (see damage_calc_v2).
 
 Team analysis (#19), team_summary / team_summary_json:
@@ -141,6 +141,7 @@ def calculate(request):
             "weather_modifier": r["weather_modifier"], "burn_modifier": r["burn_modifier"], "guts_modifier": r["guts_modifier"],
             "attack_stage": r["attack_stage"], "defense_stage": r["defense_stage"],
             "power": r["power"], "power_modifiers": r["power_modifiers"],
+            "final_modifiers": r["final_modifiers"],
             "type_modifier": r["type_modifier"], "stab": r["stab"],
             "category": r["category"]}
 

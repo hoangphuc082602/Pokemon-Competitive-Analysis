@@ -579,3 +579,58 @@ def test_facade_and_a_type_boosting_item_are_chained():
 def test_a_non_string_item_is_refused(item):
     with pytest.raises(ValueError, match="item"):
         run66(holding(GARCHOMP, item), HEATRAN, EARTHQUAKE)
+
+
+# Resist berries: a final modifier x0.5 (2048 / 4096) on a super-effective move of the berry's type; Unnerve / As One
+# on the attacker stops the defender eating it
+RESIST_BERRIES = [
+    ("garchomp earthquake vs shuca heatran: 4x", GARCHOMP, holding(HEATRAN, "shuca-berry"), EARTHQUAKE,
+     [180, 182, 182, 186, 188, 188, 192, 194, 198, 198, 200, 204, 204, 206, 210, 212]),
+    ("flutter mane moonblast vs roseli garchomp", FLUTTER, holding(GARCHOMP_DEF, "roseli-berry"), MOONBLAST,
+     [105, 106, 108, 109, 109, 111, 112, 114, 115, 117, 117, 118, 120, 121, 123, 124]),
+    ("conkeldurr close combat vs chople incineroar", CONK, holding(INCINEROAR_DEF, "chople-berry"), CLOSE_COMBAT,
+     [117, 118, 120, 120, 121, 123, 124, 126, 127, 129, 130, 132, 133, 135, 136, 138]),
+    ("pelipper hydro pump vs passho heatran", PELIPPER, holding(HEATRAN, "passho-berry"), HYDRO_PUMP,
+     [58, 60, 60, 61, 61, 63, 63, 64, 64, 66, 66, 67, 67, 69, 69, 70]),
+    ("heatran heat wave vs occa amoonguss", HEATRAN_ATK, holding(AMOONGUSS, "occa-berry"), HEAT_WAVE,
+     [108, 109, 109, 111, 112, 114, 115, 117, 118, 118, 120, 121, 123, 124, 126, 127]),
+    ("flutter mane shadow ball vs kasib flutter mane", FLUTTER, holding(side("flutter-mane", "hardy", hp=4), "kasib-berry"),
+     SHADOW_BALL, [60, 61, 61, 63, 63, 64, 64, 66, 66, 67, 67, 69, 69, 70, 70, 72]),
+]
+BERRY_NOT_EATEN = [  # the same calculator: the berry does nothing
+    ("colbur, dark move only neutral (dark vs ghost / fairy)", INCINEROAR,
+     holding(side("flutter-mane", "hardy", hp=4), "colbur-berry"), DARKEST_LARIAT,
+     [87, 88, 90, 90, 91, 93, 93, 94, 96, 96, 97, 99, 99, 100, 102, 103]),
+    ("occa, another type", GARCHOMP, holding(HEATRAN, "occa-berry"), EARTHQUAKE, SINGLE_TARGET[0][4]),
+    ("shuca, unnerve attacker", {**GARCHOMP, "ability": "unnerve"}, holding(HEATRAN, "shuca-berry"), EARTHQUAKE,
+     SINGLE_TARGET[0][4]),
+    ("shuca, as one attacker", {**GARCHOMP, "ability": "as-one-spectrier"}, holding(HEATRAN, "shuca-berry"), EARTHQUAKE,
+     SINGLE_TARGET[0][4]),
+    ("shuca held by the attacker", holding(GARCHOMP, "shuca-berry"), HEATRAN, EARTHQUAKE, SINGLE_TARGET[0][4]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,rolls", [c[1:] for c in RESIST_BERRIES], ids=[c[0] for c in RESIST_BERRIES])
+def test_a_resist_berry_matches_the_reference(attacker, defender, move, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert out["final_modifiers"] == [defender["item"]]
+
+
+@pytest.mark.parametrize("attacker,defender,move,rolls", [c[1:] for c in BERRY_NOT_EATEN], ids=[c[0] for c in BERRY_NOT_EATEN])
+def test_a_resist_berry_that_does_not_act_changes_nothing(attacker, defender, move, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert out["final_modifiers"] == []
+
+
+def test_a_resist_berry_with_a_critical_spread_move_matches_the_reference():
+    # reference (Doubles, isCrit): Garchomp Earthquake vs Shuca Berry Heatran
+    out = run66(GARCHOMP, holding(HEATRAN, "shuca-berry"), crit(EARTHQUAKE), field={"multiple_targets": True})
+    assert out["rolls"] == [200, 200, 204, 206, 210, 212, 212, 216, 218, 222, 224, 224, 228, 230, 234, 236]
+
+
+def test_a_resist_berry_is_applied_after_the_type_modifier_with_game_rounding():
+    # Earthquake vs Shuca Heatran, roll 86: 91 after STAB -> x4 = 364 -> x2048/4096 = 182 (rounded at the end).
+    # Halving before the type modifier: floor(91 / 2) = 45 -> x4 = 180.
+    assert run66(GARCHOMP, holding(HEATRAN, "shuca-berry"), EARTHQUAKE)["rolls"][1] == 182
