@@ -41,9 +41,11 @@ function render(r: CalcResult, a: SideInput, d: SideInput, mv: CalcMove) {
     ` (${r.min_percent}–${r.max_percent}% of ${displayName(d.form.form)}'s ${r.defender_stats.hp} HP) · `,
     el("strong", { textContent: koLabel(r) }));
   $("result-detail").textContent = `${displayName(a.form.form)} ${displayName(mv.name)} (${displayName(mv.type)}, ` +
-    `power ${mv.power}, ${r.category})${r.spread_modifier !== 1 ? ` · spread ×${r.spread_modifier}` : ""}` +
+    `power ${r.power}, ${r.category})${r.spread_modifier !== 1 ? ` · spread ×${r.spread_modifier}` : ""}` +
     `${r.weather_modifier !== 1 ? ` · weather ×${r.weather_modifier}` : ""}` +
-    `${r.crit_modifier !== 1 ? ` · critical hit ×${r.crit_modifier}` : ""} · ` +
+    `${r.crit_modifier !== 1 ? ` · critical hit ×${r.crit_modifier}` : ""}` +
+    `${r.burn_modifier !== 1 ? ` · burn ×${r.burn_modifier}` : ""}` +
+    `${r.guts_modifier !== 1 ? ` · Guts Atk ×${r.guts_modifier}` : ""} · ` +
     `type ×${r.type_modifier} · STAB ×${r.stab}`;
   const row = (who: string, s: Stats) =>
     el("tr", {}, el("th", { scope: "row", textContent: who }), ...STATS.map((k) => el("td", { className: "num", textContent: String(s[k]) })));
@@ -102,7 +104,7 @@ function savedTeamPicker(root: HTMLElement, master: CalcMaster, editor: PokemonE
 const notInData = (reg: CalcRegulation) =>
   `This Pokémon is not in the calculator data for ${reg.label} (not seen in its team usage): pick another regulation.`;
 
-/** Battle conditions under the sides (spread move #60, critical hit #61, weather #62); `onChange` recalculates. */
+/** Battle conditions under the sides (spread move #60, critical hit #61, weather #62, burn #63); `onChange` recalculates. */
 function fieldInputs(onChange: () => void): () => CalcField {
   const watch = <T extends HTMLInputElement | HTMLSelectElement>(input: T) => {
     input.addEventListener("change", (e) => {
@@ -112,7 +114,7 @@ function fieldInputs(onChange: () => void): () => CalcField {
     return input;
   };
   const box = () => watch(el("input", { type: "checkbox" }));
-  const spread = box(), crit = box();
+  const spread = box(), crit = box(), burn = box();
   const weather = watch(el("select"));
   options(weather, [["", "None"], ["sun", "Sun"], ["rain", "Rain"]], "");
   $("calc").append(el("div", { className: "filters calc-field" },
@@ -123,9 +125,12 @@ function fieldInputs(onChange: () => void): () => CalcField {
       el("span", { className: "muted", textContent: "the damage if the hit is critical; the chance of one is not computed." })),
     el("div", { className: "filters calc-field" },
       el("label", {}, "Weather ", weather),
-      el("span", { className: "muted", textContent: "sun: Fire ×1.5, Water ×0.5; rain: Water ×1.5, Fire ×0.5. Cloud Nine / Air Lock, Utility Umbrella and weather abilities are not checked." })));
+      el("span", { className: "muted", textContent: "sun: Fire ×1.5, Water ×0.5; rain: Water ×1.5, Fire ×0.5. Cloud Nine / Air Lock, Utility Umbrella and weather abilities are not checked." })),
+    el("div", { className: "filters calc-field" },
+      el("label", {}, burn, " Attacker burned (physical ×0.5)"),
+      el("span", { className: "muted", textContent: "Guts is not halved and gets Atk ×1.5; Facade is not halved and gets power ×2." })));
   return () => ({ multiple_targets: spread.checked, critical_hit: crit.checked,
-    weather: (weather.value || null) as CalcWeather });
+    weather: (weather.value || null) as CalcWeather, attacker_burned: burn.checked });
 }
 
 /** Regulation picker (#37), newest first: it sets the forms listed and the game whose learnsets are used. */

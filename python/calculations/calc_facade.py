@@ -7,15 +7,18 @@ modules only: no pandas, no database, no type_v2.
 Request:
     {"attacker": side, "defender": side,
      "move": {"type": "fire", "power": 90, "damage_class": "physical" | "special",
-              "critical_hit": false},                       # optional
+              "critical_hit": false,                        # optional
+              "name": "facade"},                            # optional: read for Facade (burn exception) only
      "type_chart": [["fire", "grass", 2.0], ...],          # pairs not listed are 1.0
      "field": {"multiple_targets": true,                    # optional: a spread move hitting more than one target
                "weather": "sun" | "rain" | null}}           # optional
     side = {"types": ["fire"], "ability": "blaze", "base_stats": {hp, atk, def, spatk, spdef, spe},
             "nature": {"increased": "atk" | None, "decreased": "spatk" | None},
-            "evs": {hp..spe: 0-252, total <= 508}, "ivs": {hp..spe: 0-31}}
+            "evs": {hp..spe: 0-252, total <= 508}, "ivs": {hp..spe: 0-31},
+            "burned": false}                                # optional, read for the attacker only
 Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
-HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), type modifier, STAB, category. Only the
+HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1), the power used (Facade
+doubled when burned), type modifier, STAB, category. Only the
 mechanics the engine models (see damage_calc_v2).
 
 Team analysis (#19), team_summary / team_summary_json:
@@ -84,7 +87,10 @@ def calculate(request):
     if not isinstance(critical, bool):
         raise ValueError(f"move.critical_hit must be true or false, got {critical!r}")
     move = {"type": str(move["type"]).lower(), "power": float(move["power"]), "damage_class": move["damage_class"],
-            "critical_hit": critical}
+            "critical_hit": critical, "name": str(move.get("name") or "")}
+    burned = request["attacker"].get("burned", False)
+    if not isinstance(burned, bool):
+        raise ValueError(f"attacker.burned must be true or false, got {burned!r}")
     chart = {(str(a).lower(), str(d).lower()): float(m) for a, d, m in request["type_chart"]}
     a_stats, d_stats = level_50_stats(request["attacker"]), level_50_stats(request["defender"])
     raw_field = request.get("field") or {}
@@ -94,14 +100,17 @@ def calculate(request):
     if weather not in WEATHERS:
         raise ValueError(f"field.weather must be one of {WEATHERS}, got {weather!r}")
     field = {"multiple_targets": multiple, "weather": weather}
-    r = calculate_damage(_battler(request["attacker"], a_stats), _battler(request["defender"], d_stats), move, chart, field)
+    attacker = {**_battler(request["attacker"], a_stats), "burned": burned}
+    r = calculate_damage(attacker, _battler(request["defender"], d_stats), move, chart, field)
     hp = d_stats["hp"]
     return {"attacker_stats": a_stats, "defender_stats": d_stats,
             "min_damage": r["min_damage"], "max_damage": r["max_damage"], "rolls": r["rolls"],
             "min_percent": round(100 * r["min_damage"] / hp, 1), "max_percent": round(100 * r["max_damage"] / hp, 1),
             "ohko_chance": r["ohko_chance"], "two_hko_chance": r["two_hko_chance"],
             "spread_modifier": r["spread_modifier"], "crit_modifier": r["crit_modifier"],
-            "weather_modifier": r["weather_modifier"], "type_modifier": r["type_modifier"], "stab": r["stab"],
+            "weather_modifier": r["weather_modifier"], "burn_modifier": r["burn_modifier"], "guts_modifier": r["guts_modifier"],
+            "power": r["power"],
+            "type_modifier": r["type_modifier"], "stab": r["stab"],
             "category": r["category"]}
 
 

@@ -17,9 +17,10 @@ BASE = {"garchomp": (["dragon", "ground"], [108, 130, 95, 80, 85, 102]),
         "rillaboom": (["grass"], [100, 125, 90, 60, 70, 85]),
         "incineroar": (["fire", "dark"], [95, 115, 90, 80, 90, 60]),
         "amoonguss": (["grass", "poison"], [114, 85, 70, 85, 80, 30]),
-        "pelipper": (["water", "flying"], [60, 50, 100, 95, 70, 65])}
+        "pelipper": (["water", "flying"], [60, 50, 100, 95, 70, 65]),
+        "conkeldurr": (["fighting"], [105, 140, 95, 55, 65, 45])}
 TYPE_CHART = [["ground", "fire", 2.0], ["ground", "steel", 2.0], ["fairy", "dragon", 2.0], ["grass", "fire", 0.5],
-              ["rock", "fire", 2.0], ["fire", "grass", 2.0], ["water", "fire", 2.0]]
+              ["rock", "fire", 2.0], ["fire", "grass", 2.0], ["water", "fire", 2.0], ["fighting", "dark", 2.0]]
 
 
 def side(name, nature, **evs):
@@ -248,3 +249,85 @@ def test_weather_is_applied_before_the_critical_hit():
     # roll 86: 34 -> STAB 51 -> x2 = 102. Crit first instead: 55 -> 82 -> rain 41 -> roll 35 -> STAB 52 -> x2 = 104.
     out = run(INCINEROAR, AMOONGUSS, crit(FLARE_BLITZ), field={"weather": "rain"})
     assert out["rolls"] == [102, 102, 102, 104, 104, 108, 108, 108, 110, 110, 114, 114, 114, 116, 116, 120]
+
+
+# ---- Burn (#63): floor(x0.5) on physical moves after the type modifier, before "at least 1" ----
+# Reference: the same calculator with the attacker's status "brn". Guts (with a status: Atk x1.5, game rounding, no
+# halving) and Facade (with a status: power x2, no halving) are the exceptions, modelled here for a burn only.
+CONK_GUTS = {**side("conkeldurr", "adamant", hp=252, atk=252), "ability": "guts"}
+CONK = {**side("conkeldurr", "adamant", hp=252, atk=252), "ability": "iron-fist"}
+CLOSE_COMBAT = {"type": "fighting", "power": 120, "damage_class": "physical"}
+FACADE = {"name": "facade", "type": "normal", "power": 70, "damage_class": "physical"}
+
+
+def burned(attacker):
+    return {**attacker, "burned": True}
+
+
+BURN = [
+    # id, attacker (burned), defender, move, burn modifier, reference rolls
+    ("garchomp earthquake vs heatran: stab, 4x", GARCHOMP, HEATRAN, EARTHQUAKE, 0.5,
+     [180, 182, 182, 186, 188, 188, 192, 194, 198, 198, 200, 204, 204, 206, 210, 212]),
+    ("incineroar body slam vs amoonguss: no stab, 1x", INCINEROAR, AMOONGUSS, BODY_SLAM, 0.5,
+     [16, 16, 16, 17, 17, 17, 17, 17, 18, 18, 18, 18, 18, 19, 19, 19]),
+    ("conkeldurr close combat vs incineroar: stab, 2x", CONK, INCINEROAR_DEF, CLOSE_COMBAT, 0.5,
+     [117, 118, 120, 120, 121, 123, 124, 126, 127, 129, 130, 132, 133, 135, 136, 138]),
+    ("flutter mane moonblast vs garchomp: special, not halved", FLUTTER, GARCHOMP_DEF, MOONBLAST, 1,
+     SINGLE_TARGET[1][4]),
+    ("guts conkeldurr close combat vs incineroar: atk x1.5, not halved", CONK_GUTS, INCINEROAR_DEF, CLOSE_COMBAT, 1,
+     [348, 350, 356, 360, 362, 368, 372, 378, 380, 384, 390, 392, 396, 402, 404, 410]),
+    ("conkeldurr facade vs amoonguss: power x2, not halved", CONK, AMOONGUSS, FACADE, 1,
+     [83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98]),
+    ("guts conkeldurr facade vs amoonguss: power x2, atk x1.5", CONK_GUTS, AMOONGUSS, FACADE, 1,
+     [124, 126, 127, 129, 130, 132, 133, 135, 136, 138, 139, 141, 142, 144, 145, 147]),
+]
+NOT_BURNED = [  # the same calculator without a status: Guts and Facade do nothing
+    (CONK_GUTS, INCINEROAR_DEF, CLOSE_COMBAT,
+     [234, 236, 240, 240, 242, 246, 248, 252, 254, 258, 260, 264, 266, 270, 272, 276]),
+    (CONK, AMOONGUSS, FACADE, [42, 43, 43, 44, 44, 45, 45, 46, 46, 47, 47, 48, 48, 49, 49, 50]),
+    (GARCHOMP, HEATRAN, EARTHQUAKE, SINGLE_TARGET[0][4]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,modifier,rolls", [c[1:] for c in BURN], ids=[c[0] for c in BURN])
+def test_a_burned_attacker_matches_the_reference(attacker, defender, move, modifier, rolls):
+    out = run(burned(attacker), defender, move)
+    assert out["rolls"] == rolls
+    assert out["burn_modifier"] == modifier
+
+
+def test_facade_reports_the_doubled_power_when_burned():
+    assert run(burned(CONK), AMOONGUSS, FACADE)["power"] == 140
+    assert run(CONK, AMOONGUSS, FACADE)["power"] == 70
+
+
+def test_guts_reports_its_attack_modifier_only_when_burned_on_a_physical_move():
+    assert run(burned(CONK_GUTS), INCINEROAR_DEF, CLOSE_COMBAT)["guts_modifier"] == 1.5
+    assert run(CONK_GUTS, INCINEROAR_DEF, CLOSE_COMBAT)["guts_modifier"] == 1
+    special = {"type": "fighting", "power": 120, "damage_class": "special"}
+    out = run(burned(CONK_GUTS), INCINEROAR_DEF, special)
+    assert (out["guts_modifier"], out["burn_modifier"]) == (1, 1)
+
+
+@pytest.mark.parametrize("attacker,defender,move,rolls", NOT_BURNED)
+def test_an_attacker_that_is_not_burned_is_not_changed(attacker, defender, move, rolls):
+    for a in (attacker, {**attacker, "burned": False}):
+        out = run(a, defender, move)
+        assert out["rolls"] == rolls and out["burn_modifier"] == 1
+
+
+def test_a_burned_critical_spread_move_in_sun_matches_the_reference():
+    # reference (Doubles, Sun, isCrit, status brn): a critical hit does not remove the burn halving
+    out = run(burned(GARCHOMP), HEATRAN, crit(EARTHQUAKE), field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [200, 200, 204, 206, 210, 212, 212, 216, 218, 222, 224, 224, 228, 230, 234, 236]
+
+
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_a_non_boolean_burned_is_refused(value):
+    with pytest.raises(ValueError, match="burned"):
+        run({**GARCHOMP, "burned": value}, HEATRAN, EARTHQUAKE)
+
+
+def test_burn_is_applied_after_the_type_modifier():
+    # Earthquake vs Heatran, roll 86: 91 after STAB -> x4 = 364 -> burn 182. Burn before type: 45 -> x4 = 180.
+    assert run(burned(GARCHOMP), HEATRAN, EARTHQUAKE)["rolls"][1] == 182
