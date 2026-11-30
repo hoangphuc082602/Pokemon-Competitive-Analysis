@@ -723,3 +723,47 @@ def test_fairy_aura_matches_the_reference(attacker, defender, move, power, mods,
     out = run66(attacker, defender, move)
     assert out["rolls"] == rolls
     assert (out["power"], out["power_modifiers"]) == (power, mods)
+
+
+# Multiscale: a final modifier x0.5 (2048 / 4096) at full HP (the calculator assumes full HP); Mold Breaker ignores it
+BASE.update({"dragonite": (["dragon", "flying"], [91, 134, 95, 100, 100, 80])})
+DRAGONITE = {**side("dragonite", "careful", hp=252, spdef=4), "ability": "multiscale"}
+MULTISCALE = [
+    ("flutter mane moonblast vs dragonite", FLUTTER, DRAGONITE, MOONBLAST, ["multiscale"],
+     [84, 84, 85, 87, 87, 88, 90, 90, 91, 93, 93, 94, 96, 96, 97, 99]),
+    ("flutter mane moonblast vs roseli dragonite: chained", FLUTTER, holding(DRAGONITE, "roseli-berry"), MOONBLAST,
+     ["multiscale", "roseli-berry"], [42, 42, 42, 43, 43, 44, 45, 45, 45, 46, 46, 47, 48, 48, 48, 49]),
+    ("mold breaker garchomp dragon claw vs dragonite: ignored", {**GARCHOMP, "ability": "mold-breaker"}, DRAGONITE,
+     DRAGON_CLAW, [], [158, 162, 162, 164, 168, 168, 170, 170, 174, 176, 176, 180, 182, 182, 186, 188]),
+    ("burned amoonguss body slam vs dragonite: rounding, at least 1", burned(side("amoonguss", "bold", hp=252, **{"def": 252})),
+     DRAGONITE, BODY_SLAM, ["multiscale"], [6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 8]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,mods,rolls", [c[1:] for c in MULTISCALE], ids=[c[0] for c in MULTISCALE])
+def test_multiscale_matches_the_reference(attacker, defender, move, mods, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert out["final_modifiers"] == mods
+
+
+def test_a_final_modifier_never_takes_a_hit_below_1():
+    # 1 damage x0.5 = 0.5 -> at least 1, before rounding (reference getFinalDamage: pokeRound(max(1, d x mod / 4096)))
+    weak = burned({**side("amoonguss", "bold", hp=252), "boosts": {"atk": -6}})
+    out = run66(weak, holding(DRAGONITE, "chople-berry"), {"type": "normal", "power": 10, "damage_class": "physical"})
+    assert min(out["rolls"]) == 1 and out["final_modifiers"] == ["multiscale"]
+
+
+def test_final_modifiers_use_the_game_rounding():
+    # reference: burned Garchomp Play Rough vs Roseli Berry Multiscale Dragonite: chain 1024; roll 59 x 0.25 = 14.75 -> 15
+    play_rough = {"type": "fairy", "power": 90, "damage_class": "physical"}
+    out = run66(burned(GARCHOMP), holding(DRAGONITE, "roseli-berry"), play_rough)
+    assert out["rolls"] == [15, 15, 15, 15, 15, 16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 17]
+
+
+def test_each_link_of_the_power_chain_is_rounded():
+    # reference: Pixilate Fairy Feather Sylveon, a 83-power Hyper Voice vs Garchomp: 4915 x 4915 chains to 5898 (rounded
+    # link; 5897 truncated), 83 x 5898 / 4096 = 119.5 -> 120 (119 with the truncated chain)
+    out = run66(holding(SYLVEON, "fairy-feather"), GARCHOMP_DEF, {**HYPER_VOICE, "power": 83})
+    assert out["rolls"] == [230, 234, 236, 240, 240, 242, 246, 248, 252, 254, 258, 260, 264, 266, 270, 272]
+    assert out["power"] == 120

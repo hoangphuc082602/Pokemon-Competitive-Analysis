@@ -35,7 +35,8 @@ Normalize x1.2 (a move whose
 type the ability changed; Normalize: every move), type-boosting item x1.2 (TYPE_ITEMS: the attacker's side["item"]
 boosts a move of its type).
 
-Final modifiers (#66), chained 4096-based: resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
+Final modifiers (#66), chained 4096-based in this order: Multiscale x0.5 (the defender is assumed at full HP; Mold
+Breaker ignores it), resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
 super-effective move of its type; not eaten when the attacker has Unnerve / As One). A berry is assumed uneaten.
 
 Burn: attacker["burned"] is the caller's input. Guts and Facade react to any status in the game; only burn is
@@ -75,7 +76,7 @@ AURA_MODIFIER, AURAS = 5448, {"fairy-aura": "fairy"}
 ATE_MODIFIER = TYPE_ITEM_MODIFIER = 4915
 TYPE_ITEMS = {"fairy-feather": "fairy", "mystic-water": "water", "black-glasses": "dark", "charcoal": "fire",
               "dragon-fang": "dragon", "spell-tag": "ghost", "silk-scarf": "normal"}   # #66: the most used ones
-RESIST_BERRY_MODIFIER = 2048
+MULTISCALE_MODIFIER = RESIST_BERRY_MODIFIER = 2048
 RESIST_BERRIES = {"chople-berry": "fighting", "colbur-berry": "dark", "roseli-berry": "fairy", "kasib-berry": "ghost",
                   "shuca-berry": "ground", "passho-berry": "water", "occa-berry": "fire"}   # #66: the most used ones
 UNNERVE = {"unnerve", "as-one-glastrier", "as-one-spectrier"}   # the defender cannot eat its berry
@@ -137,6 +138,9 @@ def power_modifiers(attacker, defender, move, move_type, facade):
 def final_modifiers(attacker, defender, move_type, type_modifier):
     """The final modifiers that act, in the game's order: [(name, 4096-based modifier)]."""
     mods = []
+    if (normalize_ability_name(defender.get("ability")) == "multiscale"
+            and normalize_ability_name(attacker.get("ability")) != "mold-breaker"):
+        mods.append(("multiscale", MULTISCALE_MODIFIER))
     berry = _item(defender)
     if (RESIST_BERRIES.get(berry) == move_type and type_modifier > 1
             and normalize_ability_name(attacker.get("ability")) not in UNNERVE):
