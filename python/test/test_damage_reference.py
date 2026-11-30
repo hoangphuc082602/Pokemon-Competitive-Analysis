@@ -407,3 +407,99 @@ def test_a_terastallized_critical_spread_move_in_sun_matches_the_reference():
 def test_an_unknown_tera_type_is_refused(value):
     with pytest.raises(ValueError, match="tera_type"):
         run(tera(GARCHOMP, value), HEATRAN, EARTHQUAKE)
+
+
+# ---- Stat stages (#65): -6..+6 on the attack / defence stat the move uses, floor(stat * (2+n)/2) or (2/(2-n)) ----
+# Reference: the same calculator with boosts on the attacker / defender. The stage is applied to the level-50 stat before
+# Guts and base damage; a critical hit ignores the attacker's negative and the defender's positive stage.
+def boosted(side_, **boosts):
+    return {**side_, "boosts": boosts}
+
+
+EQ_VS_HEATRAN_PLUS_1 = [540, 544, 552, 556, 564, 568, 576, 580, 588, 592, 600, 604, 612, 616, 624, 636]
+EQ_VS_HEATRAN_CRIT_PLUS_2 = [1072, 1084, 1096, 1108, 1120, 1132, 1152, 1164, 1176, 1188, 1200, 1212, 1224, 1236, 1248, 1264]
+STAGES = [
+    # id, attacker, defender, move, (attack stage, defence stage) applied, reference rolls
+    ("garchomp +1 atk earthquake vs heatran", boosted(GARCHOMP, atk=1), HEATRAN, EARTHQUAKE, (1, 0),
+     EQ_VS_HEATRAN_PLUS_1),
+    ("garchomp +6 atk earthquake vs heatran", boosted(GARCHOMP, atk=6), HEATRAN, EARTHQUAKE, (6, 0),
+     [1428, 1444, 1464, 1480, 1500, 1512, 1528, 1548, 1564, 1584, 1596, 1612, 1632, 1648, 1668, 1684]),
+    ("garchomp -1 atk earthquake vs heatran", boosted(GARCHOMP, atk=-1), HEATRAN, EARTHQUAKE, (-1, 0),
+     [240, 244, 244, 252, 252, 256, 256, 264, 264, 268, 268, 276, 276, 280, 280, 288]),
+    ("garchomp -6 atk earthquake vs heatran", boosted(GARCHOMP, atk=-6), HEATRAN, EARTHQUAKE, (-6, 0),
+     [96, 96, 96, 96, 96, 100, 100, 100, 100, 100, 108, 108, 108, 108, 108, 112]),
+    ("garchomp earthquake vs heatran +2 def", GARCHOMP, boosted(HEATRAN, **{"def": 2}), EARTHQUAKE, (0, 2),
+     [180, 180, 184, 184, 192, 192, 192, 196, 196, 196, 204, 204, 204, 208, 208, 216]),
+    ("garchomp earthquake vs heatran -1 def", GARCHOMP, boosted(HEATRAN, **{"def": -1}), EARTHQUAKE, (0, -1),
+     EQ_VS_HEATRAN_PLUS_1),
+    ("flutter mane +2 spatk moonblast vs garchomp", boosted(FLUTTER, spatk=2), GARCHOMP_DEF, MOONBLAST, (2, 0),
+     [420, 422, 428, 434, 438, 444, 450, 452, 458, 464, 468, 474, 480, 482, 488, 494]),
+    ("flutter mane moonblast vs garchomp +1 spdef", FLUTTER, boosted(GARCHOMP_DEF, spdef=1), MOONBLAST, (0, 1),
+     [140, 144, 144, 146, 146, 150, 150, 152, 156, 156, 158, 158, 162, 162, 164, 168]),
+    ("flutter mane moonblast vs garchomp -2 spdef", FLUTTER, boosted(GARCHOMP_DEF, spdef=-2), MOONBLAST, (0, -2),
+     [422, 426, 432, 438, 440, 446, 452, 456, 462, 468, 470, 476, 482, 486, 492, 498]),
+    ("special move: atk / def stages are not used", boosted(FLUTTER, atk=2), boosted(GARCHOMP_DEF, **{"def": -2}),
+     MOONBLAST, (0, 0), SINGLE_TARGET[1][4]),
+    ("incineroar -1 atk body slam vs amoonguss +1 def", boosted(INCINEROAR, atk=-1), boosted(AMOONGUSS, **{"def": 1}),
+     BODY_SLAM, (-1, 1), [15, 15, 15, 15, 16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 17, 18]),
+    # critical hit: the attacker's negative and the defender's positive stage are ignored, the others kept
+    ("crit ignores the attacker's -2 atk", boosted(GARCHOMP, atk=-2), HEATRAN, crit(EARTHQUAKE), (0, 0),
+     EQ_VS_HEATRAN_PLUS_1),
+    ("crit keeps the attacker's +2 atk", boosted(GARCHOMP, atk=2), HEATRAN, crit(EARTHQUAKE), (2, 0),
+     EQ_VS_HEATRAN_CRIT_PLUS_2),
+    ("crit ignores the defender's +2 def", GARCHOMP, boosted(HEATRAN, **{"def": 2}), crit(EARTHQUAKE), (0, 0),
+     EQ_VS_HEATRAN_PLUS_1),
+    ("crit keeps the defender's -2 def", GARCHOMP, boosted(HEATRAN, **{"def": -2}), crit(EARTHQUAKE), (0, -2),
+     EQ_VS_HEATRAN_CRIT_PLUS_2),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,stages,rolls", [c[1:] for c in STAGES], ids=[c[0] for c in STAGES])
+def test_stat_stages_match_the_reference(attacker, defender, move, stages, rolls):
+    out = run(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["attack_stage"], out["defense_stage"]) == stages
+
+
+def test_no_stages_leave_the_damage_unchanged():
+    for attacker in (GARCHOMP, boosted(GARCHOMP), boosted(GARCHOMP, atk=0, spatk=0, spdef=0, **{"def": 0})):
+        out = run(attacker, HEATRAN, EARTHQUAKE)
+        assert out["rolls"] == SINGLE_TARGET[0][4]
+        assert (out["attack_stage"], out["defense_stage"]) == (0, 0)
+
+
+def test_the_stage_is_applied_before_guts():
+    # reference: Conkeldurr (Adamant, 12 Atk EVs: Atk 178) Guts, burned, -1 Atk, Close Combat vs Incineroar.
+    # Stage first: 178 -> -1 floor(118.7) = 118 -> Guts 177. Guts first: 267 -> -1 = 178 (base damage differs).
+    conk = burned(boosted({**side("conkeldurr", "adamant", hp=252, atk=12), "ability": "guts"}, atk=-1))
+    out = run(conk, INCINEROAR_DEF, CLOSE_COMBAT)
+    assert out["rolls"] == [194, 198, 198, 200, 204, 206, 210, 210, 212, 216, 218, 218, 222, 224, 228, 230]
+    assert (out["attack_stage"], out["guts_modifier"]) == (-1, 1.5)
+
+
+def test_a_stage_rounds_down():
+    # reference: Garchomp (Adamant, 12 Atk EVs: Atk 167) -2 Atk, Earthquake vs Heatran: 167 / 2 = 83.5 -> 83
+    out = run(boosted(side("garchomp", "adamant", atk=12), atk=-2), HEATRAN, EARTHQUAKE)
+    assert out["rolls"] == [148, 148, 156, 156, 156, 160, 160, 160, 160, 168, 168, 168, 172, 172, 172, 180]
+
+
+def test_a_stage_and_guts_together_match_the_reference():
+    # reference: Conkeldurr (252 Atk EVs) Guts, burned, +1 Atk, Close Combat vs Incineroar
+    out = run(burned(boosted(CONK_GUTS, atk=1)), INCINEROAR_DEF, CLOSE_COMBAT)
+    assert out["rolls"] == [522, 528, 534, 540, 546, 552, 558, 564, 570, 576, 582, 588, 594, 600, 606, 614]
+
+
+def test_stages_with_tera_a_critical_spread_move_and_sun_match_the_reference():
+    # reference (Doubles, Sun, isCrit, teraType Ground): Garchomp +1 Atk vs Heatran -1 Def
+    out = run(boosted(tera(GARCHOMP, "ground"), atk=1), boosted(HEATRAN, **{"def": -1}), crit(EARTHQUAKE),
+              field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [1208, 1224, 1232, 1248, 1264, 1280, 1288, 1304, 1320, 1336, 1352, 1360, 1376, 1392, 1408,
+                            1424]
+
+
+@pytest.mark.parametrize("boosts", [{"atk": 7}, {"atk": -7}, {"def": "1"}, {"spatk": 1.5}, {"spdef": True},
+                                    {"spe": 1}, {"hp": 1}, {"accuracy": 1}, [1], "atk", [], "", 0])
+def test_an_invalid_stage_is_refused(boosts):
+    for attacker, defender in (({**GARCHOMP, "boosts": boosts}, HEATRAN), (GARCHOMP, {**HEATRAN, "boosts": boosts})):
+        with pytest.raises(ValueError, match="boosts"):
+            run(attacker, defender, EARTHQUAKE)

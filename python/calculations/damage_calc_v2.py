@@ -1,6 +1,8 @@
 """Damage engine: the game's integer damage chain, one explicit modifier per step, in game-rule order.
 
-    0. burn exceptions        a burned attacker: Facade's power x2; Guts: the attack stat x1.5, game rounding
+    0a. stat stages           floor(stat * (2 + n) / 2), or floor(stat * 2 / (2 - n)) for a drop, on the attack and
+                              defence stats the move uses (stat_stages: n = -6..+6)
+    0b. burn exceptions       a burned attacker: Facade's power x2; Guts: the attack stat x1.5, game rounding
     1. base damage            floor(floor(floor(2L/5 + 2) * power * A / D) / 50) + 2      (base_damage)
     2. spread move            d * 0.75 when the move hits more than one target (field["multiple_targets"]), game rounding
     3. weather                d * 1.5 / 0.5 for a Fire / Water move in sun, Water / Fire in rain, game rounding
@@ -19,8 +21,11 @@ Nine / Air Lock, Utility Umbrella, Hydro Steam, Weather Ball, weather-boosted ab
 Protosynthesis...), sand / snow defence boosts, or primal weather (Fire / Water moves failing).
 
 Critical hit: the caller says whether the hit is critical (no crit-rate roll). A critical hit also ignores the
-attacker's negative / the defender's positive stat stages and screens; stages and screens are not modelled yet, so
-that part has nothing to act on (stat stages: #65).
+attacker's negative and the defender's positive stat stage (stat_stages); screens are not modelled yet (#86).
+
+Stat stages: side["boosts"] = {"atk", "def", "spatk", "spdef": -6..+6} (optional, the caller's input); only the attacker's
+attack stat and the defender's defence stat for the move's category are read. Not modelled: Unaware, Foul Play / Body
+Press (other stats), stage-changing abilities and items (Simple, Contrary, Intimidate...: the caller gives the stage).
 
 Burn: attacker["burned"] is the caller's input. Guts and Facade react to any status in the game; only burn is
 modelled, so they act only on a burned attacker. The move's name (move["name"], optional) is read for Facade only.
@@ -99,6 +104,22 @@ def burn_effects(attacker, move):
     return (power * 2 if facade else power), guts, burn
 
 
+def apply_stage(stat, stage):
+    """The stat at a stage: floor(stat * (2 + n) / 2) for a boost, floor(stat * 2 / (2 - n)) for a drop."""
+    return stat * (2 + stage) // 2 if stage >= 0 else stat * 2 // (2 - stage)
+
+
+def stat_stages(attacker, defender, move):
+    """(attack stage, defence stage) applied: the stats of the move's category; a critical hit ignores the attacker's
+    negative and the defender's positive stage."""
+    attack_key, defense_key = ("atk", "def") if move["damage_class"] == "physical" else ("spatk", "spdef")
+    attack = (attacker.get("boosts") or {}).get(attack_key, 0)
+    defense = (defender.get("boosts") or {}).get(defense_key, 0)
+    if move.get("critical_hit"):
+        attack, defense = max(attack, 0), min(defense, 0)
+    return attack, defense
+
+
 def crit_modifier(move):
     """1.5 on a critical hit, otherwise 1."""
     return CRIT_MODIFIER if move.get("critical_hit") else 1
@@ -134,8 +155,10 @@ def calculate_damage(
     field=None
 ):
     attack_stat, defense_stat = get_battle_stats(attacker, defender, move)
+    attack_stage, defense_stage = stat_stages(attacker, defender, move)
+    attack_stat, defense_stat = apply_stage(attack_stat, attack_stage), apply_stage(defense_stat, defense_stage)  # 0a.
     power, guts, burn = burn_effects(attacker, move)
-    attack_stat = max(1, apply_modifier(attack_stat, guts))      # 0. Guts
+    attack_stat = max(1, apply_modifier(attack_stat, guts))      # 0b. Guts
     base_damage = calc_base_damage(attacker=attacker, move={**move, "power": power}, attack_stat=attack_stat,
                                    defense_stat=defense_stat)
     move_type = get_actual_move_type(attacker, move)
@@ -160,6 +183,8 @@ def calculate_damage(
         "weather_modifier": weather,
         "burn_modifier": burn,
         "guts_modifier": guts,
+        "attack_stage": attack_stage,
+        "defense_stage": defense_stage,
         "power": power,
         "type_modifier": type_modifier,
         "stab": stab_modifier,

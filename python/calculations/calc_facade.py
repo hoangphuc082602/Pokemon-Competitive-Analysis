@@ -16,9 +16,11 @@ Request:
             "nature": {"increased": "atk" | None, "decreased": "spatk" | None},
             "evs": {hp..spe: 0-252, total <= 508}, "ivs": {hp..spe: 0-31},
             "burned": false,                                # optional, read for the attacker only
+            "boosts": {"atk": 1, "def": 0, "spatk": 0, "spdef": -1},   # optional stat stages, -6..+6 each
             "tera_type": "ground" | null}                   # optional, attacker only: one of the 18 types (STAB)
 Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
-HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1), the power used (Facade
+HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1),
+the attack / defence stages applied (0 where a critical hit ignores them), the power used (Facade
 doubled when burned), type modifier, STAB (Tera / Adaptability: 1, 1.5, 2 or 2.25), category. Only the
 mechanics the engine models (see damage_calc_v2).
 
@@ -42,6 +44,7 @@ LEVEL = 50
 STATS = ("hp", "atk", "def", "spatk", "spdef", "spe")
 WEATHERS = (None, *WEATHER_MODIFIERS)
 MAX_EV, MAX_EV_TOTAL, MAX_IV = 252, 508, 31
+STAGE_STATS, MAX_STAGE = ("atk", "def", "spatk", "spdef"), 6
 TERA_TYPES = ("normal", "fire", "water", "electric", "grass", "ice", "fighting", "poison", "ground", "flying",
               "psychic", "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy")   # Stellar not modelled
 
@@ -77,6 +80,16 @@ def level_50_stats(side):
     return calculate_final_stats(base, ivs, evs, LEVEL, nature_modifiers(side.get("nature")))
 
 
+def stat_boosts(side, name):
+    """side["boosts"] checked: {atk, def, spatk, spdef: an integer -6..+6}, missing stats 0."""
+    boosts = side.get("boosts")
+    boosts = {} if boosts is None else boosts
+    if not isinstance(boosts, dict) or set(boosts) - set(STAGE_STATS) or any(
+            type(v) is not int or abs(v) > MAX_STAGE for v in boosts.values()):
+        raise ValueError(f"{name}.boosts must map {STAGE_STATS} to integers -{MAX_STAGE}..+{MAX_STAGE}, got {boosts!r}")
+    return {s: boosts.get(s, 0) for s in STAGE_STATS}
+
+
 def _battler(side, stats):
     return {"types": [str(t).lower() for t in side["types"] if t], "ability": side.get("ability") or "",
             "level": LEVEL, "stats": stats}
@@ -106,8 +119,10 @@ def calculate(request):
     tera_type = request["attacker"].get("tera_type")
     if tera_type is not None and tera_type not in TERA_TYPES:
         raise ValueError(f"attacker.tera_type must be null or one of the 18 types (Stellar not modelled), got {tera_type!r}")
-    attacker = {**_battler(request["attacker"], a_stats), "burned": burned, "tera_type": tera_type}
-    r = calculate_damage(attacker, _battler(request["defender"], d_stats), move, chart, field)
+    attacker = {**_battler(request["attacker"], a_stats), "burned": burned, "tera_type": tera_type,
+                "boosts": stat_boosts(request["attacker"], "attacker")}
+    defender = {**_battler(request["defender"], d_stats), "boosts": stat_boosts(request["defender"], "defender")}
+    r = calculate_damage(attacker, defender, move, chart, field)
     hp = d_stats["hp"]
     return {"attacker_stats": a_stats, "defender_stats": d_stats,
             "min_damage": r["min_damage"], "max_damage": r["max_damage"], "rolls": r["rolls"],
@@ -115,6 +130,7 @@ def calculate(request):
             "ohko_chance": r["ohko_chance"], "two_hko_chance": r["two_hko_chance"],
             "spread_modifier": r["spread_modifier"], "crit_modifier": r["crit_modifier"],
             "weather_modifier": r["weather_modifier"], "burn_modifier": r["burn_modifier"], "guts_modifier": r["guts_modifier"],
+            "attack_stage": r["attack_stage"], "defense_stage": r["defense_stage"],
             "power": r["power"],
             "type_modifier": r["type_modifier"], "stab": r["stab"],
             "category": r["category"]}
