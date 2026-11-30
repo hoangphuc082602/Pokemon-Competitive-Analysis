@@ -132,10 +132,10 @@ describe("buildRequest", () => {
     const req = buildRequest(MASTER, attacker, defaultSide(shadow), MASTER.moves[1]);
     expect(req).toEqual({
       attacker: { types: ["fire", "flying"], ability: "blaze", base_stats: stats(80),
-        nature: { increased: "spatk", decreased: "atk" }, evs: { ...stats(0), spatk: 252 }, ivs: stats(31) },
+        nature: { increased: "spatk", decreased: "atk" }, evs: { ...stats(0), spatk: 252 }, ivs: stats(31), burned: false },
       defender: { types: ["psychic", "ghost"], ability: "unnerve", base_stats: stats(100),
         nature: { increased: null, decreased: null }, evs: stats(0), ivs: stats(31) },
-      move: { type: "fire", power: 90, damage_class: "special", critical_hit: false },
+      move: { name: "flamethrower", type: "fire", power: 90, damage_class: "special", critical_hit: false },
       type_chart: [["fire", "grass", 2]],
       field: { multiple_targets: false, weather: null },
     });
@@ -143,13 +143,13 @@ describe("buildRequest", () => {
 
   it("tells the façade when the move hits more than one target (spread move, #60)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
-      { multiple_targets: true, critical_hit: false, weather: null });
+      { multiple_targets: true, critical_hit: false, weather: null, attacker_burned: false });
     expect(req.field).toEqual({ multiple_targets: true, weather: null });
   });
 
   it("marks the move as a critical hit when asked (#61)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
-      { multiple_targets: false, critical_hit: true, weather: null });
+      { multiple_targets: false, critical_hit: true, weather: null, attacker_burned: false });
     expect(req.move.critical_hit).toBe(true);
     expect(req.field).toEqual({ multiple_targets: false, weather: null });
   });
@@ -157,16 +157,24 @@ describe("buildRequest", () => {
   it("sends the weather picked (#62)", () => {
     for (const weather of ["sun", "rain"] as const) {
       const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
-        { multiple_targets: false, critical_hit: false, weather });
+        { multiple_targets: false, critical_hit: false, weather, attacker_burned: false });
       expect(req.field).toEqual({ multiple_targets: false, weather });
     }
+  });
+
+  it("marks the attacker as burned when asked, never the defender (#63)", () => {
+    const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[2],
+      { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: true });
+    expect(req.attacker.burned).toBe(true);
+    expect(req.defender).not.toHaveProperty("burned");
+    expect(req.move.name).toBe("flare-blitz");   // the engine reads the name for Facade
   });
 });
 
 describe("koLabel", () => {
   const r = (ohko: number, two: number, max = 100): CalcResult => ({
     attacker_stats: stats(1), defender_stats: stats(1), min_damage: 85, max_damage: max, rolls: [], min_percent: 0,
-    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, type_modifier: 1, stab: 1, category: "special",
+    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, burn_modifier: 1, guts_modifier: 1, power: 90, type_modifier: 1, stab: 1, category: "special",
   });
   it("names the best KO the 16 rolls reach", () => {
     expect(koLabel(r(100, 100))).toBe("Guaranteed OHKO");

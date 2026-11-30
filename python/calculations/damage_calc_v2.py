@@ -1,5 +1,6 @@
 """Damage engine: the game's integer damage chain, one explicit modifier per step, in game-rule order.
 
+    0. burn exceptions        a burned attacker: Facade's power x2; Guts: the attack stat x1.5, game rounding
     1. base damage            floor(floor(floor(2L/5 + 2) * power * A / D) / 50) + 2      (base_damage)
     2. spread move            d * 0.75 when the move hits more than one target (field["multiple_targets"]), game rounding
     3. weather                d * 1.5 / 0.5 for a Fire / Water move in sun, Water / Fire in rain, game rounding
@@ -7,7 +8,8 @@
     5. random roll            floor(d * r / 100) for r = 85..100: the 16 rolls
     6. STAB                   d * 1.5, game rounding (halves round down)
     7. type effectiveness     floor(d * multiplier); the defender's ability resistances / immunities are in it (type_calc)
-    8. at least 1 damage      unless the target is immune (multiplier 0)
+    8. burn                   floor(d * 0.5) for a physical move of a burned attacker, except Guts and Facade
+    9. at least 1 damage      unless the target is immune (multiplier 0)
 
 field: {"multiple_targets": bool, "weather": "sun" | "rain" | None} (both optional). Whether a move hits more than one
 target is the caller's input: the engine does not know move targets or how many Pokémon are on the field.
@@ -20,13 +22,17 @@ Critical hit: the caller says whether the hit is critical (no crit-rate roll). A
 attacker's negative / the defender's positive stat stages and screens; stages and screens are not modelled yet, so
 that part has nothing to act on (stat stages: #65).
 
+Burn: attacker["burned"] is the caller's input. Guts and Facade react to any status in the game; only burn is
+modelled, so they act only on a burned attacker. The move's name (move["name"], optional) is read for Facade only.
+
 Reference: @smogon/calc 0.10.0, Gen 9 (python/test/test_damage_reference.py). Modifiers not listed here are not modelled.
 """
 import math
 import random
 from python.calculations.type_calc import (
     calculate_type_multiplier,
-    get_actual_move_type
+    get_actual_move_type,
+    normalize_ability_name
 )
 from python.calculations.get_battle_stats import (
     get_battle_stats
@@ -41,6 +47,8 @@ from python.calculations.base_damage import (
 ROLLS = range(85, 101)
 SPREAD_MODIFIER = 0.75
 CRIT_MODIFIER = 1.5
+BURN_MODIFIER = 0.5
+GUTS_MODIFIER = 1.5
 WEATHER_MODIFIERS = {"sun": {"fire": 1.5, "water": 0.5}, "rain": {"water": 1.5, "fire": 0.5}}
 
 
@@ -65,13 +73,36 @@ def weather_modifier(field, move_type):
     return WEATHER_MODIFIERS.get((field or {}).get("weather"), {}).get(move_type, 1)
 
 
+def _is_facade(move):
+    return str(move.get("name") or "").strip().lower().replace(" ", "-") == "facade"
+
+
+def _has_guts(attacker):
+    return normalize_ability_name(attacker.get("ability")) == "guts"
+
+
+def burn_effects(attacker, move):
+    """What a burn does to this attack: (power, Guts attack modifier, burn modifier).
+
+    Not burned: (power, 1, 1). Burned: Facade's power x2 and not halved; Guts x1.5 on the attack of a physical move and
+    not halved; any other physical move x0.5 (step 8).
+    """
+    power = move["power"]
+    if not attacker.get("burned"):
+        return power, 1, 1
+    facade, physical = _is_facade(move), move["damage_class"] == "physical"
+    guts = GUTS_MODIFIER if _has_guts(attacker) and physical else 1
+    burn = BURN_MODIFIER if physical and guts == 1 and not facade else 1
+    return (power * 2 if facade else power), guts, burn
+
+
 def crit_modifier(move):
     """1.5 on a critical hit, otherwise 1."""
     return CRIT_MODIFIER if move.get("critical_hit") else 1
 
 
-def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1, crit=1, weather=1):
-    """The 16 damage rolls, lowest first, after base damage (steps 2-8 of the module docstring)."""
+def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1, crit=1, weather=1, burn=1):
+    """The 16 damage rolls, lowest first, after base damage (steps 2-9 of the module docstring)."""
     damage = apply_modifier(base_damage, spread)                # 2. spread move
     damage = apply_modifier(damage, weather)                    # 3. weather
     damage = math.floor(damage * crit)                          # 4. critical hit
@@ -80,8 +111,9 @@ def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1, crit=1, we
         roll = math.floor(damage * r / 100)                     # 5. random roll
         roll = apply_modifier(roll, stab_modifier)              # 6. STAB
         roll = math.floor(roll * type_modifier)                 # 7. type effectiveness
+        roll = math.floor(roll * burn)                          # 8. burn
         if type_modifier > 0:
-            roll = max(1, roll)                                 # 8. at least 1
+            roll = max(1, roll)                                 # 9. at least 1
         rolls.append(roll)
     return rolls
 
@@ -99,13 +131,16 @@ def calculate_damage(
     field=None
 ):
     attack_stat, defense_stat = get_battle_stats(attacker, defender, move)
-    base_damage = calc_base_damage(attacker=attacker, move=move, attack_stat=attack_stat, defense_stat=defense_stat)
+    power, guts, burn = burn_effects(attacker, move)
+    attack_stat = max(1, apply_modifier(attack_stat, guts))      # 0. Guts
+    base_damage = calc_base_damage(attacker=attacker, move={**move, "power": power}, attack_stat=attack_stat,
+                                   defense_stat=defense_stat)
     move_type = get_actual_move_type(attacker, move)
     stab_modifier = get_stab_modifier(attacker, {**move, "type": move_type})
     type_modifier = calculate_type_multiplier(type_chart_df, attacker, defender, move)
 
     spread, crit, weather = spread_modifier(field), crit_modifier(move), weather_modifier(field, move_type)
-    rolls = damage_rolls(base_damage, stab_modifier, type_modifier, spread, crit, weather)
+    rolls = damage_rolls(base_damage, stab_modifier, type_modifier, spread, crit, weather, burn)
     final_damage = random.choice(rolls)
     hp = defender["stats"]["hp"]
 
@@ -120,6 +155,9 @@ def calculate_damage(
         "spread_modifier": spread,
         "crit_modifier": crit,
         "weather_modifier": weather,
+        "burn_modifier": burn,
+        "guts_modifier": guts,
+        "power": power,
         "type_modifier": type_modifier,
         "stab": stab_modifier,
         "category": move["damage_class"]
