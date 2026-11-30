@@ -7,12 +7,14 @@ modules only: no pandas, no database, no type_v2.
 Request:
     {"attacker": side, "defender": side,
      "move": {"type": "fire", "power": 90, "damage_class": "physical" | "special"},
-     "type_chart": [["fire", "grass", 2.0], ...]}          # pairs not listed are 1.0
+     "type_chart": [["fire", "grass", 2.0], ...],          # pairs not listed are 1.0
+     "field": {"multiple_targets": true}}                   # optional: a spread move hitting more than one target
     side = {"types": ["fire"], "ability": "blaze", "base_stats": {hp, atk, def, spatk, spdef, spe},
             "nature": {"increased": "atk" | None, "decreased": "spatk" | None},
             "evs": {hp..spe: 0-252, total <= 508}, "ivs": {hp..spe: 0-31}}
-Response: both sides' level-50 stats, min / max damage, the same as % of the defender's HP, OHKO / 2HKO chance (% of
-the 16 rolls), type modifier, STAB, category. Only the mechanics the engine models (see damage_calc_v2).
+Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
+HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), type modifier, STAB, category. Only the
+mechanics the engine models (see damage_calc_v2).
 
 Team analysis (#19), team_summary / team_summary_json:
     {"members": [side + {"name": str, "item": "choice-scarf" | ""}], "type_chart": [...]}   # at most 6 members
@@ -78,13 +80,18 @@ def calculate(request):
     move = {"type": str(move["type"]).lower(), "power": float(move["power"]), "damage_class": move["damage_class"]}
     chart = {(str(a).lower(), str(d).lower()): float(m) for a, d, m in request["type_chart"]}
     a_stats, d_stats = level_50_stats(request["attacker"]), level_50_stats(request["defender"])
-    r = calculate_damage(_battler(request["attacker"], a_stats), _battler(request["defender"], d_stats), move, chart)
+    multiple = (request.get("field") or {}).get("multiple_targets", False)
+    if not isinstance(multiple, bool):
+        raise ValueError(f"field.multiple_targets must be true or false, got {multiple!r}")
+    field = {"multiple_targets": multiple}
+    r = calculate_damage(_battler(request["attacker"], a_stats), _battler(request["defender"], d_stats), move, chart, field)
     hp = d_stats["hp"]
     return {"attacker_stats": a_stats, "defender_stats": d_stats,
-            "min_damage": r["min_damage"], "max_damage": r["max_damage"],
+            "min_damage": r["min_damage"], "max_damage": r["max_damage"], "rolls": r["rolls"],
             "min_percent": round(100 * r["min_damage"] / hp, 1), "max_percent": round(100 * r["max_damage"] / hp, 1),
             "ohko_chance": r["ohko_chance"], "two_hko_chance": r["two_hko_chance"],
-            "type_modifier": r["type_modifier"], "stab": r["stab"], "category": r["category"]}
+            "spread_modifier": r["spread_modifier"], "type_modifier": r["type_modifier"], "stab": r["stab"],
+            "category": r["category"]}
 
 
 def calculate_json(text):

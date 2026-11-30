@@ -15,18 +15,20 @@ def move(type_, power=80, damage_class="physical"):
 
 @pytest.fixture
 def fixed_roll(monkeypatch):
-    """calculate_damage dùng random.uniform -> cố định roll để test lặp lại được."""
+    """calculate_damage chọn một trong 16 roll bằng random.choice -> cố định roll cao (1.0) / thấp (0.85)."""
 
     def _set(value):
-        monkeypatch.setattr(random, "uniform", lambda a, b: value)
+        monkeypatch.setattr(random, "choice", lambda rolls: rolls[-1] if value == 1.0 else rolls[0])
 
     return _set
 
 
 # ---------- thành phần ----------
 def test_base_damage_formula():
-    # ((2*50/5 + 2) * 80 * 100 / 100) / 50 + 2 = (22 * 80) / 50 + 2 = 37.2
-    assert calc_base_damage({"level": 50}, {"power": 80}, 100, 100) == pytest.approx(37.2)
+    # floor(floor(22 * 80 * 100 / 100) / 50) + 2 = floor(1760 / 50) + 2 = 37
+    assert calc_base_damage({"level": 50}, {"power": 80}, 100, 100) == 37
+    # floor(floor(22 * 90 * 150 / 99) / 50) + 2 = floor(3000 / 50) + 2 = 62
+    assert calc_base_damage({"level": 50}, {"power": 90}, 150, 99) == 62
 
 
 def test_stab(battler):
@@ -65,17 +67,18 @@ def test_2hko_partial():
 def test_stab_super_effective_known_values(type_chart, battler, fixed_roll):
     attacker = battler(["fire"])
     defender = battler(["grass"], hp=100)
-    # base 37.2 * STAB 1.5 * type 2.0 = 111.6
+    # base 37; roll 100: 37 -> STAB 55.5 rounds down to 55 -> x2 = 110; roll 85: floor(31.45) = 31 -> 46 -> 92
     fixed_roll(1.0)
     result = calculate_damage(attacker, defender, move("fire"), type_chart)
 
-    assert result["damage"] == 111
-    assert result["max_damage"] == 111
-    assert result["min_damage"] == 94          # floor(111.6 * 0.85) = 94
-    assert result["damage_percent"] == 111.0
+    assert result["damage"] == 110
+    assert result["max_damage"] == 110
+    assert result["min_damage"] == 92
+    assert result["rolls"] == [92, 92, 96, 96, 96, 98, 98, 102, 102, 102, 104, 104, 104, 108, 108, 110]
+    assert result["damage_percent"] == 110.0
     assert result["stab"] == 1.5
     assert result["type_modifier"] == 2.0
-    assert result["ohko_chance"] == 62.5
+    assert result["ohko_chance"] == 56.25      # 9 of 16 rolls >= 100
     assert result["two_hko_chance"] == 100.0
     assert result["category"] == "physical"
 
@@ -83,12 +86,12 @@ def test_stab_super_effective_known_values(type_chart, battler, fixed_roll):
 def test_low_roll_uses_085(type_chart, battler, fixed_roll):
     fixed_roll(0.85)
     result = calculate_damage(battler(["fire"]), battler(["grass"], hp=100), move("fire"), type_chart)
-    assert result["damage"] == result["min_damage"] == 94
+    assert result["damage"] == result["min_damage"] == 92
 
 
 def test_no_stab_neutral(type_chart, battler, fixed_roll):
     fixed_roll(1.0)
-    # attacker không phải hệ normal, normal vs grass không có trong chart -> 1x; base 37.2
+    # attacker không phải hệ normal, normal vs grass không có trong chart -> 1x; base 37
     result = calculate_damage(battler(["fire"]), battler(["grass"]), move("normal"), type_chart)
     assert (result["stab"], result["type_modifier"]) == (1, 1.0)
     assert result["max_damage"] == 37 and result["min_damage"] == 31
@@ -98,7 +101,7 @@ def test_special_move_uses_spatk_and_spdef(type_chart, battler, fixed_roll):
     fixed_roll(1.0)
     attacker = battler(["fire"], spatk=150)
     defender = battler(["grass"], spdef=100)
-    # (22 * 80 * 150 / 100) / 50 + 2 = 54.8 ; water vs grass = 1x ; attacker không có STAB water
+    # floor(floor(22 * 80 * 150 / 100) / 50) + 2 = 54 ; water vs grass = 1x ; attacker không có STAB water
     result = calculate_damage(attacker, defender, move("water", damage_class="special"), type_chart)
     assert result["max_damage"] == 54
     assert result["category"] == "special"

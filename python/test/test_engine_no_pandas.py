@@ -20,7 +20,7 @@ sys.modules["pandas"] = None  # any `import pandas` now raises ImportError
 
 from python.calculations.damage_calc_v2 import calculate_damage
 
-random.uniform = lambda a, b: 1.0  # fixed max roll
+random.choice = lambda rolls: rolls[-1]  # fixed max roll
 
 def battler(types, **stats):
     base = {"hp": 150, "atk": 100, "def": 100, "spatk": 100, "spdef": 100, "spe": 100}
@@ -45,13 +45,13 @@ def test_damage_calc_runs_without_pandas_on_mapping_type_chart():
 
     result = json.loads(proc.stdout.strip().splitlines()[-1])
     # Same known values as test_dmg_v2.py::test_stab_super_effective_known_values:
-    # base 37.2 * STAB 1.5 * type 2.0 = 111.6
-    assert result["damage"] == 111
-    assert result["max_damage"] == 111
-    assert result["min_damage"] == 94
-    assert result["damage_percent"] == 111.0
+    # base 37; max roll: 37 -> STAB 55 -> x2 = 110; min roll: 31 -> 46 -> 92
+    assert result["damage"] == 110
+    assert result["max_damage"] == 110
+    assert result["min_damage"] == 92
+    assert result["damage_percent"] == 110.0
     assert result["stab"] == 1.5
     assert result["type_modifier"] == 2.0
-    assert result["ohko_chance"] == 62.5
+    assert result["ohko_chance"] == 56.25
     assert result["two_hko_chance"] == 100.0
     assert result["category"] == "physical"
