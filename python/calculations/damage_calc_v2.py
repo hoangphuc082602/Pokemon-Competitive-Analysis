@@ -29,8 +29,9 @@ Stat stages: side["boosts"] = {"atk", "def", "spatk", "spdef": -6..+6} (optional
 attack stat and the defender's defence stat for the move's category are read. Not modelled: Unaware, Foul Play / Body
 Press (other stats), stage-changing abilities and items (Simple, Contrary, Intimidate...: the caller gives the stage).
 
-Base-power modifiers (#66), chained 4096-based in this order: Facade x2 (burned), type-boosting item x1.2 (TYPE_ITEMS:
-the attacker's side["item"] boosts a move of its type).
+Base-power modifiers (#66), chained 4096-based in this order: Facade x2 (burned), -ate / Normalize x1.2 (a move whose
+type the ability changed; Normalize: every move), type-boosting item x1.2 (TYPE_ITEMS: the attacker's side["item"]
+boosts a move of its type).
 
 Final modifiers (#66), chained 4096-based: resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
 super-effective move of its type; not eaten when the attacker has Unnerve / As One). A berry is assumed uneaten.
@@ -46,6 +47,7 @@ Reference: @smogon/calc 0.10.0, Gen 9 (python/test/test_damage_reference.py). Mo
 import math
 import random
 from python.calculations.type_calc import (
+    OFFENSIVE_TYPE_OVERRIDE,
     calculate_type_multiplier,
     get_actual_move_type,
     normalize_ability_name
@@ -66,7 +68,7 @@ CRIT_MODIFIER = 1.5
 BURN_MODIFIER = 0.5
 GUTS_MODIFIER = 1.5
 FACADE_MODIFIER = 8192          # 4096-based modifiers, chained (chain_modifiers)
-TYPE_ITEM_MODIFIER = 4915
+ATE_MODIFIER = TYPE_ITEM_MODIFIER = 4915
 TYPE_ITEMS = {"fairy-feather": "fairy", "mystic-water": "water", "black-glasses": "dark", "charcoal": "fire",
               "dragon-fang": "dragon", "spell-tag": "ghost", "silk-scarf": "normal"}   # #66: the most used ones
 RESIST_BERRY_MODIFIER = 2048
@@ -114,6 +116,9 @@ def _item(side):
 def power_modifiers(attacker, move, move_type, facade):
     """The base-power modifiers that act, in the game's order: [(name, 4096-based modifier)]."""
     mods = [("facade", FACADE_MODIFIER)] if facade else []
+    ability = normalize_ability_name(attacker.get("ability"))
+    if ability in OFFENSIVE_TYPE_OVERRIDE and (ability == "normalize" or move["type"].lower() == "normal"):
+        mods.append((ability, ATE_MODIFIER))
     item = _item(attacker)
     if TYPE_ITEMS.get(item) == move_type:
         mods.append((item, TYPE_ITEM_MODIFIER))

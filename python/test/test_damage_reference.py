@@ -634,3 +634,36 @@ def test_a_resist_berry_is_applied_after_the_type_modifier_with_game_rounding():
     # Earthquake vs Shuca Heatran, roll 86: 91 after STAB -> x4 = 364 -> x2048/4096 = 182 (rounded at the end).
     # Halving before the type modifier: floor(91 / 2) = 45 -> x4 = 180.
     assert run66(GARCHOMP, holding(HEATRAN, "shuca-berry"), EARTHQUAKE)["rolls"][1] == 182
+
+
+# -ate abilities (Pixilate, Aerilate, Refrigerate, Galvanize) and Normalize: base power x1.2 (4915 / 4096) on a move
+# whose type they changed; Normalize on every move
+BASE.update({"sylveon": (["fairy"], [95, 65, 65, 110, 130, 60])})
+SYLVEON = {**side("sylveon", "modest", hp=252, spatk=252), "ability": "pixilate"}
+HYPER_VOICE = {"type": "normal", "power": 90, "damage_class": "special"}
+
+
+def test_pixilate_matches_the_reference():
+    # reference: Pixilate Sylveon Hyper Voice (Fairy, 90 -> 108) vs Garchomp
+    out = run66(SYLVEON, GARCHOMP_DEF, HYPER_VOICE)
+    assert out["rolls"] == [206, 210, 212, 216, 216, 218, 222, 224, 228, 230, 230, 234, 236, 240, 242, 246]
+    assert (out["power"], out["power_modifiers"]) == (108, ["pixilate"])
+
+
+def test_pixilate_does_not_boost_a_move_it_does_not_change():
+    # reference: Pixilate Sylveon Moonblast vs Garchomp (no boost)
+    out = run66(SYLVEON, GARCHOMP_DEF, MOONBLAST)
+    assert out["rolls"] == [182, 182, 186, 188, 192, 192, 194, 198, 198, 200, 204, 206, 206, 210, 212, 216]
+    assert out["power_modifiers"] == []
+
+
+def test_normalize_boosts_every_move():
+    out = run66({**INCINEROAR, "ability": "normalize"}, AMOONGUSS, DARKEST_LARIAT)
+    assert (out["power"], out["power_modifiers"]) == (102, ["normalize"])
+
+
+def test_pixilate_and_fairy_feather_on_a_spread_move_match_the_reference():
+    # reference (Doubles): Pixilate Sylveon Fairy Feather Hyper Voice vs Garchomp: 90 x (4915 chained with 4915) -> 130
+    out = run66(holding(SYLVEON, "fairy-feather"), GARCHOMP_DEF, HYPER_VOICE, field={"multiple_targets": True})
+    assert out["rolls"] == [186, 186, 188, 192, 192, 194, 198, 200, 200, 204, 206, 210, 210, 212, 216, 218]
+    assert out["power_modifiers"] == ["pixilate", "fairy-feather"]
