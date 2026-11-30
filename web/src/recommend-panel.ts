@@ -138,12 +138,15 @@ export function mountRecommendations(root: HTMLElement, deps: RecommendDeps): (t
     const f = file;
     const { team: members, unseen } = scorerTeam(f, master, team);
     let cands: Candidate[];
-    try {
-      const cell = { regulation: f.regulation, rating_band: f.rating_band, team: members };
+    const cell = { regulation: f.regulation, rating_band: f.rating_band, team: members };
+    try {   // a swap error never hides the candidates
       swaps.replaceChildren(...(team.members.length >= MAX_MEMBERS ? swapItems(f, scorer.suggestSwaps(cell), unseen, team) : []));
+    } catch (e) {
+      swaps.replaceChildren(el("p", { className: "down", textContent: `No member swap for this team: ${pythonErrorMessage(e)}` }));
+    }
+    try {
       cands = visibleCandidates(scorer.recommend({ ...cell, k: SUGGESTIONS }), f.min_n);
     } catch (e) {
-      swaps.replaceChildren();
       out.replaceChildren(el("li", { className: "down", textContent: `The recommender refused this team: ${pythonErrorMessage(e)}` }));
       return;
     }

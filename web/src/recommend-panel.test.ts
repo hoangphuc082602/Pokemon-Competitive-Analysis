@@ -144,6 +144,21 @@ describe("member swap (#57)", () => {
       "+0.050 higher. Not scored (n < 100 in this regulation and band, or not seen): Urshifu, Gholdengo.");
   });
 
+  it("keeps the candidates when the swap call fails", async () => {
+    vi.useFakeTimers();
+    const root = document.createElement("div");
+    const scorer: Scorer = { seconds: 1, bytes: 0, loadRecommendation: vi.fn(), recommend: () => [INCINEROAR],
+      suggestSwaps: () => { throw new Error("KeyError: boom"); } };
+    const suggest = mountRecommendations(root, { manifest: MANIFEST, master: MASTER, fetchText: async () => JSON.stringify(FILE),
+      loadScorer: async () => scorer, onAdd: () => false });
+    [...root.querySelectorAll("button")].find((b) => b.textContent === "Suggest Pokémon")!.click();
+    await vi.runAllTimersAsync();
+    suggest(FULL);
+    await vi.runAllTimersAsync();
+    expect(root.querySelector(".swaps")!.textContent).toBe("No member swap for this team: boom");
+    expect(root.querySelectorAll("li.candidate")).toHaveLength(1);
+  });
+
   it("asks for swaps only with a full team", async () => {
     const { root, swapRequests } = await mountWithSwaps({ threshold: 0.05, swaps: [], unscored: [] },
       { name: "", members: FULL.members.slice(0, 5) });

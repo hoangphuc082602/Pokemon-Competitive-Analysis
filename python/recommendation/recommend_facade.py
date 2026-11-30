@@ -44,9 +44,8 @@ def recommend_json(request: str) -> str:
     """{regulation, rating_band, team: [[species_id, poke_id | null]], k} -> {candidates: [...]}, each candidate with
     its score, per-component contributions and usage / lift / matchup with n (python.recommendation.scorer)."""
     r = json.loads(request)
-    key = (r["regulation"], r["rating_band"])
     tables, weights, team = _request(r)
-    cands = recommend(team, key[0], key[1], r.get("k"), tables=tables, weights=weights)
+    cands = recommend(team, r["regulation"], r["rating_band"], r.get("k"), tables=tables, weights=weights)
     return json.dumps({"candidates": [asdict(c) for c in cands]}, allow_nan=False)
 
 

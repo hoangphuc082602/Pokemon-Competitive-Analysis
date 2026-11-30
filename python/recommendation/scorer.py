@@ -42,7 +42,7 @@ MIN_MATCHUP_COVERAGE = 0.5
 WEIGHTS = MappingProxyType({"usage": 1.0, "lift": 0.1, "matchup": 1.0, "gaps": 0.05})   # placeholders, not tuned; read-only
 COMPONENTS = ("usage", "lift", "matchup", "gaps")
 SWAP_THRESHOLD = 0.05     # score gain a member swap must exceed (#57); a placeholder, not tuned
-GAPS_CACHE = 4096        # distinct team gaps of a cell whose candidate values are kept
+GAPS_CACHE = 4096         # distinct team gaps of a cell whose candidate values are kept
 
 
 @dataclass(frozen=True)
