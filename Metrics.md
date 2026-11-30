@@ -82,6 +82,12 @@ hits super effectively with a damaging move of its learnset) / uncovered weaknes
 weakness is an attacking type a member is weak to and no member resists (`type_calc`; the ability counts only when
 it is the form's only one). The learnset is the regulation's version group's own (a borrowed one is not used). A
 heuristic, not a measured effect; the web panel's dataset carries no mechanics yet, so there its contribution is 0.
+Member swap (#57, `scorer.suggest_swaps`): for each member m, the other members are completed with the same scorer
+(species clause against them) and gain = score of the best candidate other than m − score of m in that ranking, same
+regulation x band and weights; a swap is reported only when gain > threshold (`SWAP_THRESHOLD` = 0.05 score units, a
+placeholder, not tuned). A member that is not a candidate of the cell (< 100 appearances, unknown, or its species twice on
+the team) has no score and is never swapped out. No separate metric: the completion it reuses is the one the
+leave-one-out Hit@k / MRR already evaluates; the gain is a score difference, not a win-rate effect.
 Hit@k and MRR are per regulation × rating band (the player's own; `all` scored on its own), never summed or averaged
 across cells; the suggested-completion win rate hides groups under 100 player-battles and is not a causal effect.
 

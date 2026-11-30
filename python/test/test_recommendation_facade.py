@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from python.recommendation import recommend_facade as facade
-from python.recommendation.scorer import ComponentTables, recommend
+from python.recommendation.scorer import SWAP_THRESHOLD, ComponentTables, recommend, suggest_swaps
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 REG = "gen9vgc2024regg"
@@ -26,15 +26,18 @@ DATASET = {
 }
 
 
-def _python_side(team):
-    """The same dataset scored directly by the scorer."""
+def _tables():
+    """The same dataset indexed directly by the scorer."""
     u, m = DATASET["usage"], DATASET["meta"]
     const = lambda n: {"regulation": [REG] * n, "rating_band": ["all"] * n}
-    tables = ComponentTables(
+    return ComponentTables(
         usage={**const(len(u["species_id"])), **u, "player_battles": [1000] * len(u["species_id"])},
         lift={**const(1), **DATASET["lift"]}, matchup={**const(2), **DATASET["matchup"]},
         meta={**const(len(m["species_id"])), **m})
-    return recommend(team, REG, "all", k=None, tables=tables, weights=W)
+
+
+def _python_side(team):
+    return recommend(team, REG, "all", k=None, tables=_tables(), weights=W)
 
 
 def test_recommend_json_returns_the_scorers_candidates_with_components_and_n():
@@ -69,3 +72,23 @@ def test_the_facade_imports_no_pandas():
     proc = subprocess.run([sys.executable, "-c", code, str(REPO_ROOT)], capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout.strip().splitlines()[-1]) == []
+
+
+def test_suggest_swaps_json_returns_the_scorers_swaps_and_the_unscored_members():
+    facade.load_dataset_json(json.dumps(DATASET))
+    # S5 (usage 0.2) out for S4 (0.3 + lift with S1 + matchup); S3 (no usage row) cannot be scored.
+    team = [[1, 1], [5, None], [3, 3]]
+    out = json.loads(facade.suggest_swaps_json(json.dumps({"regulation": REG, "rating_band": "all", "team": team,
+                                                            "threshold": 0.0})))
+    assert out["threshold"] == 0.0 and out["unscored"] == [[3, 3]]
+    expected = suggest_swaps([tuple(m) for m in team], REG, "all", 0.0, tables=_tables(), weights=W)
+    assert [(s["member_out"]["species_id"], s["candidate_in"]["species_id"]) for s in out["swaps"]] == \
+        [(s.member_out.species_id, s.candidate_in.species_id) for s in expected]
+    assert [(s["member_out"]["species_id"], s["candidate_in"]["species_id"]) for s in out["swaps"]] == [(5, 4)]
+    assert out["swaps"][0]["member_out"]["usage"]["n"] == 1000
+
+
+def test_suggest_swaps_json_defaults_to_the_scorers_threshold():
+    facade.load_dataset_json(json.dumps(DATASET))
+    out = json.loads(facade.suggest_swaps_json(json.dumps({"regulation": REG, "rating_band": "all", "team": [[1, 1]]})))
+    assert out["threshold"] == SWAP_THRESHOLD and out["swaps"] == []

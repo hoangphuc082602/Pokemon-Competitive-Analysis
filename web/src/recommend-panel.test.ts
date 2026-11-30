@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Manifest } from "./data";
-import type { RecommendRequest } from "./recommend";
-import { cand, FILE, MASTER } from "./recommend.fixtures";
+import type { RecommendRequest, SwapRequest, SwapResult } from "./recommend";
+import { cand, FILE, MASTER, stats } from "./recommend.fixtures";
 import { mountRecommendations, type Scorer } from "./recommend-panel";
 import { createTeamStore, type Team } from "./team";
 import { mountTeamPanel } from "./team-panel";
@@ -22,7 +22,7 @@ const INCINEROAR = cand(727, 727, 300, {
 
 function fakeScorer(candidates = [INCINEROAR, cand(1, 1, 99)]) {
   const requests: RecommendRequest[] = [];
-  const scorer: Scorer = {
+  const scorer: Scorer = { suggestSwaps: () => ({ threshold: 0.05, swaps: [], unscored: [] }),
     seconds: 1.5, bytes: 0, loadRecommendation: vi.fn(),
     recommend: (r) => { requests.push(r); return candidates.filter((c) => !r.team.some(([s]) => s === c.species_id)); },
   };
@@ -99,5 +99,55 @@ describe("recommendations panel", () => {
     await vi.runAllTimersAsync();
     expect(requests.at(-1)!.team).toEqual([[727, 727]]);
     expect(recRoot.querySelectorAll("li.candidate")).toHaveLength(0);
+  });
+});
+
+describe("member swap (#57)", () => {
+  const member = (poke_id: number) => ({ poke_id, ability: "none", item: "", tera: "", nature: "hardy",
+    evs: stats(0), ivs: stats(31), moves: [] });
+  const FULL: Team = { name: "", members: [727, 892, 1000, 1000, 1000, 1000].map(member) };
+  const URSHIFU = cand(892, 10191, 150, { score: 0.15 });
+
+  async function mountWithSwaps(result: SwapResult, team: Team) {
+    vi.useFakeTimers();
+    const root = document.createElement("div");
+    const swapRequests: SwapRequest[] = [];
+    const scorer: Scorer = { seconds: 1, bytes: 0, loadRecommendation: vi.fn(), recommend: () => [],
+      suggestSwaps: (r) => { swapRequests.push(r); return result; } };
+    const suggest = mountRecommendations(root, { manifest: MANIFEST, master: MASTER, fetchText: async () => JSON.stringify(FILE),
+      loadScorer: async () => scorer, onAdd: () => false });
+    [...root.querySelectorAll("button")].find((b) => b.textContent === "Suggest Pokémon")!.click();
+    await vi.runAllTimersAsync();
+    suggest(team);
+    await vi.runAllTimersAsync();
+    return { root, swapRequests };
+  }
+
+  it("shows the swap with the member out's and the candidate in's explanations", async () => {
+    const { root, swapRequests } = await mountWithSwaps(
+      { threshold: 0.05, swaps: [{ member_out: URSHIFU, candidate_in: INCINEROAR, gain: 0.25 }], unscored: [] }, FULL);
+    expect(swapRequests.at(-1)!.team).toHaveLength(2);           // Gholdengo is not in the file: unseen
+    const swap = root.querySelector(".swap")!;
+    expect(swap.querySelector("h3")!.textContent).toBe("Swap Urshifu-Rapid-Strike out for Incineroar: score +0.250 (threshold +0.050)");
+    const heads = [...swap.querySelectorAll("h4")].map((h) => h.textContent);
+    expect(heads).toEqual(["Out: Urshifu-Rapid-Strike, score 0.150 with the other members",
+      "In: Incineroar, score 0.400 in the same slot"]);
+    const tables = [...swap.querySelectorAll("table")];
+    expect(tables).toHaveLength(2);
+    expect(tables[1].querySelectorAll("tbody tr")[1].children[3].textContent).toBe("with Urshifu: lift 1.85 (n = 150 teams)");
+  });
+
+  it("says no swap is suggested when none clears the threshold, and names the unscored members", async () => {
+    const { root } = await mountWithSwaps({ threshold: 0.05, swaps: [], unscored: [[892, 10191]] }, FULL);
+    expect(root.querySelector(".swap")).toBeNull();
+    expect(root.querySelector(".swaps")!.textContent).toBe("No swap suggested: no member's best replacement scores more than " +
+      "+0.050 higher. Not scored (n < 100 in this regulation and band, or not seen): Urshifu, Gholdengo.");
+  });
+
+  it("asks for swaps only with a full team", async () => {
+    const { root, swapRequests } = await mountWithSwaps({ threshold: 0.05, swaps: [], unscored: [] },
+      { name: "", members: FULL.members.slice(0, 5) });
+    expect(swapRequests).toEqual([]);
+    expect(root.querySelector(".swaps")!.textContent).toBe("");
   });
 });
