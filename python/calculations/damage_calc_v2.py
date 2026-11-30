@@ -1,10 +1,14 @@
 """Damage engine: the game's integer damage chain, one explicit modifier per step, in game-rule order.
 
     1. base damage            floor(floor(floor(2L/5 + 2) * power * A / D) / 50) + 2      (base_damage)
-    2. random roll            floor(d * r / 100) for r = 85..100: the 16 rolls
-    3. STAB                   d * 1.5, game rounding (halves round down)
-    4. type effectiveness     floor(d * multiplier); the defender's ability resistances / immunities are in it (type_calc)
-    5. at least 1 damage      unless the target is immune (multiplier 0)
+    2. spread move            d * 0.75 when the move hits more than one target (field["multiple_targets"]), game rounding
+    3. random roll            floor(d * r / 100) for r = 85..100: the 16 rolls
+    4. STAB                   d * 1.5, game rounding (halves round down)
+    5. type effectiveness     floor(d * multiplier); the defender's ability resistances / immunities are in it (type_calc)
+    6. at least 1 damage      unless the target is immune (multiplier 0)
+
+field: {"multiple_targets": bool} (optional). Whether a move hits more than one target is the caller's input: the
+engine does not know move targets or how many Pokémon are on the field.
 
 Reference: @smogon/calc 0.10.0, Gen 9 (python/test/test_damage_reference.py). Modifiers not listed here are not modelled.
 """
@@ -25,6 +29,7 @@ from python.calculations.base_damage import (
 )
 
 ROLLS = range(85, 101)
+SPREAD_MODIFIER = 0.75
 
 
 def poke_round(value):
@@ -38,16 +43,22 @@ def apply_modifier(value, modifier):
     return poke_round(value * round(modifier * 4096) / 4096)
 
 
-def damage_rolls(base_damage, stab_modifier, type_modifier):
-    """The 16 damage rolls, lowest first, after base damage (steps 2-5 of the module docstring)."""
+def spread_modifier(field):
+    """0.75 when the move hits more than one target, otherwise 1."""
+    return SPREAD_MODIFIER if (field or {}).get("multiple_targets") else 1
+
+
+def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1):
+    """The 16 damage rolls, lowest first, after base damage (steps 2-6 of the module docstring)."""
+    damage = apply_modifier(base_damage, spread)                # 2. spread move
     rolls = []
     for r in ROLLS:
-        damage = math.floor(base_damage * r / 100)              # 2. random roll
-        damage = apply_modifier(damage, stab_modifier)          # 3. STAB
-        damage = math.floor(damage * type_modifier)             # 4. type effectiveness
+        roll = math.floor(damage * r / 100)                     # 3. random roll
+        roll = apply_modifier(roll, stab_modifier)              # 4. STAB
+        roll = math.floor(roll * type_modifier)                 # 5. type effectiveness
         if type_modifier > 0:
-            damage = max(1, damage)                             # 5. at least 1
-        rolls.append(damage)
+            roll = max(1, roll)                                 # 6. at least 1
+        rolls.append(roll)
     return rolls
 
 
@@ -60,14 +71,16 @@ def calculate_damage(
     attacker,
     defender,
     move,
-    type_chart_df
+    type_chart_df,
+    field=None
 ):
     attack_stat, defense_stat = get_battle_stats(attacker, defender, move)
     base_damage = calc_base_damage(attacker=attacker, move=move, attack_stat=attack_stat, defense_stat=defense_stat)
     stab_modifier = get_stab_modifier(attacker, {**move, "type": get_actual_move_type(attacker, move)})
     type_modifier = calculate_type_multiplier(type_chart_df, attacker, defender, move)
 
-    rolls = damage_rolls(base_damage, stab_modifier, type_modifier)
+    spread = spread_modifier(field)
+    rolls = damage_rolls(base_damage, stab_modifier, type_modifier, spread)
     final_damage = random.choice(rolls)
     hp = defender["stats"]["hp"]
 
@@ -79,6 +92,7 @@ def calculate_damage(
         "rolls": rolls,
         "ohko_chance": round(_ko_chance(rolls, hp), 2),
         "two_hko_chance": round(_ko_chance(rolls, hp / 2), 2),    # the same roll twice
+        "spread_modifier": spread,
         "type_modifier": type_modifier,
         "stab": stab_modifier,
         "category": move["damage_class"]
