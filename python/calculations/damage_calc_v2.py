@@ -2,7 +2,8 @@
 
     0a. stat stages           floor(stat * (2 + n) / 2), or floor(stat * 2 / (2 - n)) for a drop, on the attack and
                               defence stats the move uses (stat_stages: n = -6..+6)
-    0b. burn exceptions       a burned attacker: Facade's power x2; Guts: the attack stat x1.5, game rounding
+    0b. burn exceptions       a burned attacker: Guts: the attack stat x1.5, game rounding
+    0c. base power            power x the chained base-power modifiers (power_modifiers), game rounding, at least 1
     1. base damage            floor(floor(floor(2L/5 + 2) * power * A / D) / 50) + 2      (base_damage)
     2. spread move            d * 0.75 when the move hits more than one target (field["multiple_targets"]), game rounding
     3. weather                d * 1.5 / 0.5 for a Fire / Water move in sun, Water / Fire in rain, game rounding
@@ -26,6 +27,9 @@ attacker's negative and the defender's positive stat stage (stat_stages); screen
 Stat stages: side["boosts"] = {"atk", "def", "spatk", "spdef": -6..+6} (optional, the caller's input); only the attacker's
 attack stat and the defender's defence stat for the move's category are read. Not modelled: Unaware, Foul Play / Body
 Press (other stats), stage-changing abilities and items (Simple, Contrary, Intimidate...: the caller gives the stage).
+
+Base-power modifiers (#66), chained 4096-based in this order: Facade x2 (burned), type-boosting item x1.2 (TYPE_ITEMS:
+the attacker's side["item"] boosts a move of its type).
 
 Burn: attacker["burned"] is the caller's input. Guts and Facade react to any status in the game; only burn is
 modelled, so they act only on a burned attacker. The move's name (move["name"], optional) is read for Facade only.
@@ -57,6 +61,11 @@ SPREAD_MODIFIER = 0.75
 CRIT_MODIFIER = 1.5
 BURN_MODIFIER = 0.5
 GUTS_MODIFIER = 1.5
+FACADE_MODIFIER = 8192          # 4096-based modifiers, chained (chain_modifiers)
+TYPE_ITEM_MODIFIER = 4915
+TYPE_ITEMS = {"fairy-feather": "fairy", "mystic-water": "water", "black-glasses": "dark", "charcoal": "fire",
+              "dragon-fang": "dragon", "spell-tag": "ghost", "silk-scarf": "normal"}   # #66: the most used ones
+POWER_CHAIN_BOUNDS = (41, 2097152)
 WEATHER_MODIFIERS = {"sun": {"fire": 1.5, "water": 0.5}, "rain": {"water": 1.5, "fire": 0.5}}
 
 
@@ -81,6 +90,33 @@ def weather_modifier(field, move_type):
     return WEATHER_MODIFIERS.get((field or {}).get("weather"), {}).get(move_type, 1)
 
 
+def chain_modifiers(mods, bounds):
+    """Several 4096-based modifiers as one, the game's way: each link rounded, (m * mod + 2048) >> 12, then bounded."""
+    m = 4096
+    for mod in mods:
+        if mod != 4096:
+            m = (m * mod + 2048) >> 12
+    return max(bounds[0], min(bounds[1], m))
+
+
+def _item(side):
+    return normalize_ability_name(side.get("item"))
+
+
+def power_modifiers(attacker, move, move_type, facade):
+    """The base-power modifiers that act, in the game's order: [(name, 4096-based modifier)]."""
+    mods = [("facade", FACADE_MODIFIER)] if facade else []
+    item = _item(attacker)
+    if TYPE_ITEMS.get(item) == move_type:
+        mods.append((item, TYPE_ITEM_MODIFIER))
+    return mods
+
+
+def base_power(power, mods):
+    """The power after its modifiers: power x chain / 4096, game rounding, at least 1."""
+    return max(1, poke_round(power * chain_modifiers([m for _, m in mods], POWER_CHAIN_BOUNDS) / 4096))
+
+
 def _is_facade(move):
     return str(move.get("name") or "").strip().lower().replace(" ", "-") == "facade"
 
@@ -90,18 +126,17 @@ def _has_guts(attacker):
 
 
 def burn_effects(attacker, move):
-    """What a burn does to this attack: (power, Guts attack modifier, burn modifier).
+    """What a burn does to this attack: (Facade doubled, Guts attack modifier, burn modifier).
 
-    Not burned: (power, 1, 1). Burned: Facade's power x2 and not halved; Guts x1.5 on the attack of a physical move and
-    not halved; any other physical move x0.5 (step 8).
+    Not burned: (False, 1, 1). Burned: Facade's power x2 (step 0c) and not halved; Guts x1.5 on the attack of a physical
+    move and not halved; any other physical move x0.5 (step 8).
     """
-    power = move["power"]
     if not attacker.get("burned"):
-        return power, 1, 1
+        return False, 1, 1
     facade, physical = _is_facade(move), move["damage_class"] == "physical"
     guts = GUTS_MODIFIER if _has_guts(attacker) and physical else 1
     burn = BURN_MODIFIER if physical and guts == 1 and not facade else 1
-    return (power * 2 if facade else power), guts, burn
+    return facade, guts, burn
 
 
 def apply_stage(stat, stage):
@@ -157,11 +192,13 @@ def calculate_damage(
     attack_stat, defense_stat = get_battle_stats(attacker, defender, move)
     attack_stage, defense_stage = stat_stages(attacker, defender, move)
     attack_stat, defense_stat = apply_stage(attack_stat, attack_stage), apply_stage(defense_stat, defense_stage)  # 0a.
-    power, guts, burn = burn_effects(attacker, move)
+    facade, guts, burn = burn_effects(attacker, move)
     attack_stat = max(1, apply_modifier(attack_stat, guts))      # 0b. Guts
+    move_type = get_actual_move_type(attacker, move)
+    power_mods = power_modifiers(attacker, move, move_type, facade)
+    power = base_power(move["power"], power_mods)                # 0c. base power
     base_damage = calc_base_damage(attacker=attacker, move={**move, "power": power}, attack_stat=attack_stat,
                                    defense_stat=defense_stat)
-    move_type = get_actual_move_type(attacker, move)
     stab_modifier = get_stab_modifier(attacker, {**move, "type": move_type})
     type_modifier = calculate_type_multiplier(type_chart_df, attacker, defender, move)
 
@@ -186,6 +223,7 @@ def calculate_damage(
         "attack_stage": attack_stage,
         "defense_stage": defense_stage,
         "power": power,
+        "power_modifiers": [name for name, _ in power_mods if name != "facade"],
         "type_modifier": type_modifier,
         "stab": stab_modifier,
         "category": move["damage_class"]

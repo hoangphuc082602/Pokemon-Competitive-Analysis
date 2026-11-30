@@ -503,3 +503,79 @@ def test_an_invalid_stage_is_refused(boosts):
     for attacker, defender in (({**GARCHOMP, "boosts": boosts}, HEATRAN), (GARCHOMP, {**HEATRAN, "boosts": boosts})):
         with pytest.raises(ValueError, match="boosts"):
             run(attacker, defender, EARTHQUAKE)
+
+
+# ---- Items and abilities (#66): the 15 most used of each, Champions Reg M-A (Smogon usage stats 2026-05) ----
+# Reference: the same calculator with the item / ability set (computed 2026-12-01). Base-power modifiers are chained
+# (4096-based, rounded per link) onto the move's power in the calculator's order: Facade, Technician, Fairy Aura,
+# -ate, type-boosting item; final modifiers (Multiscale, resist berry) after burn, before "at least 1".
+CHART_66 = TYPE_CHART + [["dragon", "dragon", 2.0], ["ghost", "ghost", 2.0], ["dark", "ghost", 2.0],
+                         ["dark", "fairy", 0.5], ["steel", "fairy", 2.0], ["flying", "grass", 2.0],
+                         ["fighting", "steel", 2.0], ["fighting", "fairy", 0.5]]
+SHADOW_BALL = {"type": "ghost", "power": 80, "damage_class": "special"}
+DARKEST_LARIAT = {"type": "dark", "power": 85, "damage_class": "physical"}
+DRAGON_CLAW = {"type": "dragon", "power": 80, "damage_class": "physical"}
+
+
+def run66(attacker, defender, move, **extra):
+    return run(attacker, defender, move, type_chart=CHART_66, **extra)
+
+
+def holding(side_, item):
+    return {**side_, "item": item}
+
+
+# Type-boosting items: base power x1.2 (4915 / 4096) for a move of the item's type
+TYPE_ITEMS = [
+    ("flutter mane fairy feather moonblast vs garchomp", holding(FLUTTER, "fairy-feather"), GARCHOMP_DEF, MOONBLAST, 114,
+     [252, 254, 258, 260, 264, 266, 270, 272, 276, 278, 282, 284, 288, 290, 294, 296]),
+    ("pelipper mystic water hydro pump vs heatran", holding(PELIPPER, "mystic-water"), HEATRAN, HYDRO_PUMP, 132,
+     [140, 144, 144, 146, 146, 150, 150, 152, 156, 156, 158, 158, 162, 162, 164, 168]),
+    ("incineroar silk scarf body slam vs amoonguss", holding(INCINEROAR, "silk-scarf"), AMOONGUSS, BODY_SLAM, 102,
+     [39, 40, 40, 41, 41, 42, 42, 43, 43, 44, 44, 45, 45, 46, 46, 47]),
+    ("incineroar black glasses darkest lariat vs amoonguss", holding(INCINEROAR, "black-glasses"), AMOONGUSS,
+     DARKEST_LARIAT, 102, [58, 60, 60, 61, 61, 63, 63, 64, 64, 66, 66, 67, 67, 69, 69, 70]),
+    ("garchomp dragon fang dragon claw vs garchomp", holding(GARCHOMP, "dragon-fang"), GARCHOMP_DEF, DRAGON_CLAW, 96,
+     [188, 192, 194, 198, 198, 200, 204, 206, 206, 210, 212, 216, 216, 218, 222, 224]),
+    ("flutter mane spell tag shadow ball vs garchomp", holding(FLUTTER, "spell-tag"), GARCHOMP_DEF, SHADOW_BALL, 96,
+     [106, 108, 109, 109, 111, 112, 114, 115, 117, 117, 118, 120, 121, 123, 124, 126]),
+    ("garchomp charcoal earthquake vs heatran: another type, no boost", holding(GARCHOMP, "charcoal"), HEATRAN,
+     EARTHQUAKE, 100, SINGLE_TARGET[0][4]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,power,rolls", [c[1:] for c in TYPE_ITEMS], ids=[c[0] for c in TYPE_ITEMS])
+def test_a_type_boosting_item_matches_the_reference(attacker, defender, move, power, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert out["power"] == power
+
+
+def test_a_type_boosting_item_reports_itself_only_when_it_acts():
+    assert run66(holding(FLUTTER, "fairy-feather"), GARCHOMP_DEF, MOONBLAST)["power_modifiers"] == ["fairy-feather"]
+    assert run66(holding(GARCHOMP, "charcoal"), HEATRAN, EARTHQUAKE)["power_modifiers"] == []
+
+
+def test_a_type_boosting_item_held_by_the_defender_does_nothing():
+    out = run66(FLUTTER, holding(GARCHOMP_DEF, "fairy-feather"), MOONBLAST)
+    assert out["rolls"] == SINGLE_TARGET[1][4]
+
+
+def test_a_type_boosting_item_with_a_critical_spread_move_in_sun_matches_the_reference():
+    # reference (Doubles, Sun, isCrit): Heatran Charcoal Heat Wave vs Amoonguss
+    out = run66(holding(HEATRAN_ATK, "charcoal"), AMOONGUSS, crit(HEAT_WAVE),
+                field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [434, 440, 444, 450, 456, 458, 464, 470, 476, 480, 486, 492, 494, 500, 506, 512]
+
+
+def test_facade_and_a_type_boosting_item_are_chained():
+    # reference: burned Conkeldurr Silk Scarf Facade vs Incineroar: 70 x (8192 chained with 4915) -> 168
+    out = run66(burned(holding(CONK, "silk-scarf")), INCINEROAR_DEF, FACADE)
+    assert out["rolls"] == [108, 110, 111, 112, 113, 115, 116, 117, 119, 120, 121, 122, 124, 125, 126, 128]
+    assert out["power"] == 168
+
+
+@pytest.mark.parametrize("item", [1, True, ["charcoal"], {"name": "charcoal"}])
+def test_a_non_string_item_is_refused(item):
+    with pytest.raises(ValueError, match="item"):
+        run66(holding(GARCHOMP, item), HEATRAN, EARTHQUAKE)
