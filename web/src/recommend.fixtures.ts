@@ -23,6 +23,10 @@ export const FILE: RecommendationFile = {
   meta: { species_id: [727, 892, 898], appearances: [300, 270, 200] },
   lift: { species_a_id: [727], species_b_id: [892], teams_both: [150], lift: [1.85] },
   matchup: { species_a_id: [727], species_b_id: [892], battles: [200], win_rate_vs_expected: [0.05] },
+  sets: { "727": { sent_out: 400, tera_events: 150,
+    tera_types: [{ name: "Ghost", n: 120, share: 0.8 }, { name: "Grass", n: 99, share: 0.198 }],
+    abilities: [{ name: "Intimidate", n: 380, share: 0.95 }],
+    moves: Array.from({ length: 9 }, (_, i) => ({ name: `Move ${i}`, n: 390 - 10 * i, share: (390 - 10 * i) / 400 })) } },
 };
 export const cand = (species_id: number, poke_id: number | null, appearances: number, over: Partial<Candidate> = {}): Candidate => ({
   species_id, poke_id, score: appearances / 1000, contributions: { usage: appearances / 1000, lift: 0, matchup: 0 },

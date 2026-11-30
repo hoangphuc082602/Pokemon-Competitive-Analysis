@@ -53,6 +53,8 @@ The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sq
 | Win rate (team) | wins among player-battles whose team contains the species | completed player-battles whose team contains it |
 | Win rate (sent out) | wins among player-battles where it was sent out | player-battles where it was sent out |
 | Tera usage | `battle_tera` events for the species | team appearances where it was sent out |
+| Common set: ability / move share (#58) | player-battles where the species revealed the ability / used the move (`battle_ability` / `battle_move` by `species`, owner's own rating band, once per player-battle; Struggle left out; Zorua / Zoroark left out: the parser does not count a Pokémon revealed by Illusion ending as sent out) | team appearances where it was sent out |
+| Common set: Tera type share (#58) | Tera events of the species with that type | Tera events of the species |
 | Partner frequency | player-battles with both species on the team | player-battles with the first species |
 | Partner lift | P(A and B) / (P(A) x P(B)) | player-battles in the regulation |
 | Monthly usage | teams containing the species, in the UTC month of `upload_time` | completed player-battles of that regulation, month and rating band |
