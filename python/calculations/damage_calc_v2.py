@@ -36,7 +36,7 @@ type the ability changed; Normalize: every move), type-boosting item x1.2 (TYPE_
 boosts a move of its type).
 
 Final modifiers (#66), chained 4096-based in this order: Multiscale x0.5 (the defender is assumed at full HP; Mold
-Breaker ignores it), resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
+Breaker ignores it; Teravolt / Turboblaze not modelled as Mold Breaker), resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
 super-effective move of its type; not eaten when the attacker has Unnerve / As One). A berry is assumed uneaten.
 
 Burn: attacker["burned"] is the caller's input. Guts and Facade react to any status in the game; only burn is
@@ -115,6 +115,7 @@ def chain_modifiers(mods, bounds):
 
 
 def _item(side):
+    """The held item as a PokéAPI slug ('Silk Scarf' -> 'silk-scarf'): the same normalisation as ability names."""
     return normalize_ability_name(side.get("item"))
 
 
@@ -196,8 +197,9 @@ def crit_modifier(move):
     return CRIT_MODIFIER if move.get("critical_hit") else 1
 
 
-def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1, crit=1, weather=1, burn=1, final=4096):
-    """The 16 damage rolls, lowest first, after base damage (steps 2-9 of the module docstring)."""
+def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1, crit=1, weather=1, burn=1, final_4096=4096):
+    """The 16 damage rolls, lowest first, after base damage (steps 2-9 of the module docstring). final_4096: the chained
+    final modifiers, 4096-based (4096 = none); the other modifiers are plain multipliers."""
     damage = apply_modifier(base_damage, spread)                # 2. spread move
     damage = apply_modifier(damage, weather)                    # 3. weather
     damage = math.floor(damage * crit)                          # 4. critical hit
@@ -208,7 +210,7 @@ def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1, crit=1, we
         roll = math.floor(roll * type_modifier)                 # 7. type effectiveness
         roll = math.floor(roll * burn)                          # 8. burn
         if type_modifier > 0:
-            roll = poke_round(max(1, roll * final / 4096))      # 9. final modifiers, at least 1
+            roll = poke_round(max(1, roll * final_4096 / 4096))      # 9. final modifiers, at least 1
         rolls.append(roll)
     return rolls
 

@@ -39,6 +39,8 @@ const status = $<HTMLParagraphElement>("engine-status");
 const teamNote = $<HTMLParagraphElement>("team-note");
 
 const stageLabel = (n: number) => (n > 0 ? `+${n}` : String(n));
+const modifierList = (label: string, names: string[]) =>
+  names.length > 0 ? ` · ${label}: ${names.map(displayName).join(", ")}` : "";
 
 function render(r: CalcResult, a: SideInput, d: SideInput, mv: CalcMove) {
   $("result-main").replaceChildren(
@@ -47,7 +49,8 @@ function render(r: CalcResult, a: SideInput, d: SideInput, mv: CalcMove) {
     el("strong", { textContent: koLabel(r) }));
   const physical = r.category === "physical";
   $("result-detail").textContent = `${displayName(a.form.form)} ${displayName(mv.name)} (${displayName(mv.type)}, ` +
-    `power ${r.power}, ${r.category})${r.spread_modifier !== 1 ? ` · spread ×${r.spread_modifier}` : ""}` +
+    `power ${r.power}, ${r.category})${modifierList("power", r.power_modifiers)}` +
+    `${modifierList("final", r.final_modifiers)}${r.spread_modifier !== 1 ? ` · spread ×${r.spread_modifier}` : ""}` +
     `${r.weather_modifier !== 1 ? ` · weather ×${r.weather_modifier}` : ""}` +
     `${r.crit_modifier !== 1 ? ` · critical hit ×${r.crit_modifier}` : ""}` +
     `${r.burn_modifier !== 1 ? ` · burn ×${r.burn_modifier}` : ""}` +
@@ -76,7 +79,7 @@ function loadMember(master: CalcMaster, editor: PokemonEditor, member: TeamMembe
   const { team, notes } = resolveTeam(master, { name: "", members: [member] }, reg.version_group);
   if (team.members.length === 0) return null;
   const m = team.members[0];
-  editor.load(sideFromMember(master.forms.find((f) => f.poke_id === m.poke_id)!, m), m.moves);
+  editor.load(sideFromMember(master.forms.find((f) => f.poke_id === m.poke_id)!, m), m.moves, m.item);
   return notes;
 }
 
@@ -193,7 +196,8 @@ async function main() {
     if (bad) return showError(bad);
     if (!mv) return showError("Pick a move.");
     try {
-      render(engine.calculate(buildRequest(master, a, d, mv, field())), a, d, mv);
+      const items = { attacker: attacker.item(), defender: defender.item() };
+      render(engine.calculate(buildRequest(master, a, d, mv, field(), items)), a, d, mv);
     } catch (e) {
       showError(`The engine refused this input: ${pythonErrorMessage(e)}`);
     }
@@ -201,8 +205,8 @@ async function main() {
   const field = fieldInputs(calculate);
   let reg = master.regulations[0];
   const scoped = { versionGroup: reg.version_group, onChange: calculate };
-  const attacker = createPokemonEditor($("attacker"), master, { ...scoped, preferred: DEFAULTS.attacker, moveSlots: 1 });
-  const defender = createPokemonEditor($("defender"), master, { ...scoped, preferred: DEFAULTS.defender, moveSlots: 0 });
+  const attacker = createPokemonEditor($("attacker"), master, { ...scoped, preferred: DEFAULTS.attacker, moveSlots: 1, withItem: true });
+  const defender = createPokemonEditor($("defender"), master, { ...scoped, preferred: DEFAULTS.defender, moveSlots: 0, withItem: true });
   const editors: Record<CalcSide, PokemonEditor> = { attacker, defender };
   const scope = () => Object.values(editors).forEach((ed) => ed.setScope(reg.version_group, reg.forms));
   scope();

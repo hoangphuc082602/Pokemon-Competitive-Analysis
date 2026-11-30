@@ -135,9 +135,9 @@ describe("buildRequest", () => {
     expect(req).toEqual({
       attacker: { types: ["fire", "flying"], ability: "blaze", base_stats: stats(80),
         nature: { increased: "spatk", decreased: "atk" }, evs: { ...stats(0), spatk: 252 }, ivs: stats(31), burned: false,
-        tera_type: null, boosts: { atk: 0, spatk: 0 } },
+        tera_type: null, boosts: { atk: 0, spatk: 0 }, item: "" },
       defender: { types: ["psychic", "ghost"], ability: "unnerve", base_stats: stats(100),
-        nature: { increased: null, decreased: null }, evs: stats(0), ivs: stats(31), boosts: { def: 0, spdef: 0 } },
+        nature: { increased: null, decreased: null }, evs: stats(0), ivs: stats(31), boosts: { def: 0, spdef: 0 }, item: "" },
       move: { name: "flamethrower", type: "fire", power: 90, damage_class: "special", critical_hit: false },
       type_chart: [["fire", "grass", 2]],
       field: { multiple_targets: false, weather: null },
@@ -188,12 +188,19 @@ describe("buildRequest", () => {
     expect(req.attacker.boosts).toEqual({ atk: -1, spatk: 2 });
     expect(req.defender.boosts).toEqual({ def: 6, spdef: -6 });
   });
+
+  it("sends each side's held item to that side (#66: type-boosting items for the attacker, resist berries for the defender)", () => {
+    const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1], undefined,
+      { attacker: "charcoal", defender: "occa-berry" });
+    expect(req.attacker.item).toBe("charcoal");
+    expect(req.defender.item).toBe("occa-berry");
+  });
 });
 
 describe("koLabel", () => {
   const r = (ohko: number, two: number, max = 100): CalcResult => ({
     attacker_stats: stats(1), defender_stats: stats(1), min_damage: 85, max_damage: max, rolls: [], min_percent: 0,
-    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, burn_modifier: 1, guts_modifier: 1, attack_stage: 0, defense_stage: 0, power: 90, type_modifier: 1, stab: 1, category: "special",
+    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, burn_modifier: 1, guts_modifier: 1, attack_stage: 0, defense_stage: 0, power: 90, power_modifiers: [], final_modifiers: [], type_modifier: 1, stab: 1, category: "special",
   });
   it("names the best KO the 16 rolls reach", () => {
     expect(koLabel(r(100, 100))).toBe("Guaranteed OHKO");
