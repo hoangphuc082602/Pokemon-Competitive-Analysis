@@ -9,6 +9,7 @@ import {
   type CalcMaster,
   type CalcMove,
   type CalcField,
+  type CalcWeather,
   type CalcRegulation,
   type CalcResult,
   type SideInput,
@@ -41,6 +42,7 @@ function render(r: CalcResult, a: SideInput, d: SideInput, mv: CalcMove) {
     el("strong", { textContent: koLabel(r) }));
   $("result-detail").textContent = `${displayName(a.form.form)} ${displayName(mv.name)} (${displayName(mv.type)}, ` +
     `power ${mv.power}, ${r.category})${r.spread_modifier !== 1 ? ` · spread ×${r.spread_modifier}` : ""}` +
+    `${r.weather_modifier !== 1 ? ` · weather ×${r.weather_modifier}` : ""}` +
     `${r.crit_modifier !== 1 ? ` · critical hit ×${r.crit_modifier}` : ""} · ` +
     `type ×${r.type_modifier} · STAB ×${r.stab}`;
   const row = (who: string, s: Stats) =>
@@ -100,24 +102,30 @@ function savedTeamPicker(root: HTMLElement, master: CalcMaster, editor: PokemonE
 const notInData = (reg: CalcRegulation) =>
   `This Pokémon is not in the calculator data for ${reg.label} (not seen in its team usage): pick another regulation.`;
 
-/** Battle conditions under the sides (spread move #60, critical hit #61); `onChange` recalculates. */
+/** Battle conditions under the sides (spread move #60, critical hit #61, weather #62); `onChange` recalculates. */
 function fieldInputs(onChange: () => void): () => CalcField {
-  const box = () => {
-    const input = el("input", { type: "checkbox" });
+  const watch = <T extends HTMLInputElement | HTMLSelectElement>(input: T) => {
     input.addEventListener("change", (e) => {
       e.stopPropagation();   // not an edit of a side
       onChange();
     });
     return input;
   };
+  const box = () => watch(el("input", { type: "checkbox" }));
   const spread = box(), crit = box();
+  const weather = watch(el("select"));
+  options(weather, [["", "None"], ["sun", "Sun"], ["rain", "Rain"]], "");
   $("calc").append(el("div", { className: "filters calc-field" },
     el("label", {}, spread, " Spread move hitting more than one target (×0.75)"),
     el("span", { className: "muted", textContent: "e.g. Earthquake or Heat Wave with two Pokémon in range; you choose: the move's targets are not checked." })),
     el("div", { className: "filters calc-field" },
       el("label", {}, crit, " Critical hit (×1.5)"),
-      el("span", { className: "muted", textContent: "the damage if the hit is critical; the chance of one is not computed." })));
-  return () => ({ multiple_targets: spread.checked, critical_hit: crit.checked });
+      el("span", { className: "muted", textContent: "the damage if the hit is critical; the chance of one is not computed." })),
+    el("div", { className: "filters calc-field" },
+      el("label", {}, "Weather ", weather),
+      el("span", { className: "muted", textContent: "sun: Fire ×1.5, Water ×0.5; rain: Water ×1.5, Fire ×0.5. Cloud Nine / Air Lock, Utility Umbrella and weather abilities are not checked." })));
+  return () => ({ multiple_targets: spread.checked, critical_hit: crit.checked,
+    weather: (weather.value || null) as CalcWeather });
 }
 
 /** Regulation picker (#37), newest first: it sets the forms listed and the game whose learnsets are used. */

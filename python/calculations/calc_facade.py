@@ -9,12 +9,13 @@ Request:
      "move": {"type": "fire", "power": 90, "damage_class": "physical" | "special",
               "critical_hit": false},                       # optional
      "type_chart": [["fire", "grass", 2.0], ...],          # pairs not listed are 1.0
-     "field": {"multiple_targets": true}}                   # optional: a spread move hitting more than one target
+     "field": {"multiple_targets": true,                    # optional: a spread move hitting more than one target
+               "weather": "sun" | "rain" | null}}           # optional
     side = {"types": ["fire"], "ability": "blaze", "base_stats": {hp, atk, def, spatk, spdef, spe},
             "nature": {"increased": "atk" | None, "decreased": "spatk" | None},
             "evs": {hp..spe: 0-252, total <= 508}, "ivs": {hp..spe: 0-31}}
 Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
-HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), type modifier, STAB, category. Only the
+HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), type modifier, STAB, category. Only the
 mechanics the engine models (see damage_calc_v2).
 
 Team analysis (#19), team_summary / team_summary_json:
@@ -26,7 +27,7 @@ synergy score = (resisted + immune) - weak over that table (team_synergy). Weath
 """
 import json
 
-from python.calculations.damage_calc_v2 import calculate_damage
+from python.calculations.damage_calc_v2 import WEATHER_MODIFIERS, calculate_damage
 from python.calculations.speed_calc import calculate_speed
 from python.calculations.role_label import label_role
 from python.calculations.team_synergy import analyze_role_distribution, calculate_team_synergy
@@ -35,6 +36,7 @@ from python.calculations.stats_calc import calculate_final_stats
 
 LEVEL = 50
 STATS = ("hp", "atk", "def", "spatk", "spdef", "spe")
+WEATHERS = (None, *WEATHER_MODIFIERS)
 MAX_EV, MAX_EV_TOTAL, MAX_IV = 252, 508, 31
 
 
@@ -85,17 +87,21 @@ def calculate(request):
             "critical_hit": critical}
     chart = {(str(a).lower(), str(d).lower()): float(m) for a, d, m in request["type_chart"]}
     a_stats, d_stats = level_50_stats(request["attacker"]), level_50_stats(request["defender"])
-    multiple = (request.get("field") or {}).get("multiple_targets", False)
+    raw_field = request.get("field") or {}
+    multiple, weather = raw_field.get("multiple_targets", False), raw_field.get("weather")
     if not isinstance(multiple, bool):
         raise ValueError(f"field.multiple_targets must be true or false, got {multiple!r}")
-    field = {"multiple_targets": multiple}
+    if weather not in WEATHERS:
+        raise ValueError(f"field.weather must be one of {WEATHERS}, got {weather!r}")
+    field = {"multiple_targets": multiple, "weather": weather}
     r = calculate_damage(_battler(request["attacker"], a_stats), _battler(request["defender"], d_stats), move, chart, field)
     hp = d_stats["hp"]
     return {"attacker_stats": a_stats, "defender_stats": d_stats,
             "min_damage": r["min_damage"], "max_damage": r["max_damage"], "rolls": r["rolls"],
             "min_percent": round(100 * r["min_damage"] / hp, 1), "max_percent": round(100 * r["max_damage"] / hp, 1),
             "ohko_chance": r["ohko_chance"], "two_hko_chance": r["two_hko_chance"],
-            "spread_modifier": r["spread_modifier"], "crit_modifier": r["crit_modifier"], "type_modifier": r["type_modifier"], "stab": r["stab"],
+            "spread_modifier": r["spread_modifier"], "crit_modifier": r["crit_modifier"],
+            "weather_modifier": r["weather_modifier"], "type_modifier": r["type_modifier"], "stab": r["stab"],
             "category": r["category"]}
 
 

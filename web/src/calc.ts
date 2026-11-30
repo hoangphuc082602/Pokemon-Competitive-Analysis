@@ -86,6 +86,7 @@ export interface CalcResult {
   two_hko_chance: number;
   spread_modifier: number;
   crit_modifier: number;
+  weather_modifier: number;
   type_modifier: number;
   stab: number;
   category: string;
@@ -168,19 +169,23 @@ export function facadeSide(master: CalcMaster, s: SideInput) {
 }
 
 /** Battle conditions the page asks for: `multiple_targets`, a spread move hitting more than one target (×0.75, #60);
- * `critical_hit`, the hit is critical (×1.5, #61; sent with the move). */
+ * `critical_hit`, the hit is critical (×1.5, #61; sent with the move); `weather`, sun or rain (#62). */
 export interface CalcField {
   multiple_targets: boolean;
   critical_hit: boolean;
+  weather: CalcWeather;
 }
+
+/** Weather the façade models: sun / rain change Fire and Water moves (×1.5 / ×0.5); null is none. */
+export type CalcWeather = "sun" | "rain" | null;
 
 /** The JSON request of calc_facade.calculate. */
 export function buildRequest(master: CalcMaster, attacker: SideInput, defender: SideInput, move: CalcMove,
-  field: CalcField = { multiple_targets: false, critical_hit: false }) {
+  field: CalcField = { multiple_targets: false, critical_hit: false, weather: null }) {
   return { attacker: facadeSide(master, attacker), defender: facadeSide(master, defender),
     move: { type: move.type, power: move.power, damage_class: move.damage_class, critical_hit: field.critical_hit },
     type_chart: master.type_chart,
-    field: { multiple_targets: field.multiple_targets } };
+    field: { multiple_targets: field.multiple_targets, weather: field.weather } };
 }
 
 /** KO estimate from the engine's 16 rolls (one hit; "2HKO" = one hit doing at least half the HP, as the engine counts it). */

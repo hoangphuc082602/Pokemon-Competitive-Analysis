@@ -16,9 +16,10 @@ BASE = {"garchomp": (["dragon", "ground"], [108, 130, 95, 80, 85, 102]),
         "flutter-mane": (["ghost", "fairy"], [55, 55, 55, 135, 135, 135]),
         "rillaboom": (["grass"], [100, 125, 90, 60, 70, 85]),
         "incineroar": (["fire", "dark"], [95, 115, 90, 80, 90, 60]),
-        "amoonguss": (["grass", "poison"], [114, 85, 70, 85, 80, 30])}
+        "amoonguss": (["grass", "poison"], [114, 85, 70, 85, 80, 30]),
+        "pelipper": (["water", "flying"], [60, 50, 100, 95, 70, 65])}
 TYPE_CHART = [["ground", "fire", 2.0], ["ground", "steel", 2.0], ["fairy", "dragon", 2.0], ["grass", "fire", 0.5],
-              ["rock", "fire", 2.0]]
+              ["rock", "fire", 2.0], ["fire", "grass", 2.0], ["water", "fire", 2.0]]
 
 
 def side(name, nature, **evs):
@@ -171,3 +172,79 @@ def test_the_crit_modifier_is_rounded_before_the_random_roll():
     # Applying 1.5 after the roll instead: 71 -> roll 61 -> crit 91 -> STAB 136 -> x4 = 544.
     out = run(GARCHOMP, HEATRAN, crit(EARTHQUAKE))
     assert out["rolls"][2] == 552
+
+
+# ---- Weather (#62): sun / rain x1.5 / x0.5 on Fire / Water moves, game rounding, after spread, before crit ----
+# Reference: the same calculator with Field({weather: "Sun" | "Rain"}). Abilities that do not react to weather
+# (Pelipper: Keen Eye; no Protosynthesis / Chlorophyll / Solar Power...).
+HEATRAN_ATK = side("heatran", "modest", spatk=252, spe=252)
+PELIPPER = side("pelipper", "modest", hp=252, spatk=252)
+FLARE_BLITZ = {"type": "fire", "power": 120, "damage_class": "physical"}
+FIRE_FANG = {"type": "fire", "power": 65, "damage_class": "physical"}
+HYDRO_PUMP = {"type": "water", "power": 110, "damage_class": "special"}
+HEAT_WAVE = {"type": "fire", "power": 95, "damage_class": "special"}
+WEATHER = [
+    # id, attacker, defender, move, weather, modifier, reference rolls
+    ("incineroar flare blitz vs amoonguss in sun: stab, 2x", INCINEROAR, AMOONGUSS, FLARE_BLITZ, "sun", 1.5,
+     [206, 210, 212, 216, 216, 218, 222, 224, 228, 230, 230, 234, 236, 240, 242, 246]),
+    ("incineroar flare blitz vs amoonguss in rain", INCINEROAR, AMOONGUSS, FLARE_BLITZ, "rain", 0.5,
+     [66, 68, 68, 68, 72, 72, 72, 72, 74, 74, 74, 74, 78, 78, 78, 80]),
+    ("pelipper hydro pump vs heatran in rain: stab, 2x", PELIPPER, HEATRAN, HYDRO_PUMP, "rain", 1.5,
+     [176, 180, 180, 182, 186, 188, 188, 192, 194, 194, 198, 200, 200, 204, 206, 210]),
+    ("pelipper hydro pump vs heatran in sun", PELIPPER, HEATRAN, HYDRO_PUMP, "sun", 0.5,
+     [56, 56, 60, 60, 60, 60, 60, 62, 62, 62, 62, 66, 66, 66, 66, 68]),
+    ("garchomp fire fang vs amoonguss in sun: no stab, 2x", GARCHOMP, AMOONGUSS, FIRE_FANG, "sun", 1.5,
+     [112, 112, 114, 116, 116, 118, 120, 120, 122, 124, 124, 126, 128, 128, 130, 132]),
+]
+NO_WEATHER = {  # the same matchups without weather, same reference
+    "flare_blitz": [138, 140, 140, 144, 144, 146, 150, 150, 152, 152, 156, 156, 158, 158, 162, 164],
+    "hydro_pump": [116, 120, 120, 122, 122, 126, 126, 128, 128, 132, 132, 134, 134, 138, 138, 140],
+    "fire_fang": [74, 74, 76, 76, 78, 78, 80, 80, 80, 82, 82, 84, 84, 86, 86, 88],
+}
+
+
+@pytest.mark.parametrize("attacker,defender,move,weather,modifier,rolls", [c[1:] for c in WEATHER],
+                         ids=[c[0] for c in WEATHER])
+def test_weather_matches_the_reference(attacker, defender, move, weather, modifier, rolls):
+    out = run(attacker, defender, move, field={"weather": weather})
+    assert out["rolls"] == rolls
+    assert out["weather_modifier"] == modifier
+
+
+def test_no_weather_leaves_fire_and_water_moves_unchanged():
+    cases = [(INCINEROAR, AMOONGUSS, FLARE_BLITZ, NO_WEATHER["flare_blitz"]),
+             (PELIPPER, HEATRAN, HYDRO_PUMP, NO_WEATHER["hydro_pump"]),
+             (GARCHOMP, AMOONGUSS, FIRE_FANG, NO_WEATHER["fire_fang"])]
+    for attacker, defender, move, rolls in cases:
+        for extra in ({}, {"field": {}}, {"field": {"weather": None}}):
+            out = run(attacker, defender, move, **extra)
+            assert out["rolls"] == rolls and out["weather_modifier"] == 1
+
+
+def test_weather_does_not_change_other_types():
+    # reference (Sun): Garchomp Earthquake vs Heatran, the same rolls as without weather
+    for weather in ("sun", "rain"):
+        out = run(GARCHOMP, HEATRAN, EARTHQUAKE, field={"weather": weather})
+        assert out["rolls"] == SINGLE_TARGET[0][4] and out["weather_modifier"] == 1
+
+
+def test_a_critical_spread_move_in_sun_matches_the_reference():
+    # reference (Doubles, Sun): Heatran Heat Wave vs Rillaboom, without and with isCrit
+    out = run(HEATRAN_ATK, RILLABOOM, HEAT_WAVE, field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [266, 270, 272, 276, 278, 282, 284, 288, 290, 294, 296, 300, 302, 306, 308, 314]
+    out = run(HEATRAN_ATK, RILLABOOM, crit(HEAT_WAVE), field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [398, 404, 408, 414, 416, 422, 426, 432, 438, 440, 446, 450, 456, 458, 464, 470]
+    assert (out["spread_modifier"], out["weather_modifier"], out["crit_modifier"]) == (0.75, 1.5, 1.5)
+
+
+@pytest.mark.parametrize("value", ["Sun", "sand", "harsh-sunlight", 1, True])
+def test_an_unknown_weather_is_refused(value):
+    with pytest.raises(ValueError, match="weather"):
+        run(INCINEROAR, AMOONGUSS, FLARE_BLITZ, field={"weather": value})
+
+
+def test_weather_is_applied_before_the_critical_hit():
+    # reference (Rain, isCrit): Incineroar Flare Blitz vs Amoonguss. Base damage 55 -> rain 27.5 -> 27 -> crit 40;
+    # roll 86: 34 -> STAB 51 -> x2 = 102. Crit first instead: 55 -> 82 -> rain 41 -> roll 35 -> STAB 52 -> x2 = 104.
+    out = run(INCINEROAR, AMOONGUSS, crit(FLARE_BLITZ), field={"weather": "rain"})
+    assert out["rolls"] == [102, 102, 102, 104, 104, 108, 108, 108, 110, 110, 114, 114, 114, 116, 116, 120]
