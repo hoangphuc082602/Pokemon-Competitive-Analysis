@@ -6,9 +6,11 @@ import {
   parseCalcMaster,
   spreadError,
   STATS,
+  CALC_TERA_TYPES,
   type CalcMaster,
   type CalcMove,
   type CalcField,
+  type CalcTeraType,
   type CalcWeather,
   type CalcRegulation,
   type CalcResult,
@@ -104,7 +106,7 @@ function savedTeamPicker(root: HTMLElement, master: CalcMaster, editor: PokemonE
 const notInData = (reg: CalcRegulation) =>
   `This Pokémon is not in the calculator data for ${reg.label} (not seen in its team usage): pick another regulation.`;
 
-/** Battle conditions under the sides (spread move #60, critical hit #61, weather #62, burn #63); `onChange` recalculates. */
+/** Battle conditions under the sides (spread move #60, critical hit #61, weather #62, burn #63, Tera #64); `onChange` recalculates. */
 function fieldInputs(onChange: () => void): () => CalcField {
   const watch = <T extends HTMLInputElement | HTMLSelectElement>(input: T) => {
     input.addEventListener("change", (e) => {
@@ -117,6 +119,8 @@ function fieldInputs(onChange: () => void): () => CalcField {
   const spread = box(), crit = box(), burn = box();
   const weather = watch(el("select"));
   options(weather, [["", "None"], ["sun", "Sun"], ["rain", "Rain"]], "");
+  const tera = watch(el("select"));
+  options(tera, [["", "Not Terastallized"], ...CALC_TERA_TYPES.map((t) => [t, displayName(t)] as [string, string])], "");
   $("calc").append(el("div", { className: "filters calc-field" },
     el("label", {}, spread, " Spread move hitting more than one target (×0.75)"),
     el("span", { className: "muted", textContent: "e.g. Earthquake or Heat Wave with two Pokémon in range; you choose: the move's targets are not checked." })),
@@ -128,9 +132,13 @@ function fieldInputs(onChange: () => void): () => CalcField {
       el("span", { className: "muted", textContent: "sun: Fire ×1.5, Water ×0.5; rain: Water ×1.5, Fire ×0.5. Cloud Nine / Air Lock, Utility Umbrella and weather abilities are not checked." })),
     el("div", { className: "filters calc-field" },
       el("label", {}, burn, " Attacker burned (physical ×0.5)"),
-      el("span", { className: "muted", textContent: "Guts is not halved and gets Atk ×1.5; Facade is not halved and gets power ×2." })));
+      el("span", { className: "muted", textContent: "Guts is not halved and gets Atk ×1.5; Facade is not halved and gets power ×2." })),
+    el("div", { className: "filters calc-field" },
+      el("label", {}, "Attacker Tera type ", tera),
+      el("span", { className: "muted", textContent: "STAB only: ×1.5 on the Tera type, ×2 when it is also an original type; Adaptability ×2 / ×2.25. The defender's Tera, Tera Blast and Stellar are not modelled." })));
   return () => ({ multiple_targets: spread.checked, critical_hit: crit.checked,
-    weather: (weather.value || null) as CalcWeather, attacker_burned: burn.checked });
+    weather: (weather.value || null) as CalcWeather, attacker_burned: burn.checked,
+    attacker_tera: (tera.value || null) as CalcTeraType | null });
 }
 
 /** Regulation picker (#37), newest first: it sets the forms listed and the game whose learnsets are used. */

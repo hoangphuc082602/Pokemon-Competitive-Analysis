@@ -18,7 +18,8 @@ BASE = {"garchomp": (["dragon", "ground"], [108, 130, 95, 80, 85, 102]),
         "incineroar": (["fire", "dark"], [95, 115, 90, 80, 90, 60]),
         "amoonguss": (["grass", "poison"], [114, 85, 70, 85, 80, 30]),
         "pelipper": (["water", "flying"], [60, 50, 100, 95, 70, 65]),
-        "conkeldurr": (["fighting"], [105, 140, 95, 55, 65, 45])}
+        "conkeldurr": (["fighting"], [105, 140, 95, 55, 65, 45]),
+        "porygon-z": (["normal"], [85, 80, 70, 135, 75, 90])}
 TYPE_CHART = [["ground", "fire", 2.0], ["ground", "steel", 2.0], ["fairy", "dragon", 2.0], ["grass", "fire", 0.5],
               ["rock", "fire", 2.0], ["fire", "grass", 2.0], ["water", "fire", 2.0], ["fighting", "dark", 2.0]]
 
@@ -331,3 +332,78 @@ def test_a_non_boolean_burned_is_refused(value):
 def test_burn_is_applied_after_the_type_modifier():
     # Earthquake vs Heatran, roll 86: 91 after STAB -> x4 = 364 -> burn 182. Burn before type: 45 -> x4 = 180.
     assert run(burned(GARCHOMP), HEATRAN, EARTHQUAKE)["rolls"][1] == 182
+
+
+# ---- Tera STAB (#64): 1.5x on the Tera type, 2x when it is also an original type; Adaptability 2x / 2.25x ----
+# Reference: the same calculator with the attacker's teraType (Stellar not modelled). STAB keeps its place in the
+# chain (after the random roll, game rounding).
+def tera(attacker, tera_type):
+    return {**attacker, "tera_type": tera_type}
+
+
+def test_tera_type_matching_an_original_type_gives_2x_stab():
+    out = run(tera(GARCHOMP, "ground"), HEATRAN, EARTHQUAKE)
+    assert out["rolls"] == [480, 488, 488, 496, 504, 504, 512, 520, 528, 528, 536, 544, 544, 552, 560, 568]
+    assert out["stab"] == 2
+
+
+FIRE_FANG = {"type": "fire", "power": 65, "damage_class": "physical"}
+TERA = [
+    # id, attacker, Tera type, defender, move, STAB, reference rolls
+    ("garchomp tera fire earthquake vs heatran: original type kept, 1.5x", GARCHOMP, "fire", HEATRAN, EARTHQUAKE, 1.5,
+     SINGLE_TARGET[0][4]),
+    ("garchomp tera fire fire fang vs amoonguss: Tera type only, 1.5x", GARCHOMP, "fire", AMOONGUSS, FIRE_FANG, 1.5,
+     [110, 110, 114, 114, 116, 116, 120, 120, 120, 122, 122, 126, 126, 128, 128, 132]),
+    ("garchomp fire fang vs amoonguss: no Tera, no stab", GARCHOMP, None, AMOONGUSS, FIRE_FANG, 1,
+     [74, 74, 76, 76, 78, 78, 80, 80, 80, 82, 82, 84, 84, 86, 86, 88]),
+]
+
+
+@pytest.mark.parametrize("attacker,tera_type,defender,move,stab,rolls", [c[1:] for c in TERA], ids=[c[0] for c in TERA])
+def test_a_terastallized_attacker_matches_the_reference(attacker, tera_type, defender, move, stab, rolls):
+    out = run(tera(attacker, tera_type), defender, move)
+    assert out["rolls"] == rolls
+    assert out["stab"] == stab
+
+
+PZ_ADAPT = {**side("porygon-z", "modest", spatk=252, spe=252), "ability": "adaptability"}
+PZ = {**side("porygon-z", "modest", spatk=252, spe=252), "ability": "analytic"}
+TRI_ATTACK = {"type": "normal", "power": 80, "damage_class": "special"}
+FLAMETHROWER = {"type": "fire", "power": 90, "damage_class": "special"}
+ADAPTABILITY = [
+    # id, attacker, Tera type, move, STAB, reference rolls (defender: Amoonguss)
+    ("adaptability, no tera, original type: 2x", PZ_ADAPT, None, TRI_ATTACK, 2,
+     [124, 126, 128, 130, 130, 132, 134, 136, 136, 138, 140, 142, 142, 144, 146, 148]),
+    ("adaptability, tera = original type: 2.25x", PZ_ADAPT, "normal", TRI_ATTACK, 2.25,
+     [139, 142, 144, 146, 146, 148, 151, 153, 153, 155, 157, 160, 160, 162, 164, 166]),
+    ("adaptability, tera fire, original-type move: 1.5x (not boosted)", PZ_ADAPT, "fire", TRI_ATTACK, 1.5,
+     [93, 94, 96, 97, 97, 99, 100, 102, 102, 103, 105, 106, 106, 108, 109, 111]),
+    ("adaptability, tera fire, fire move: 2x", PZ_ADAPT, "fire", FLAMETHROWER, 2,
+     [280, 284, 288, 292, 292, 296, 300, 304, 308, 312, 312, 316, 320, 324, 328, 332]),
+    ("adaptability, no tera, off-type move: no stab", PZ_ADAPT, None, FLAMETHROWER, 1,
+     [140, 142, 144, 146, 146, 148, 150, 152, 154, 156, 156, 158, 160, 162, 164, 166]),
+    ("other ability, tera = original type: 2x", PZ, "normal", TRI_ATTACK, 2,
+     [124, 126, 128, 130, 130, 132, 134, 136, 136, 138, 140, 142, 142, 144, 146, 148]),
+    ("other ability, tera fire, fire move: 1.5x", PZ, "fire", FLAMETHROWER, 1.5,
+     [210, 212, 216, 218, 218, 222, 224, 228, 230, 234, 234, 236, 240, 242, 246, 248]),
+]
+
+
+@pytest.mark.parametrize("attacker,tera_type,move,stab,rolls", [c[1:] for c in ADAPTABILITY],
+                         ids=[c[0] for c in ADAPTABILITY])
+def test_adaptability_with_and_without_tera_matches_the_reference(attacker, tera_type, move, stab, rolls):
+    out = run(tera(attacker, tera_type), AMOONGUSS, move)
+    assert out["rolls"] == rolls
+    assert out["stab"] == stab
+
+
+def test_a_terastallized_critical_spread_move_in_sun_matches_the_reference():
+    # reference (Doubles, Sun, isCrit, teraType Ground): Tera STAB stays after the random roll
+    out = run(tera(GARCHOMP, "ground"), HEATRAN, crit(EARTHQUAKE), field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [536, 536, 544, 552, 560, 568, 568, 576, 584, 592, 600, 600, 608, 616, 624, 632]
+
+
+@pytest.mark.parametrize("value", ["stellar", "Ground", "", 1, True])
+def test_an_unknown_tera_type_is_refused(value):
+    with pytest.raises(ValueError, match="tera_type"):
+        run(tera(GARCHOMP, value), HEATRAN, EARTHQUAKE)

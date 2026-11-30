@@ -15,10 +15,11 @@ Request:
     side = {"types": ["fire"], "ability": "blaze", "base_stats": {hp, atk, def, spatk, spdef, spe},
             "nature": {"increased": "atk" | None, "decreased": "spatk" | None},
             "evs": {hp..spe: 0-252, total <= 508}, "ivs": {hp..spe: 0-31},
-            "burned": false}                                # optional, read for the attacker only
+            "burned": false,                                # optional, read for the attacker only
+            "tera_type": "ground" | null}                   # optional, attacker only: one of the 18 types (STAB)
 Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
 HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1), the power used (Facade
-doubled when burned), type modifier, STAB, category. Only the
+doubled when burned), type modifier, STAB (Tera / Adaptability: 1, 1.5, 2 or 2.25), category. Only the
 mechanics the engine models (see damage_calc_v2).
 
 Team analysis (#19), team_summary / team_summary_json:
@@ -41,6 +42,8 @@ LEVEL = 50
 STATS = ("hp", "atk", "def", "spatk", "spdef", "spe")
 WEATHERS = (None, *WEATHER_MODIFIERS)
 MAX_EV, MAX_EV_TOTAL, MAX_IV = 252, 508, 31
+TERA_TYPES = ("normal", "fire", "water", "electric", "grass", "ice", "fighting", "poison", "ground", "flying",
+              "psychic", "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy")   # Stellar not modelled
 
 
 def nature_modifiers(nature):
@@ -100,7 +103,10 @@ def calculate(request):
     if weather not in WEATHERS:
         raise ValueError(f"field.weather must be one of {WEATHERS}, got {weather!r}")
     field = {"multiple_targets": multiple, "weather": weather}
-    attacker = {**_battler(request["attacker"], a_stats), "burned": burned}
+    tera_type = request["attacker"].get("tera_type")
+    if tera_type is not None and tera_type not in TERA_TYPES:
+        raise ValueError(f"attacker.tera_type must be null or one of the 18 types (Stellar not modelled), got {tera_type!r}")
+    attacker = {**_battler(request["attacker"], a_stats), "burned": burned, "tera_type": tera_type}
     r = calculate_damage(attacker, _battler(request["defender"], d_stats), move, chart, field)
     hp = d_stats["hp"]
     return {"attacker_stats": a_stats, "defender_stats": d_stats,

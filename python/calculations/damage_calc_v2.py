@@ -6,7 +6,7 @@
     3. weather                d * 1.5 / 0.5 for a Fire / Water move in sun, Water / Fire in rain, game rounding
     4. critical hit           floor(d * 1.5) when move["critical_hit"] is true
     5. random roll            floor(d * r / 100) for r = 85..100: the 16 rolls
-    6. STAB                   d * 1.5, game rounding (halves round down)
+    6. STAB                   d * 1.5 / 2 / 2.25, game rounding (halves round down); Tera and Adaptability (stab_modifier)
     7. type effectiveness     floor(d * multiplier); the defender's ability resistances / immunities are in it (type_calc)
     8. burn                   floor(d * 0.5) for a physical move of a burned attacker, except Guts and Facade
     9. at least 1 damage      unless the target is immune (multiplier 0)
@@ -24,6 +24,9 @@ that part has nothing to act on (stat stages: #65).
 
 Burn: attacker["burned"] is the caller's input. Guts and Facade react to any status in the game; only burn is
 modelled, so they act only on a burned attacker. The move's name (move["name"], optional) is read for Facade only.
+
+Tera: attacker["tera_type"] (optional) changes STAB only (stab_modifier). Not modelled: a Terastallized defender's
+type, Tera Blast's type / category, the 60 base-power floor for Tera-type moves, Stellar.
 
 Reference: @smogon/calc 0.10.0, Gen 9 (python/test/test_damage_reference.py). Modifiers not listed here are not modelled.
 """
