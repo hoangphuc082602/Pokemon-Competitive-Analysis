@@ -40,7 +40,8 @@ function render(r: CalcResult, a: SideInput, d: SideInput, mv: CalcMove) {
     ` (${r.min_percent}–${r.max_percent}% of ${displayName(d.form.form)}'s ${r.defender_stats.hp} HP) · `,
     el("strong", { textContent: koLabel(r) }));
   $("result-detail").textContent = `${displayName(a.form.form)} ${displayName(mv.name)} (${displayName(mv.type)}, ` +
-    `power ${mv.power}, ${r.category})${r.spread_modifier !== 1 ? ` · spread ×${r.spread_modifier}` : ""} · ` +
+    `power ${mv.power}, ${r.category})${r.spread_modifier !== 1 ? ` · spread ×${r.spread_modifier}` : ""}` +
+    `${r.crit_modifier !== 1 ? ` · critical hit ×${r.crit_modifier}` : ""} · ` +
     `type ×${r.type_modifier} · STAB ×${r.stab}`;
   const row = (who: string, s: Stats) =>
     el("tr", {}, el("th", { scope: "row", textContent: who }), ...STATS.map((k) => el("td", { className: "num", textContent: String(s[k]) })));
@@ -99,17 +100,24 @@ function savedTeamPicker(root: HTMLElement, master: CalcMaster, editor: PokemonE
 const notInData = (reg: CalcRegulation) =>
   `This Pokémon is not in the calculator data for ${reg.label} (not seen in its team usage): pick another regulation.`;
 
-/** Battle conditions under the sides (spread move, #60); `onChange` recalculates. */
+/** Battle conditions under the sides (spread move #60, critical hit #61); `onChange` recalculates. */
 function fieldInputs(onChange: () => void): () => CalcField {
-  const spread = el("input", { type: "checkbox" });
-  spread.addEventListener("change", (e) => {
-    e.stopPropagation();   // not an edit of a side
-    onChange();
-  });
+  const box = () => {
+    const input = el("input", { type: "checkbox" });
+    input.addEventListener("change", (e) => {
+      e.stopPropagation();   // not an edit of a side
+      onChange();
+    });
+    return input;
+  };
+  const spread = box(), crit = box();
   $("calc").append(el("div", { className: "filters calc-field" },
     el("label", {}, spread, " Spread move hitting more than one target (×0.75)"),
-    el("span", { className: "muted", textContent: "e.g. Earthquake or Heat Wave with two Pokémon in range; you choose: the move's targets are not checked." })));
-  return () => ({ multiple_targets: spread.checked });
+    el("span", { className: "muted", textContent: "e.g. Earthquake or Heat Wave with two Pokémon in range; you choose: the move's targets are not checked." })),
+    el("div", { className: "filters calc-field" },
+      el("label", {}, crit, " Critical hit (×1.5)"),
+      el("span", { className: "muted", textContent: "the damage if the hit is critical; the chance of one is not computed." })));
+  return () => ({ multiple_targets: spread.checked, critical_hit: crit.checked });
 }
 
 /** Regulation picker (#37), newest first: it sets the forms listed and the game whose learnsets are used. */

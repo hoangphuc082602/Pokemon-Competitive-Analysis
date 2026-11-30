@@ -85,6 +85,7 @@ export interface CalcResult {
   ohko_chance: number;
   two_hko_chance: number;
   spread_modifier: number;
+  crit_modifier: number;
   type_modifier: number;
   stab: number;
   category: string;
@@ -166,16 +167,19 @@ export function facadeSide(master: CalcMaster, s: SideInput) {
     nature: { increased: n?.increased ?? null, decreased: n?.decreased ?? null }, evs: s.evs, ivs: s.ivs };
 }
 
-/** Battle conditions the façade reads; `multiple_targets`: a spread move hitting more than one target (×0.75, #60). */
+/** Battle conditions the page asks for: `multiple_targets`, a spread move hitting more than one target (×0.75, #60);
+ * `critical_hit`, the hit is critical (×1.5, #61; sent with the move). */
 export interface CalcField {
   multiple_targets: boolean;
+  critical_hit: boolean;
 }
 
 /** The JSON request of calc_facade.calculate. */
 export function buildRequest(master: CalcMaster, attacker: SideInput, defender: SideInput, move: CalcMove,
-  field: CalcField = { multiple_targets: false }) {
+  field: CalcField = { multiple_targets: false, critical_hit: false }) {
   return { attacker: facadeSide(master, attacker), defender: facadeSide(master, defender),
-    move: { type: move.type, power: move.power, damage_class: move.damage_class }, type_chart: master.type_chart,
+    move: { type: move.type, power: move.power, damage_class: move.damage_class, critical_hit: field.critical_hit },
+    type_chart: master.type_chart,
     field: { multiple_targets: field.multiple_targets } };
 }
 
