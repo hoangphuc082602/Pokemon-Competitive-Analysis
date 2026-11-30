@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 
-from python.recommendation.scorer import ComponentTables, recommend
+from python.recommendation.scorer import SWAP_THRESHOLD, ComponentTables, recommend, suggest_swaps, unscored_members
 
 _loaded: dict = {}          # (regulation, band) -> (ComponentTables, weights)
 
@@ -31,14 +31,32 @@ def load_dataset_json(payload: str) -> str:
     return json.dumps({"regulation": reg, "rating_band": band, "candidates": len(cell.candidates) if cell else 0})
 
 
-def recommend_json(request: str) -> str:
-    """{regulation, rating_band, team: [[species_id, poke_id | null]], k} -> {candidates: [...]}, each candidate with
-    its score, per-component contributions and usage / lift / matchup with n (python.recommendation.scorer)."""
-    r = json.loads(request)
+def _request(r: dict):
+    """(tables, weights, team) of a request on a loaded dataset."""
     key = (r["regulation"], r["rating_band"])
     if key not in _loaded:
         raise KeyError(f"dataset {key[0]} / {key[1]} not loaded")
     tables, weights = _loaded[key]
-    team = [(int(s), None if p is None else int(p)) for s, p in r["team"]]
-    cands = recommend(team, key[0], key[1], r.get("k"), tables=tables, weights=weights)
+    return tables, weights, [(int(s), None if p is None else int(p)) for s, p in r["team"]]
+
+
+def recommend_json(request: str) -> str:
+    """{regulation, rating_band, team: [[species_id, poke_id | null]], k} -> {candidates: [...]}, each candidate with
+    its score, per-component contributions and usage / lift / matchup with n (python.recommendation.scorer)."""
+    r = json.loads(request)
+    tables, weights, team = _request(r)
+    cands = recommend(team, r["regulation"], r["rating_band"], r.get("k"), tables=tables, weights=weights)
     return json.dumps({"candidates": [asdict(c) for c in cands]}, allow_nan=False)
+
+
+def suggest_swaps_json(request: str) -> str:
+    """{regulation, rating_band, team, threshold?} -> {threshold, swaps: [{member_out, candidate_in, gain}], unscored}
+    (#57): suggest_swaps with the scorer's SWAP_THRESHOLD unless one is given; unscored = members never swapped out
+    because they have no score in the cell."""
+    r = json.loads(request)
+    tables, weights, team = _request(r)
+    threshold = float(r.get("threshold", SWAP_THRESHOLD))
+    swaps = suggest_swaps(team, r["regulation"], r["rating_band"], threshold, tables=tables, weights=weights)
+    unscored = unscored_members(team, r["regulation"], r["rating_band"], tables=tables)
+    return json.dumps({"threshold": threshold, "swaps": [asdict(s) for s in swaps], "unscored": [list(m) for m in unscored]},
+                      allow_nan=False)

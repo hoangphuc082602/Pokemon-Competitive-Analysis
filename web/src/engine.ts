@@ -19,7 +19,7 @@ import recFacade from "../../python/recommendation/recommend_facade.py?raw";
 import scorer from "../../python/recommendation/scorer.py?raw";
 import teamGaps from "../../python/recommendation/team_gaps.py?raw";
 import type { CalcResult } from "./calc";
-import type { Candidate, RecommendRequest } from "./recommend";
+import type { Candidate, RecommendRequest, SwapRequest, SwapResult } from "./recommend";
 import type { TeamSummary } from "./team-analysis";
 
 export const PYODIDE_VERSION = "0.26.4";   // Python 3.12, as CI
@@ -62,6 +62,8 @@ export interface Engine {
   loadRecommendation(fileJson: string): void;
   /** recommend_facade.recommend_json (#56): the hybrid scorer's candidates, best first. */
   recommend(request: RecommendRequest): Candidate[];
+  /** recommend_facade.suggest_swaps_json (#57): member swaps of a full team. */
+  suggestSwaps(request: SwapRequest): SwapResult;
   /** Seconds from the start of the download to the façade being importable. */
   seconds: number;
   /** Bytes transferred for Pyodide's own files (0 when the browser does not report it, e.g. from cache). */
@@ -88,11 +90,12 @@ export function loadEngine(): Promise<Engine> {
       py.FS.mkdirTree(`${HOME}/${path.slice(0, path.lastIndexOf("/"))}`);
       py.FS.writeFile(`${HOME}/${path}`, source);
     }
-    py.runPython(`import sys\nsys.path.insert(0, "${HOME}")\nfrom python.calculations.calc_facade import calculate_json, team_summary_json\nfrom python.recommendation.recommend_facade import load_dataset_json, recommend_json`);
+    py.runPython(`import sys\nsys.path.insert(0, "${HOME}")\nfrom python.calculations.calc_facade import calculate_json, team_summary_json\nfrom python.recommendation.recommend_facade import load_dataset_json, recommend_json, suggest_swaps_json`);
     const calculateJson = py.globals.get("calculate_json");
     const teamSummaryJson = py.globals.get("team_summary_json");
     const loadDatasetJson = py.globals.get("load_dataset_json");
     const recommendJson = py.globals.get("recommend_json");
+    const suggestSwapsJson = py.globals.get("suggest_swaps_json");
     const bytes = performance.getEntriesByType("resource")
       .filter((e) => e.name.startsWith(PYODIDE_URL))
       .reduce((t, e) => t + ((e as PerformanceResourceTiming).transferSize || 0), 0);
@@ -102,6 +105,7 @@ export function loadEngine(): Promise<Engine> {
       loadRecommendation: (fileJson: string) => { loadDatasetJson(fileJson); },
       recommend: (request: RecommendRequest) =>
         (JSON.parse(recommendJson(JSON.stringify(request))) as { candidates: Candidate[] }).candidates,
+      suggestSwaps: (request: SwapRequest) => JSON.parse(suggestSwapsJson(JSON.stringify(request))) as SwapResult,
       seconds: (performance.now() - t0) / 1000,
       bytes,
     };

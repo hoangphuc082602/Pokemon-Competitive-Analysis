@@ -50,6 +50,24 @@ export interface Candidate {
   };
 }
 
+/** recommend_facade.suggest_swaps_json (#57): threshold omitted = the scorer's SWAP_THRESHOLD. */
+export interface SwapRequest {
+  regulation: string;
+  rating_band: string;
+  team: [number, number | null][];
+  threshold?: number;
+}
+
+/** python.recommendation.scorer.Swap as JSON: member_out scored with the other members, candidate_in the best other
+ *  candidate for that slot, gain = the score difference (> threshold). */
+export interface Swap { member_out: Candidate; candidate_in: Candidate; gain: number }
+
+export interface SwapResult {
+  threshold: number;
+  swaps: Swap[];                          // largest gain first
+  unscored: [number, number | null][];    // members with no score in the cell (n < min_n or unknown): never swapped out
+}
+
 /** How the file's weights were chosen, for the panel: frozen after the grid search (#55) or placeholders. The role /
  *  type-gap component of the evaluated hybrid has no data on the page, so it is not applied here. */
 export function weightsNote(f: RecommendationFile): string {

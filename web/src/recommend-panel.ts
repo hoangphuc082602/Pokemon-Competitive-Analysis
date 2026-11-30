@@ -1,7 +1,8 @@
 // Recommendations section of the team page (#56): ranked candidates for the next slot from the hybrid scorer
 // (python/recommendation/scorer.py through Pyodide), each with its usage / lift / meta matchup contribution and n.
 // The engine and the dataset are downloaded only when the visitor asks; after that the list follows every edit.
-// DOM only; logic in recommend.ts. The scorer is passed in (loadScorer) so the panel is tested without Pyodide.
+// With a full team, a member swap (#57) is flagged when a member's best replacement scores more than the scorer's
+// threshold higher, with both explanations. DOM only; logic in recommend.ts. The scorer is passed in (loadScorer) so the panel is tested without Pyodide.
 import { displayName, type CalcForm, type CalcMaster } from "./calc";
 import { BAND_LABEL, type Manifest } from "./data";
 import { pythonErrorMessage } from "./engine";
@@ -9,6 +10,7 @@ import { el } from "./pokemon-editor";
 import {
   candidateLabel, formToAdd, parseRecommendationFile, recommendationBands, recommendationEntry, recommendationRegulations,
   scorerTeam, signed, speciesName, SUGGESTIONS, visibleCandidates, weightsNote, type Candidate, type RecommendationFile, type RecommendRequest,
+  type SwapRequest, type SwapResult,
 } from "./recommend";
 import { MAX_MEMBERS, type Team } from "./team";
 
@@ -17,6 +19,7 @@ const DEBOUNCE_MS = 250;
 export interface Scorer {
   loadRecommendation(fileJson: string): void;
   recommend(request: RecommendRequest): Candidate[];
+  suggestSwaps(request: SwapRequest): SwapResult;
   seconds: number;
   bytes: number;
 }
@@ -34,7 +37,8 @@ export interface RecommendDeps {
 const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
 const int = (x: number) => x.toLocaleString("en-US");
 
-function candidateItem(file: RecommendationFile, c: Candidate, rank: number, team: Team, add: HTMLButtonElement) {
+/** The component table of a candidate: contribution, value and evidence (with n) of each component. */
+function explanation(file: RecommendationFile, c: Candidate, team: Team) {
   const name = (id: number) => speciesName(file, id);
   const minN = file.min_n;
   const lifts = c.lift.pairs.filter((p) => p.n >= minN);
@@ -52,9 +56,7 @@ function candidateItem(file: RecommendationFile, c: Candidate, rank: number, tea
       `coverage ${pct(c.matchup.coverage)} of their usage`
     : `no opponent of the ${total} most-used with ≥ ${minN} battles`)
     + (c.matchup.missing.length ? `; missing data: ${c.matchup.missing.map(name).join(", ")}` : "");
-  return el("li", { className: "candidate" },
-    el("h3", {}, `${rank}. ${candidateLabel(file, c)} `, el("span", { className: "muted", textContent: `score ${c.score.toFixed(3)}` })),
-    el("div", { className: "table-scroll" }, el("table", {},
+  return el("div", { className: "table-scroll" }, el("table", {},
       el("thead", {}, el("tr", {}, ...["Component", "Contribution", "Value", "Evidence"]
         .map((h, i) => el("th", { scope: "col", className: i === 1 || i === 2 ? "num" : "", textContent: h })))),
       el("tbody", {},
@@ -62,8 +64,33 @@ function candidateItem(file: RecommendationFile, c: Candidate, rank: number, tea
           `${int(c.usage.appearances)} of ${int(c.usage.n)} player-battles (n = ${int(c.usage.appearances)})`),
         row("Lift with your members", c.contributions.lift, signed(c.lift.value), liftDetail),
         row("Meta matchup", c.contributions.matchup, c.matchup.value === null ? "no data" : signed(c.matchup.value),
-          matchupDetail + (c.matchup.low_coverage ? " — low coverage" : ""), c.matchup.low_coverage ? "down" : "")))),
-    el("div", { className: "team-actions" }, add));
+          matchupDetail + (c.matchup.low_coverage ? " — low coverage" : ""), c.matchup.low_coverage ? "down" : ""))));
+}
+
+function candidateItem(file: RecommendationFile, c: Candidate, rank: number, team: Team, add: HTMLButtonElement) {
+  return el("li", { className: "candidate" },
+    el("h3", {}, `${rank}. ${candidateLabel(file, c)} `, el("span", { className: "muted", textContent: `score ${c.score.toFixed(3)}` })),
+    explanation(file, c, team), el("div", { className: "team-actions" }, add));
+}
+
+/** The member swaps of a full team (#57), or "no swap suggested"; members without a score are named. */
+function swapItems(file: RecommendationFile, result: SwapResult, unseen: string[], team: Team): HTMLElement[] {
+  const unscored = [...new Set([...result.unscored.map(([s]) => speciesName(file, s)), ...unseen.map(displayName)])];
+  const note = unscored.length
+    ? ` Not scored (n < ${file.min_n} in this regulation and band, or not seen): ${unscored.join(", ")}.` : "";
+  if (result.swaps.length === 0) {
+    return [el("p", { className: "muted",
+      textContent: `No swap suggested: no member's best replacement scores more than ${signed(result.threshold)} higher.${note}` })];
+  }
+  return [...result.swaps.map((s) => {
+    const out = candidateLabel(file, s.member_out), into = candidateLabel(file, s.candidate_in);
+    return el("div", { className: "swap" },
+      el("h3", { textContent: `Swap ${out} out for ${into}: score ${signed(s.gain)} (threshold ${signed(result.threshold)})` }),
+      el("h4", { textContent: `Out: ${out}, score ${s.member_out.score.toFixed(3)} with the other members` }),
+      explanation(file, s.member_out, team),
+      el("h4", { textContent: `In: ${into}, score ${s.candidate_in.score.toFixed(3)} in the same slot` }),
+      explanation(file, s.candidate_in, team));
+  }), ...(note ? [el("p", { className: "muted", textContent: note.trim() })] : [])];
 }
 
 /** Mounts the section; returns the function the team panel calls with the team shown. */
@@ -82,9 +109,10 @@ export function mountRecommendations(root: HTMLElement, deps: RecommendDeps): (t
     textContent: "Runs the project's Python recommender in the browser (Pyodide, about 5.6 MB on the first use, shared with " +
       "the team analysis, then cached) on this regulation and band's component tables." });
   const context = el("p", { className: "context" });
+  const swaps = el("div", { className: "swaps" });
   const out = el("ol", { className: "candidates" });
   root.append(el("div", { className: "filters" }, el("label", {}, "Regulation", regSelect), el("label", {}, "Rating band", bandSelect)),
-    el("div", { className: "team-actions" }, start), status, context, out);
+    el("div", { className: "team-actions" }, start), status, context, swaps, out);
 
   let scorer: Scorer | null = null;
   let file: RecommendationFile | null = null;
@@ -110,8 +138,14 @@ export function mountRecommendations(root: HTMLElement, deps: RecommendDeps): (t
     const f = file;
     const { team: members, unseen } = scorerTeam(f, master, team);
     let cands: Candidate[];
+    const cell = { regulation: f.regulation, rating_band: f.rating_band, team: members };
+    try {   // a swap error never hides the candidates
+      swaps.replaceChildren(...(team.members.length >= MAX_MEMBERS ? swapItems(f, scorer.suggestSwaps(cell), unseen, team) : []));
+    } catch (e) {
+      swaps.replaceChildren(el("p", { className: "down", textContent: `No member swap for this team: ${pythonErrorMessage(e)}` }));
+    }
     try {
-      cands = visibleCandidates(scorer.recommend({ regulation: f.regulation, rating_band: f.rating_band, team: members, k: SUGGESTIONS }), f.min_n);
+      cands = visibleCandidates(scorer.recommend({ ...cell, k: SUGGESTIONS }), f.min_n);
     } catch (e) {
       out.replaceChildren(el("li", { className: "down", textContent: `The recommender refused this team: ${pythonErrorMessage(e)}` }));
       return;

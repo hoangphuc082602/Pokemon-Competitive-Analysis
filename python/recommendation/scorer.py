@@ -41,6 +41,7 @@ TOP_META = 20
 MIN_MATCHUP_COVERAGE = 0.5
 WEIGHTS = MappingProxyType({"usage": 1.0, "lift": 0.1, "matchup": 1.0, "gaps": 0.05})   # placeholders, not tuned; read-only
 COMPONENTS = ("usage", "lift", "matchup", "gaps")
+SWAP_THRESHOLD = 0.05     # score gain a member swap must exceed (#57); a placeholder, not tuned
 GAPS_CACHE = 4096         # distinct team gaps of a cell whose candidate values are kept
 
 
@@ -269,13 +270,55 @@ def recommend(team, regulation: str, band: str, k: int | None = 10, *, tables: C
               weights=WEIGHTS) -> list:
     """The k best candidates (all when k is None) with their per-component scores and n. An unknown
     regulation or band gives []."""
-    cell, taken, gaps, scored = _scored(team, regulation, band, tables, weights)
+    s = _scored(team, regulation, band, tables, weights)
+    return [_candidate(s, row, weights) for row in (s.rows if k is None else s.rows[:k])]
+
+
+def _candidate(s: _Scored, row, weights) -> Candidate:
+    _, m, a, lift = row
+    cell = s.cell
+    pairs = [PairLift(t, *cell.lift[m[0]][t]) for t in sorted(s.taken) if t in cell.lift.get(m[0], {})]
+    matchup = cell.matchup_of(m[0])
+    cover = None if s.gaps is None else s.gaps.cover_of(*m)
+    contributions = _contributions(a / cell.n, lift, matchup.value, None if cover is None else cover.value, weights)
+    return Candidate(m[0], m[1], sum(contributions.values()), contributions,
+                     Usage(a / cell.n, a, cell.n), Lift(lift, pairs), matchup, cover)
+
+
+@dataclass(frozen=True)
+class Swap:
+    member_out: Candidate     # the member, scored as a completion of the other members
+    candidate_in: Candidate   # the best other candidate for the same slot
+    gain: float               # candidate_in.score - member_out.score (> the threshold)
+
+
+def suggest_swaps(team, regulation: str, band: str, threshold: float = SWAP_THRESHOLD, *, tables: ComponentTables,
+                  weights=WEIGHTS) -> list:
+    """Swaps worth suggesting, largest gain first (#57). For each member m: drop m, rank the completions of the other
+    members (recommend's candidates and order, so the species clause holds against them), and compare m's own score
+    there with the best candidate other than m; a swap only when the gain is > threshold. A member that is not a
+    candidate of the cell (n < MIN_N appearances, unknown in the cell, or its species twice on the team) has no
+    score and is never swapped out: unscored_members() lists them. No separate metric: the completion it reuses
+    is the one the leave-one-out evaluation measures."""
     out = []
-    for _, m, a, lift in scored if k is None else scored[:k]:
-        pairs = [PairLift(s, *cell.lift[m[0]][s]) for s in sorted(taken) if s in cell.lift.get(m[0], {})]
-        matchup = cell.matchup_of(m[0])
-        cover = None if gaps is None else gaps.cover_of(*m)
-        contributions = _contributions(a / cell.n, lift, matchup.value, None if cover is None else cover.value, weights)
-        out.append(Candidate(m[0], m[1], sum(contributions.values()), contributions,
-                             Usage(a / cell.n, a, cell.n), Lift(lift, pairs), matchup, cover))
+    for i, m in enumerate(team):
+        member = (int(m[0]), _opt_int(m[1]))
+        s = _scored(team[:i] + team[i + 1:], regulation, band, tables, weights)
+        own = next((r for r in s.rows if r[1] == member), None)
+        best = next((r for r in s.rows if r[1] != member), None)
+        if own is None or best is None or best[0] - own[0] <= threshold:
+            continue
+        a, b = _candidate(s, own, weights), _candidate(s, best, weights)
+        out.append(Swap(a, b, b.score - a.score))
+    out.sort(key=lambda w: -w.gain)
     return out
+
+
+def unscored_members(team, regulation: str, band: str, *, tables: ComponentTables) -> list:
+    """Members suggest_swaps never swaps out: not a candidate of the cell (n < MIN_N appearances or unknown in it), or
+    their species is on the team twice (the species clause leaves them no slot)."""
+    cell = tables.cells.get((regulation, band))
+    known = set() if cell is None else {m for m, _ in cell.candidates}
+    members = [(int(s), _opt_int(p)) for s, p in team]
+    species = [m[0] for m in members]
+    return [m for m in members if m not in known or species.count(m[0]) > 1]
