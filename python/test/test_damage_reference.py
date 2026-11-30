@@ -114,3 +114,60 @@ def test_the_spread_modifier_is_rounded_before_the_random_roll():
     # Applying 0.75 last instead: 71 -> roll 60 -> STAB 90 -> x4 = 360 -> 270.
     out = run(GARCHOMP, HEATRAN, EARTHQUAKE, field={"multiple_targets": True})
     assert out["min_damage"] == 268
+
+
+# ---- Critical hit (#61): floor(x1.5) after the spread modifier, before the random roll ----
+# Reference: the same calculator with Move(..., {isCrit: true}); Singles unless stated.
+CRIT = [
+    ("garchomp earthquake vs heatran: stab, 4x", GARCHOMP, HEATRAN, EARTHQUAKE,
+     [540, 544, 552, 556, 564, 568, 576, 580, 588, 592, 600, 604, 612, 616, 624, 636]),
+    ("flutter mane moonblast vs garchomp: stab, 2x", FLUTTER, GARCHOMP_DEF, MOONBLAST,
+     [314, 318, 320, 326, 330, 332, 336, 342, 344, 348, 350, 356, 360, 362, 366, 372]),
+    ("rillaboom wood hammer vs incineroar: stab, 0.5x", RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER,
+     [80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 90, 92, 93, 93, 95]),
+    ("incineroar body slam vs amoonguss: no stab, 1x", INCINEROAR, AMOONGUSS, BODY_SLAM,
+     [49, 49, 50, 51, 51, 52, 52, 53, 53, 54, 55, 55, 56, 56, 57, 58]),
+]
+
+
+def crit(move):
+    return {**move, "critical_hit": True}
+
+
+@pytest.mark.parametrize("attacker,defender,move,rolls", [c[1:] for c in CRIT], ids=[c[0] for c in CRIT])
+def test_a_critical_hit_matches_the_reference(attacker, defender, move, rolls):
+    out = run(attacker, defender, crit(move))
+    assert out["rolls"] == rolls
+    assert out["crit_modifier"] == 1.5
+
+
+def test_a_critical_spread_move_matches_the_reference():
+    # reference (Doubles, isCrit): both modifiers apply, spread first
+    cases = [(GARCHOMP, HEATRAN, EARTHQUAKE,
+              [400, 400, 408, 412, 420, 424, 424, 432, 436, 444, 448, 448, 456, 460, 468, 472]),
+             (FLUTTER, GARCHOMP_DEF, DAZZLING_GLEAM,
+              [198, 200, 200, 204, 206, 210, 210, 212, 216, 218, 222, 222, 224, 228, 230, 234])]
+    for attacker, defender, move, rolls in cases:
+        out = run(attacker, defender, crit(move), field={"multiple_targets": True})
+        assert out["rolls"] == rolls
+        assert (out["spread_modifier"], out["crit_modifier"]) == (0.75, 1.5)
+
+
+def test_a_hit_that_is_not_critical_is_not_boosted():
+    rolls = SINGLE_TARGET[0][4]
+    for move in (EARTHQUAKE, {**EARTHQUAKE, "critical_hit": False}):
+        out = run(GARCHOMP, HEATRAN, move)
+        assert out["rolls"] == rolls and out["crit_modifier"] == 1
+
+
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_a_non_boolean_critical_hit_is_refused(value):
+    with pytest.raises(ValueError, match="critical_hit"):
+        run(GARCHOMP, HEATRAN, {**EARTHQUAKE, "critical_hit": value})
+
+
+def test_the_crit_modifier_is_rounded_before_the_random_roll():
+    # Earthquake vs Heatran: base damage 71 -> crit 106.5 -> 106; roll 87: 92 -> STAB 138 -> x4 = 552.
+    # Applying 1.5 after the roll instead: 71 -> roll 61 -> crit 91 -> STAB 136 -> x4 = 544.
+    out = run(GARCHOMP, HEATRAN, crit(EARTHQUAKE))
+    assert out["rolls"][2] == 552
