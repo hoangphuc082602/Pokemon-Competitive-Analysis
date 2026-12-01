@@ -109,6 +109,9 @@ TABLE_COLUMNS: dict[str, list[str]] = {
     "battle_status": ["battle_id", "turn_no", "username", "pokemon_name", "species", "status_code"],
     "battle_ability": ["battle_id", "turn_no", "username", "pokemon_name", "species", "ability_name"],
     "battle_tera": ["battle_id", "turn_no", "username", "pokemon_name", "species", "tera_type"],
+    "battle_item": [
+        "battle_id", "turn_no", "username", "pokemon_name", "species", "item_name", "event_type", "source",
+    ],
     "battle_field_state": [
         "battle_id", "turn_no",
         "p1_left", "p1_right", "p2_left", "p2_right",
@@ -178,6 +181,11 @@ TABLE_DTYPES: dict[str, dict[str, str]] = {
     "battle_tera": {
         "battle_id": "string", "turn_no": "Int16",
         "username": "string", "pokemon_name": "string", "species": "string", "tera_type": "string",
+    },
+    "battle_item": {
+        "battle_id": "string", "turn_no": "Int16",
+        "username": "string", "pokemon_name": "string", "species": "string",
+        "item_name": "string", "event_type": "string", "source": "string",
     },
     "battle_field_state": {
         "battle_id": "string", "turn_no": "Int16",

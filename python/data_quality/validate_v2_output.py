@@ -17,7 +17,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 SPECIES_TABLES = ["battle_leads", "battle_switch", "battle_move", "battle_faint",
-                  "battle_status", "battle_ability", "battle_tera"]
+                  "battle_status", "battle_ability", "battle_tera", "battle_item"]
 
 
 def species_stats(path: Path) -> dict:
