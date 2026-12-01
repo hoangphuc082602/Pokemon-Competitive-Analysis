@@ -42,7 +42,7 @@ export interface CalcMove {
   damage_class: "physical" | "special";
 }
 
-/** A holdable battle item (team builder; the damage engine does not model items). */
+/** A holdable battle item (team builder and calculator; the damage engine models a few: see calc_facade, #66). */
 export interface CalcItem {
   name: string;
   category: string;
@@ -93,8 +93,12 @@ export interface CalcResult {
   /** Stat stages applied to the attack / defence stat the move uses (0 where a critical hit ignores them, #65). */
   attack_stage: number;
   defense_stage: number;
-  /** The power the engine used (Facade doubled when burned). */
+  /** The power the engine used (after Facade and the base-power modifiers). */
   power: number;
+  /** Items / abilities that changed the power, in the game's order (e.g. "technician", "silk-scarf", #66). */
+  power_modifiers: string[];
+  /** Items / abilities that changed the final damage (e.g. "multiscale", "roseli-berry", #66). */
+  final_modifiers: string[];
   type_modifier: number;
   stab: number;
   category: string;
@@ -202,13 +206,15 @@ export type CalcTeraType = (typeof CALC_TERA_TYPES)[number];
 /** Weather the façade models: sun / rain change Fire and Water moves (×1.5 / ×0.5); null is none. */
 export type CalcWeather = "sun" | "rain" | null;
 
-/** The JSON request of calc_facade.calculate. */
+/** The JSON request of calc_facade.calculate. `items`: each side's held item ("" = none; the engine acts on the
+ * items it models only, #66). */
 export function buildRequest(master: CalcMaster, attacker: SideInput, defender: SideInput, move: CalcMove,
   field: CalcField = { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null,
-    attacker_stages: { atk: 0, spatk: 0 }, defender_stages: { def: 0, spdef: 0 } }) {
+    attacker_stages: { atk: 0, spatk: 0 }, defender_stages: { def: 0, spdef: 0 } },
+  items: { attacker: string; defender: string } = { attacker: "", defender: "" }) {
   return { attacker: { ...facadeSide(master, attacker), burned: field.attacker_burned,
-    tera_type: field.attacker_tera, boosts: { ...field.attacker_stages } },
-    defender: { ...facadeSide(master, defender), boosts: { ...field.defender_stages } },
+    tera_type: field.attacker_tera, boosts: { ...field.attacker_stages }, item: items.attacker },
+    defender: { ...facadeSide(master, defender), boosts: { ...field.defender_stages }, item: items.defender },
     move: { name: move.name, type: move.type, power: move.power, damage_class: move.damage_class,
       critical_hit: field.critical_hit },
     type_chart: master.type_chart,

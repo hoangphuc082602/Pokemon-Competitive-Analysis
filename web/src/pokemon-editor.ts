@@ -57,7 +57,7 @@ export interface EditorOptions {
   preferred?: string;
   /** 0 = no move (defender), 1 = one required move (attacker), more = optional slots with a blank (team). */
   moveSlots: number;
-  /** Shows an item control (team builder); the damage engine does not model items. */
+  /** Shows an item control (team builder, calculator: the damage engine models a few items, #66). */
   withItem?: boolean;
   /** Shows a Tera type control (team builder, #41): the type list given, plus "not chosen"; not used by the engine. */
   teraTypes?: readonly string[];

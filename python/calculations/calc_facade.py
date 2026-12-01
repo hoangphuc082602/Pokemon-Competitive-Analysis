@@ -17,11 +17,12 @@ Request:
             "evs": {hp..spe: 0-252, total <= 508}, "ivs": {hp..spe: 0-31},
             "burned": false,                                # optional, read for the attacker only
             "boosts": {"atk": 1, "def": 0, "spatk": 0, "spdef": -1},   # optional stat stages, -6..+6 each
-            "tera_type": "ground" | null}                   # optional, attacker only: one of the 18 types (STAB)
+            "tera_type": "ground" | null,                   # optional, attacker only: one of the 18 types (STAB)
+            "item": "charcoal" | null}                      # optional held item (PokéAPI slug; see damage_calc_v2)
 Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
 HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1),
-the attack / defence stages applied (0 where a critical hit ignores them), the power used (Facade
-doubled when burned), type modifier, STAB (Tera / Adaptability: 1, 1.5, 2 or 2.25), category. Only the
+the attack / defence stages applied (0 where a critical hit ignores them), the power used (after Facade and
+the base-power modifiers), the items / abilities that changed the power (power_modifiers) and the final damage (final_modifiers), type modifier, STAB (Tera / Adaptability: 1, 1.5, 2 or 2.25), category. Only the
 mechanics the engine models (see damage_calc_v2).
 
 Team analysis (#19), team_summary / team_summary_json:
@@ -90,9 +91,17 @@ def stat_boosts(side, name):
     return {s: boosts.get(s, 0) for s in STAGE_STATS}
 
 
-def _battler(side, stats):
+def held_item(side, name):
+    """side["item"] checked: a string (PokéAPI slug) or null / missing = no item."""
+    item = side.get("item")
+    if item is not None and not isinstance(item, str):
+        raise ValueError(f"{name}.item must be a string or null, got {item!r}")
+    return item or ""
+
+
+def _battler(side, stats, name="side"):
     return {"types": [str(t).lower() for t in side["types"] if t], "ability": side.get("ability") or "",
-            "level": LEVEL, "stats": stats}
+            "item": held_item(side, name), "level": LEVEL, "stats": stats}
 
 
 def calculate(request):
@@ -119,9 +128,9 @@ def calculate(request):
     tera_type = request["attacker"].get("tera_type")
     if tera_type is not None and tera_type not in TERA_TYPES:
         raise ValueError(f"attacker.tera_type must be null or one of the 18 types (Stellar not modelled), got {tera_type!r}")
-    attacker = {**_battler(request["attacker"], a_stats), "burned": burned, "tera_type": tera_type,
+    attacker = {**_battler(request["attacker"], a_stats, "attacker"), "burned": burned, "tera_type": tera_type,
                 "boosts": stat_boosts(request["attacker"], "attacker")}
-    defender = {**_battler(request["defender"], d_stats), "boosts": stat_boosts(request["defender"], "defender")}
+    defender = {**_battler(request["defender"], d_stats, "defender"), "boosts": stat_boosts(request["defender"], "defender")}
     r = calculate_damage(attacker, defender, move, chart, field)
     hp = d_stats["hp"]
     return {"attacker_stats": a_stats, "defender_stats": d_stats,
@@ -131,7 +140,8 @@ def calculate(request):
             "spread_modifier": r["spread_modifier"], "crit_modifier": r["crit_modifier"],
             "weather_modifier": r["weather_modifier"], "burn_modifier": r["burn_modifier"], "guts_modifier": r["guts_modifier"],
             "attack_stage": r["attack_stage"], "defense_stage": r["defense_stage"],
-            "power": r["power"],
+            "power": r["power"], "power_modifiers": r["power_modifiers"],
+            "final_modifiers": r["final_modifiers"],
             "type_modifier": r["type_modifier"], "stab": r["stab"],
             "category": r["category"]}
 
