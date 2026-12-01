@@ -120,6 +120,18 @@ Notes:
   together, as in the partner table. The games of a best-of-three are not independent. Turns are never a unit of count: a minimum
   number of turns together T only filters incidental pairs, and T is chosen from the observed distribution. Known gaps:
   Illusion shows the disguise, and a Pokémon revived by Revival Blessing stays off the field after its first faint.
+- **Duo matchup** (#69, `duo_stats --matchups`, T = 2, K = 20 set from the observed distribution): a candidate species c *faces*
+  an opposing duo (a, b) in a player-battle when c is on the field at at least T turn starts at which (a, b) is on the field
+  together. Counted once per player-battle, in c's player's band; `win_rate` = c's side won. c may be one of the duo's own
+  species (mirror rows are kept). `expected_win_rate` is the log5 of `species_win_rate` (player-battles with c on the field at
+  at least T turn starts, same regulation and band: the same survival condition as the observation) and `duo_win_rate`
+  (player-battles with (a, b) as a duo, same regulation, every band), as for the team matchup; rows with n < 100 are dropped.
+  The K duos of a regulation x band are the most frequent duos **fielded by that band's players** (`duo_battles`, n >= 100);
+  fewer when fewer pass. The duo matchup also has a pooled band **`1400_plus`** = `1400_1499` + `1500_plus` (two disjoint bands,
+  each player-battle once; never added to `all`, which already holds them): the high-level population when each high band alone
+  has too few rows with n >= 100.
+  This is about species on the field, not about who did what: the partners on both sides and the players' choices are mixed in,
+  so a positive `win_rate_vs_expected` is an association, not proof of a counter.
 
 ## 4. Rating filter
 
