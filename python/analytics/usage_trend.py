@@ -1,6 +1,6 @@
 """Monthly usage trend per regulation (definitions: Metrics.md): pokemon_usage_monthly + regulation_monthly_totals.
 
-    python -m python.analytics.usage_trend --output-dir data/output_v21 --species Incineroar
+    python -m python.analytics.usage_trend --output-dir data/output --species Incineroar
 
 Same population as pokemon_usage (completed VGC battles, one row per team). The month is the UTC month of
 battle.upload_time, i.e. when the replay was uploaded, which is close to but not exactly when it was played.
@@ -96,7 +96,7 @@ def species_trend(usage: pd.DataFrame, species: str, regulation: str, band: str 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--output-dir", type=Path, default=Path("data/output_v21"))
+    ap.add_argument("--output-dir", type=Path, default=Path("data/output"))
     ap.add_argument("--map", type=Path, default=Path("data/mapping/pokemon_name_map.csv"))
     ap.add_argument("--out", type=Path, default=Path("data/aggregates"))
     ap.add_argument("--species", default="Incineroar")

@@ -1,6 +1,6 @@
 """Tera aggregates: pokemon_tera_summary + pokemon_tera_types (definitions: Metrics.md).
 
-    python -m python.analytics.tera_stats --output-dir data/output_v21
+    python -m python.analytics.tera_stats --output-dir data/output
 
 Population: the same completed VGC battles as pokemon_usage. A Tera event is attributed to the player who owns
 the Pokemon (battle_tera.username) and counted once per player and battle. Denominators come from
@@ -108,7 +108,7 @@ def top_tera(summary: pd.DataFrame, types: pd.DataFrame, regulation: str, band: 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--output-dir", type=Path, default=Path("data/output_v21"))
+    ap.add_argument("--output-dir", type=Path, default=Path("data/output"))
     ap.add_argument("--usage", type=Path, default=Path("data/aggregates/pokemon_usage_stats.parquet"))
     ap.add_argument("--map", type=Path, default=Path("data/mapping/pokemon_name_map.csv"))
     ap.add_argument("--out", type=Path, default=Path("data/aggregates"))
