@@ -184,6 +184,18 @@ class BattleAbilityRecord:
 
 
 @dataclass
+class BattleItemRecord:
+    battle_id: str = ""
+    turn_no: int = 0
+    pokemon_name: str = ""
+    species: str = ""             # real species/form from |switch| details (pokemon_name is the nickname)
+    username: str = ""            # owner of the Pokemon holding the item
+    item_name: str = ""
+    event_type: str = ""          # REVEALED | CONSUMED | REMOVED | GAINED
+    source: str = ""              # the [from] text ('move: Knock Off', 'ability: Frisk', 'stealeat', ...) or ''
+
+
+@dataclass
 class BattleTeraRecord:
     battle_id: str = ""
     turn_no: int = 0
@@ -220,6 +232,7 @@ class ParsedBattle:
     statuses: list[BattleStatusRecord] = field(default_factory=list)
     abilities: list[BattleAbilityRecord] = field(default_factory=list)
     teras: list[BattleTeraRecord] = field(default_factory=list)
+    items: list[BattleItemRecord] = field(default_factory=list)
     field_states: list[BattleFieldStateRecord] = field(default_factory=list)
 
 
@@ -265,6 +278,32 @@ def _parse_hp(hp_str: str) -> Optional[float]:
     if m2:
         return float(m2.group(1))
     return None
+
+
+_POKEMON_IDENT_RE = re.compile(r"p[1-4][a-d]?: ")   # a Pokemon ident: 'p1a: Ogerpon'
+
+
+def _from_tag(tags: list[str]) -> str:
+    """'[from] move: Knock Off' among the trailing tags -> 'move: Knock Off'; '' when there is none."""
+    for t in tags:
+        t = t.strip()
+        if t.startswith("[from]"):
+            return t[len("[from]"):].strip()
+    return ""
+
+
+def _of_tag(tags: list[str]) -> str:
+    """'[of] p1a: Ogerpon' among the trailing tags -> 'p1a: Ogerpon'; '' when there is none."""
+    for t in tags:
+        t = t.strip()
+        if t.startswith("[of]") and _POKEMON_IDENT_RE.match(t[len("[of]"):].strip()):
+            return t[len("[of]"):].strip()
+    return ""
+
+
+def _item_key(ident: str, item_name: str) -> tuple[str, str, str]:
+    """(side, nickname, item) of a held item, for 'already recorded' checks."""
+    return _side_from_slot(ident.split(":")[0].strip()), _strip_pokemon_name(ident), item_name
 
 
 def _side_from_slot(slot_str: str) -> str:
@@ -330,6 +369,8 @@ class BattleLogParser:
         self._hp: dict[str, float] = {}
         # Pending damage records waiting for KO confirmation
         self._pending_damage: dict[str, BattleDamageRecord] = {}
+        # (side, nickname, item) already recorded: a held item is REVEALED once, not on every Leftovers turn
+        self._items_seen: set[tuple[str, str, str]] = set()
         # Rating info from |rated| line
         self._rating: Optional[int] = None
 
@@ -481,11 +522,16 @@ class BattleLogParser:
             "-status":  self._handle_status,
             "-ability": self._handle_ability,
             "-terastallize": self._handle_tera,
+            "-item":    self._handle_item,
+            "-enditem": self._handle_enditem,
+            "-mega":    self._handle_mega,
             "-fail":    self._handle_fail,
         }
         handler = dispatch.get(token)
         if handler:
             handler(parts)
+        if token not in ("-item", "-enditem"):
+            self._reveal_item_tags(token, parts)
 
     # --- switch / drag ---
     def _handle_switch(self, parts: list[str], is_lead: bool = False) -> None:
@@ -784,6 +830,69 @@ class BattleLogParser:
             ability_name=ability_name,
         ))
 
+    # --- held items ---
+    def _add_item(self, ident: str, item_name: str, event_type: str, source: str = "") -> None:
+        key = _item_key(ident, item_name)
+        if event_type == "REVEALED" and key in self._items_seen:
+            return
+        self._items_seen.add(key)
+        self._result.items.append(BattleItemRecord(
+            battle_id=self._battle_id,
+            turn_no=self._current_turn,
+            pokemon_name=key[1],
+            species=self._species_of(ident),
+            username=self._username_of(ident),
+            item_name=item_name,
+            event_type=event_type,
+            source=source,
+        ))
+
+    def _handle_item(self, parts: list[str]) -> None:
+        # |-item|p1b: Amoonguss|Air Balloon                                  (announced: REVEALED)
+        # |-item|p2a: Incineroar|Safety Goggles|[from] ability: Frisk|...    (identified: REVEALED)
+        # |-item|p1b: Amoonguss|Choice Scarf|[from] move: Trick              (received: GAINED)
+        if len(parts) < 4:
+            return
+        source = _from_tag(parts[4:])
+        event = "REVEALED" if source in ("", "ability: Frisk") else "GAINED"
+        self._add_item(parts[2], parts[3].strip(), event, source)
+
+    def _reveal_item_tags(self, token: str, parts: list[str]) -> None:
+        # |-activate|p2b: Charizard|item: Quick Claw                              (holder = the Pokemon)
+        # |-heal|p2a: Incineroar|60/100|[from] item: Leftovers                     (holder = the Pokemon)
+        # |-damage|p2a: Incineroar|70/100|[from] item: Rocky Helmet|[of] p1b: X     (holder = the [of] Pokemon)
+        if len(parts) < 3 or not _POKEMON_IDENT_RE.match(parts[2]):
+            return
+        if token in ("-activate", "-block") and len(parts) > 3 and parts[3].startswith("item: "):
+            self._add_item(parts[2], parts[3][len("item: "):].strip(), "REVEALED")
+            return
+        source = _from_tag(parts[3:])
+        if not source.startswith("item: "):
+            return
+        holder = _of_tag(parts[3:]) or parts[2]
+        self._add_item(holder, source[len("item: "):].strip(), "REVEALED")
+
+    def _handle_mega(self, parts: list[str]) -> None:
+        # |-mega|p2b: Charizard|Charizard|Charizardite X   (the Mega Stone is the held item)
+        if len(parts) > 4 and parts[4].strip():
+            self._add_item(parts[2], parts[4].strip(), "REVEALED")
+
+    def _handle_enditem(self, parts: list[str]) -> None:
+        # |-enditem|p1b: Amoonguss|Sitrus Berry|[eat]                              (used up: CONSUMED)
+        # |-enditem|p2a: Incineroar|Sitrus Berry|[from] move: Knock Off|[of] ...    (taken: REMOVED)
+        # |-enditem|p1b: Amoonguss|Leftovers|[from] stealeat|[move] Bug Bite|...    (eaten by a foe: REMOVED)
+        # |-enditem|p2a: Incineroar|Safety Goggles|[silent]|[from] ability: Pickpocket|[of] ...   (REMOVED)
+        if len(parts) < 4:
+            return
+        item_name = parts[3].strip()
+        source = _from_tag(parts[4:])
+        removed = source.startswith(("move:", "ability:")) or source == "stealeat"
+        self._add_item(parts[2], item_name, "REMOVED" if removed else "CONSUMED", source)
+        eater = _of_tag(parts[4:])
+        if source == "stealeat" and eater:
+            # the eater's '|-heal|...|[from] item: <berry>' that follows is not an item it holds
+            self._items_seen.add(_item_key(eater, item_name))
+
     # --- tera ---
     def _handle_tera(self, parts: list[str]) -> None:
         # |-terastallize|p1a: Ogerpon|Grass
@@ -979,6 +1088,7 @@ class InMemoryDB:
             "battle_status": [],
             "battle_ability": [],
             "battle_tera": [],
+            "battle_item": [],
             "battle_field_state": [],
         }
         self._player_cache = set()
@@ -1143,6 +1253,19 @@ class InMemoryDB:
                 "species": te.species,
                 "username": te.username,
                 "tera_type": te.tera_type,
+            })
+
+        # battle_item
+        for it in parsed.items:
+            self.tables["battle_item"].append({
+                "battle_id": it.battle_id,
+                "turn_no": it.turn_no,
+                "pokemon_name": it.pokemon_name,
+                "species": it.species,
+                "username": it.username,
+                "item_name": it.item_name,
+                "event_type": it.event_type,
+                "source": it.source,
             })
 
         # battle_field_state

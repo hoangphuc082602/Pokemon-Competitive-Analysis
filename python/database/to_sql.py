@@ -39,6 +39,7 @@ TABLES = {
     "battle_ko.parquet": "battle_ko",
     "battle_status.parquet": "battle_status",
     "battle_tera.parquet": "battle_tera",
+    "battle_item.parquet": "battle_item",
     "battle_field_state.parquet": "battle_field_state",
 }
 

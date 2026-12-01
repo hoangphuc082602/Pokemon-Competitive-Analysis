@@ -98,7 +98,7 @@ Dashed boxes are planned, not built yet. The site never queries MySQL: it reads 
 |---|---|---|
 | PokéAPI crawlers → MySQL master data | Done | 16 scripts, each writes a CSV and loads one table |
 | Showdown replay scraper | Done | 20 VGC formats; requires `poke-env` |
-| Battle-log parser (15 tables, Parquet) | Done | v2: replay-id `battle_id`, species per event, observed forms, one row per player |
+| Battle-log parser (16 tables, Parquet) | Done | v2: replay-id `battle_id`, species per event, observed forms, one row per player; held-item events (`battle_item`, #67) |
 | Parquet → MySQL loader (`to_sql`) | Done | Row-group transactions, refuses non-empty tables, `--resume` after an interruption |
 | Showdown → PokéAPI name mapping | Done | 97.5% exact form, 2.5% species-only (masked or missing from the master data) |
 | Metric definitions and VGC scope | Done | [`Metrics.md`](Metrics.md), `migrations/002_vgc_battles.sql` |
