@@ -1,0 +1,217 @@
+"""On-field duos: two species of one side on the field at the same time (#69; definitions: Metrics.md).
+
+    python -m python.analytics.duo_stats --output-dir data/output
+
+Population: completed VGC battles (same scope as pokemon_usage). Unit: the player-battle. Species level (all
+forms of a species together). battle_field_state holds the active Pokémon of each slot at the start of every
+turn, by nickname; the nickname is mapped to its species through the same player's battle_leads / battle_switch
+rows. A Pokémon that fainted on turn t is not on the field in later snapshots (the parser keeps a fainted
+Pokémon in its slot when no replacement is left).
+
+Output grain: regulation x rating_band x species_a_id < species_b_id x turns_together, with
+    battles = player-battles in which the pair was on the field together for exactly that many turns
+    wins    = those player-battles that the side won
+turns_together is capped at MAX_TURNS (MAX_TURNS means 'MAX_TURNS or more'). The duo count of a minimum number
+of turns T is the sum of battles over turns_together >= T. Each side counts in its own rating band; 'all' is
+added. Turns are never a unit of count: they only filter incidental pairs.
+The written table is a raw intermediate (every n, so that any T can be derived); it is never displayed as is:
+duos with n < 100 are hidden downstream.
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
+
+from python.analytics.batches import battle_chunks
+from python.analytics.partner_stats import BAND_CODES, BAND_NAMES
+from python.analytics.pokemon_usage import load_scope, rating_band
+
+MAX_TURNS = 20
+KEYS = ["reg", "band", "a", "b", "turns"]
+FIELD_COLS = ["battle_id", "turn_no", "p1_left", "p1_right", "p2_left", "p2_right"]
+_MIX = np.uint64(0x9E3779B97F4A7C15)
+
+
+def _key(team: np.ndarray, nickname) -> np.ndarray:
+    """One uint64 per (team, nickname): the nickname hash mixed with the team number."""
+    nick = pd.util.hash_array(pd.Series(nickname, dtype=object).fillna("").astype(str).to_numpy(dtype=object))
+    return (team.astype(np.uint64) * _MIX) ^ nick
+
+
+def _stream(path: Path, columns: list[str], battle_ids: pa.Array, batch_size: int = 1_000_000):
+    """In-scope rows of an event table, batch by batch (flat memory), as pandas with object strings."""
+    for batch in pq.ParquetFile(path).iter_batches(columns=columns, batch_size=batch_size):
+        sel = batch.filter(pc.is_in(pc.cast(batch.column("battle_id"), pa.string()), value_set=battle_ids))
+        if sel.num_rows:
+            df = sel.to_pandas()
+            yield df.assign(**{c: df[c].astype(object) for c in df.columns if c != "turn_no"})
+
+
+def _team_of(df: pd.DataFrame, user_team: pd.DataFrame) -> pd.DataFrame:
+    return df.merge(user_team, on=["battle_id", "username"], how="inner")
+
+
+def nickname_species(out_dir: Path, species_of: dict, battle_ids: pa.Array, user_team: pd.DataFrame):
+    """(key index, species ids, checks): species of each (team, nickname) seen in leads or switches.
+    A key seen with two species is ambiguous and left out."""
+    parts, unmapped = [], 0
+    for table in ("battle_leads", "battle_switch"):
+        for df in _stream(out_dir / f"{table}.parquet", ["battle_id", "username", "pokemon_name", "species"], battle_ids):
+            df = _team_of(df, user_team)
+            sid = df["species"].map(species_of)
+            unmapped += int(sid.isna().sum())
+            ok = sid.notna().to_numpy()
+            parts.append(pd.DataFrame({"key": _key(df["team"].to_numpy()[ok], df["pokemon_name"].to_numpy()[ok]),
+                                       "sid": sid[ok].astype(int).to_numpy()}).drop_duplicates())
+    names = pd.concat(parts, ignore_index=True).drop_duplicates() if parts else pd.DataFrame({"key": [], "sid": []})
+    dup = names["key"].duplicated(keep=False)
+    names = names[~dup]
+    return pd.Index(names["key"].to_numpy()), names["sid"].to_numpy(), {
+        "species_not_in_map": unmapped, "ambiguous_nicknames": int(dup.sum())}
+
+
+def faint_turns(out_dir: Path, battle_ids: pa.Array, user_team: pd.DataFrame):
+    """(key index, first faint turn) of each (team, nickname) that fainted."""
+    parts = []
+    for df in _stream(out_dir / "battle_faint.parquet", ["battle_id", "turn_no", "username", "pokemon_name"], battle_ids):
+        df = _team_of(df, user_team)
+        parts.append(pd.DataFrame({"key": _key(df["team"].to_numpy(), df["pokemon_name"].to_numpy()),
+                                   "turn": df["turn_no"].astype(float).to_numpy()}))
+    if not parts:
+        return pd.Index(np.array([], dtype=np.uint64)), np.array([])
+    f = pd.concat(parts, ignore_index=True).groupby("key")["turn"].min()
+    return pd.Index(f.index.to_numpy()), f.to_numpy()
+
+
+def duo_counts(out_dir: Path, name_map: pd.DataFrame) -> pd.DataFrame:
+    """Duo counts per regulation x band x species pair x turns together (see the module docstring).
+    table.attrs['checks'] holds the data-quality counts printed by the CLI."""
+    scope = load_scope(out_dir)
+    index = pd.Index(scope.index.astype(str))
+    reg_cat = scope["regulation"].astype("category")
+    regs = reg_cat.cat.categories.to_numpy()
+    p1_win = scope["p1_win"].to_numpy().astype(bool)
+    team_reg = np.repeat(reg_cat.cat.codes.to_numpy(), 2)
+    team_won = np.column_stack([p1_win, ~p1_win]).ravel().astype(int)
+    team_band = np.column_stack([[BAND_CODES[b] for b in rating_band(scope["p1_rating"])],
+                                 [BAND_CODES[b] for b in rating_band(scope["p2_rating"])]]).ravel()
+    pos = np.arange(len(scope))
+    user_team = pd.DataFrame({
+        "battle_id": np.concatenate([index.to_numpy(), index.to_numpy()]).astype(object),
+        "username": np.concatenate([scope["p1_user"].to_numpy(), scope["p2_user"].to_numpy()]).astype(object),
+        "team": np.concatenate([pos * 2, pos * 2 + 1])}).dropna()
+    user_team = user_team.drop_duplicates(["battle_id", "username"], keep=False)   # same name on both sides: side unknown
+    battle_ids = pa.array(index.to_numpy().astype(object), type=pa.string())
+    species_of = name_map.dropna(subset=["species_id"]).drop_duplicates("showdown_name").set_index("showdown_name")["species_id"].to_dict()
+
+    names, name_sid, checks = nickname_species(out_dir, species_of, battle_ids, user_team)
+    fainted, faint_turn = faint_turns(out_dir, battle_ids, user_team)
+    checks.update(slots=0, unresolved_slots=0, player_battles_with_duo=0)
+    out = []
+
+    def resolve(team, nickname, turn):
+        """Species id of each slot, -1 when empty, unknown or fainted before this turn."""
+        k = _key(team, nickname)
+        i = names.get_indexer(k)
+        sid = np.where(i >= 0, name_sid[np.maximum(i, 0)], -1) if len(name_sid) else np.full(len(k), -1)
+        j = fainted.get_indexer(k)
+        gone = (j >= 0) & (turn > (faint_turn[np.maximum(j, 0)] if len(faint_turn) else 0))
+        filled = pd.Series(nickname, dtype=object).fillna("").to_numpy() != ""
+        checks["slots"] += int(filled.sum())
+        checks["unresolved_slots"] += int((filled & (i < 0)).sum())
+        return np.where(filled & ~gone, sid, -1)
+
+    for df in battle_chunks(out_dir / "battle_field_state.parquet", FIELD_COLS):
+        p = index.get_indexer(df["battle_id"].astype(str))
+        df, p = df[p >= 0], p[p >= 0]
+        if len(df) == 0:
+            continue
+        turn = df["turn_no"].astype(float).to_numpy()
+        for side, offset in (("p1", 0), ("p2", 1)):
+            team = p * 2 + offset
+            left = resolve(team, df[f"{side}_left"].astype(object).to_numpy(), turn)
+            right = resolve(team, df[f"{side}_right"].astype(object).to_numpy(), turn)
+            ok = (left >= 0) & (right >= 0) & (left != right)
+            t = pd.DataFrame({"team": team[ok], "a": np.minimum(left, right)[ok], "b": np.maximum(left, right)[ok],
+                              "turn": turn[ok]}).drop_duplicates()
+            g = t.groupby(["team", "a", "b"], as_index=False).size().rename(columns={"size": "turns"})
+            g["turns"] = g["turns"].clip(upper=MAX_TURNS)
+            tm = g["team"].to_numpy()
+            checks["player_battles_with_duo"] += int(len(np.unique(tm)))     # chunks hold whole battles
+            g = g.assign(reg=team_reg[tm], band=team_band[tm], won=team_won[tm])
+            out.append(g.groupby(KEYS, as_index=False).agg(battles=("won", "size"), wins=("won", "sum")))
+        if len(out) >= 200:                       # keep memory flat
+            out[:] = [pd.concat(out).groupby(KEYS, as_index=False).sum()]
+
+    counts = (pd.concat(out).groupby(KEYS, as_index=False).sum() if out
+              else pd.DataFrame(columns=KEYS + ["battles", "wins"]))
+    every = counts.groupby(["reg", "a", "b", "turns"], as_index=False)[["battles", "wins"]].sum().assign(band=-1)
+    counts = pd.concat([every, counts], ignore_index=True)
+    table = pd.DataFrame({
+        "regulation": regs[counts["reg"].to_numpy().astype(int)] if len(counts) else [],
+        "rating_band": counts["band"].map(lambda c: "all" if c < 0 else BAND_NAMES[c]),
+        "species_a_id": counts["a"].astype(int), "species_b_id": counts["b"].astype(int),
+        "turns_together": counts["turns"].astype(int),
+        "battles": counts["battles"].astype(int), "wins": counts["wins"].astype(int)})
+    table = table.sort_values(["regulation", "rating_band", "species_a_id", "species_b_id", "turns_together"]).reset_index(drop=True)
+    checks["player_battles"] = 2 * len(scope)
+    table.attrs["checks"] = checks
+    return table
+
+
+def report(table: pd.DataFrame, min_n: int = 100, turns=(1, 2, 3, 4, 5, 6)) -> pd.DataFrame:
+    """Per regulation x band: duos with n >= min_n for each minimum T, and the distribution of turns together."""
+    rows = []
+    for (reg, band), t in table.groupby(["regulation", "rating_band"]):
+        w = t.groupby("turns_together")["battles"].sum().sort_index()
+        cum = w.cumsum() / w.sum()
+        row = {"regulation": reg, "rating_band": band, "duo_battles": int(w.sum()),
+               "turns_p25": int(cum.index[np.searchsorted(cum.to_numpy(), 0.25)]),
+               "turns_median": int(cum.index[np.searchsorted(cum.to_numpy(), 0.5)]),
+               "turns_p75": int(cum.index[np.searchsorted(cum.to_numpy(), 0.75)]),
+               "turns_p90": int(cum.index[np.searchsorted(cum.to_numpy(), 0.9)]),
+               "share_1_turn_%": round(100 * w.get(1, 0) / w.sum(), 1)}
+        for T in turns:
+            pairs = t[t["turns_together"] >= T].groupby(["species_a_id", "species_b_id"])["battles"].sum()
+            row[f"duos_n{min_n}_T{T}"] = int((pairs >= min_n).sum())
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--output-dir", type=Path, default=Path("data/output"))
+    ap.add_argument("--map", type=Path, default=Path("data/mapping/pokemon_name_map.csv"))
+    ap.add_argument("--out", type=Path, default=Path("data/aggregates"))
+    ap.add_argument("--min-n", type=int, default=100)
+    args = ap.parse_args(argv)
+
+    name_map = pd.read_csv(args.map, dtype={"showdown_name": str})
+    table = duo_counts(args.output_dir, name_map)
+    args.out.mkdir(parents=True, exist_ok=True)
+    table.to_parquet(args.out / "duo_turn_counts.parquet", index=False)
+    c = table.attrs["checks"]
+    print(f"{len(table):,} rows -> {args.out / 'duo_turn_counts.parquet'}")
+    print(f"checks: {c['player_battles']:,} player-battles in scope; field slots {c['slots']:,}, "
+          f"unresolved {c['unresolved_slots']:,} ({100 * c['unresolved_slots'] / max(c['slots'], 1):.2f}%); "
+          f"lead/switch rows with species not in the map {c['species_not_in_map']:,}; "
+          f"ambiguous (team, nickname) keys {c['ambiguous_nicknames']:,}")
+    every = table[table["rating_band"] == "all"]["battles"].sum()
+    print(f"checks: player-battles with at least one duo {c['player_battles_with_duo']:,} "
+          f"({100 * c['player_battles_with_duo'] / max(c['player_battles'], 1):.1f}%, expect ~100%); "
+          f"duos per such player-battle {every / max(c['player_battles_with_duo'], 1):.2f} (expect 1 to ~6)")
+    with pd.option_context("display.width", 200, "display.max_columns", 20, "display.max_rows", 500):
+        print(f"\nDuos with n >= {args.min_n} player-battles by minimum turns together T, and turns together "
+              f"(player-battle weighted):")
+        print(report(table, args.min_n).to_string(index=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

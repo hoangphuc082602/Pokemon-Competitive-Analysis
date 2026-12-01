@@ -113,6 +113,13 @@ Notes:
   rare species are often weaker, so a raw win rate against them overstates the matchup. The matchup `z` is nominal (battles of one
   player and the games of a best-of-three are not independent, and many opponents are compared at once): treat |z| < 4 as noise.
   At team level the largest deviations from expectation are a few percentage points.
+- An **on-field duo** (#69) is two species of one side on the field at the same time, read from the turn-start snapshots of
+  `battle_field_state` (nicknames mapped to species through the same player's leads and switches; a Pokémon that fainted on turn t
+  is not on the field after it). Unit: the player-battle, in the player's own rating band: a duo counts once per player-battle,
+  with `turns_together` = the number of turn starts the pair shared (capped at 20). Species level: all forms of a species
+  together, as in the partner table. The games of a best-of-three are not independent. Turns are never a unit of count: a minimum
+  number of turns together T only filters incidental pairs, and T is chosen from the observed distribution. Known gaps:
+  Illusion shows the disguise, and a Pokémon revived by Revival Blessing stays off the field after its first faint.
 
 ## 4. Rating filter
 
