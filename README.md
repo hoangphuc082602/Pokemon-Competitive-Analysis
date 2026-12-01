@@ -336,6 +336,7 @@ The browser UI (ADR-013) is a static Vite + TypeScript app in `web/`. It never q
 python -m python.analytics.export_web --agg data/aggregates --out web/public/data   # needs pokemon_usage (and partner_stats / matchup_stats for the species view and the recommendation dataset) first
 python -m python.crawl_data.data_poke_move --version-group champions                          # once per game (and scarlet-violet, the default)
 python -m python.analytics.calc_master --master data/raw --data web/public/data --out web/public/data/calc_master.json   # damage calc game data
+python -m python.analytics.smogon_spreads   # common spreads (#101): Smogon usage stats, cutoff 1760, top 5 per species; Champions Reg M-C (2026-10) + every Reg G month added up
 cd web
 npm ci
 npm test          # Vitest: loader and selectors
@@ -395,11 +396,12 @@ These are tracked openly rather than hidden:
 
 **Stretch:** damage-calculator mechanics in game-rule order, one per change with tests: spread moves, critical hits, weather, burn, Tera STAB, stat stages, top items and abilities ([#59](https://github.com/hoangphuc082602/Pokemon-Competitive-Analysis/issues/59)).
 
-**Later:** held-item table from the battle logs ([#67](https://github.com/hoangphuc082602/Pokemon-Competitive-Analysis/issues/67)), a licensed source for common EV / IV spreads ([#68](https://github.com/hoangphuc082602/Pokemon-Competitive-Analysis/issues/68)), counter-team recommendation against a given opposing team ([#69](https://github.com/hoangphuc082602/Pokemon-Competitive-Analysis/issues/69)).
+**Later:** held-item table from the battle logs ([#67](https://github.com/hoangphuc082602/Pokemon-Competitive-Analysis/issues/67)), common spreads in the calculator and team builder (source chosen in [#68](https://github.com/hoangphuc082602/Pokemon-Competitive-Analysis/issues/68), data extract [#101](https://github.com/hoangphuc082602/Pokemon-Competitive-Analysis/issues/101)), counter-team recommendation against a given opposing team ([#69](https://github.com/hoangphuc082602/Pokemon-Competitive-Analysis/issues/69)).
 
 ## Data sources and acknowledgements
 
 - [Pokémon Showdown](https://pokemonshowdown.com/) (created by Guangcong Luo and contributors, sponsored by Smogon University) – public battle replays, fetched through the documented replay API. The web app publishes only species-level aggregates with n ≥ 100: no usernames, replay ids or per-battle data.
+- [Smogon usage statistics](https://www.smogon.com/stats/) – common spreads (nature + EVs, or stat points in Champions) per species, used with Smogon's permission: top 5 per species at rating cutoff 1760 (Champions Reg M-C: 2026-10; Reg G: all 15 monthly files of Smogon's two Reg G ladders, 2024-04 to 2026-10, added up as counts), species with a Smogon Raw count (ladder appearances, not player-battles) < 100 left out (`python.analytics.smogon_spreads`, `web/public/data/spreads/`). These are spreads common on the Showdown ladder, not tournament or optimal sets; IVs are not in the source.
 - [PokéAPI](https://pokeapi.co/) – canonical Pokémon / move / ability / item data, cached locally per the PokéAPI fair use policy. PokéAPI data is BSD-3-Clause, Copyright (c) 2013–2023 Paul Hallett and PokéAPI contributors; the notice ships with the web data (`web/public/data/LICENSE-POKEAPI.txt`).
 - The replay scraper follows the log-scraping approach of [VGC-Bench](https://github.com/cameronangliss/vgc-bench) (MIT) and uses [poke-env](https://github.com/hsahovic/poke-env).
 - Word2Vec via [Gensim](https://radimrehurek.com/gensim/).
