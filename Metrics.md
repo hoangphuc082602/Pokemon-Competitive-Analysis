@@ -146,7 +146,11 @@ Notes:
   the chain chosen band -> `1400_plus` (high bands only) -> `all` (never summed), its `win_rate_vs_expected` shrunk towards 0 as
   dev x n / (n + shrink_n), labelled with the band used and n. Two groups: candidates with a Showdown term first, by shrunk
   deviation + w_type x type value; then the others by type value alone, flagged "no Showdown data" (never shown as 0). w_type and
-  shrink_n are tuned on the validation split. An association plus a heuristic, not proof of a counter.
+  shrink_n are tuned on the validation split (`python.recommendation.duo_evaluation`, frozen in `duo_weights.json`): w_type = 0,
+  shrink_n = 10000, the edge of the grid where MRR has levelled off (+0.0008 from 5000), so the Showdown group ranks almost by
+  the excess wins over the expectation (dev x n). On the test split it loses to popularity and the #46 hybrid in every
+  regulation (Hit@5 0.15-0.23 vs 0.22-0.33 and 0.31-0.39; `documents/duo_counter_evaluation.md`): shown as information, not a
+  validated recommendation. An association plus a heuristic, not proof of a counter.
 
 ## 4. Rating filter
 
