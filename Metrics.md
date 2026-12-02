@@ -134,6 +134,13 @@ Notes:
   has too few rows with n >= 100.
   This is about Pokémon on the field, not about who did what: the partners on both sides and the players' choices are mixed in,
   so a positive `win_rate_vs_expected` is an association, not proof of a counter.
+- **Duo type matchup** (#69, `python.recommendation.duo_type`): rule-based, from the mechanics only (calc_master, `type_calc`),
+  no `n`, per form. Moves: a saved team member's own; any other form its species' common set (#58, damaging moves only, most
+  revealed ability), kept only where the form has it (its abilities; its own learnset of the regulation's version group), else
+  its types as STAB (flagged). With s(m) = clip(log2 m, -2, 2) / 2: offense = mean over the duo of s(c's best move on the
+  member), defense = mean over the duo of -s(the member's best move on c), value = 0.5 x offense + 0.5 x defense in [-1, 1].
+  Not modelled: Tera, items, weather, terrain, variable-type moves (#104), damaging moves without a fixed power (#103). A heuristic, not a
+  measured effect.
 
 ## 4. Rating filter
 
