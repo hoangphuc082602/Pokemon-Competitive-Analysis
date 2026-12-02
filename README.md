@@ -340,6 +340,7 @@ The browser UI (ADR-013) is a static Vite + TypeScript app in `web/`. It never q
 python -m python.analytics.export_web --agg data/aggregates --out web/public/data   # needs pokemon_usage (and partner_stats / matchup_stats for the species view and the recommendation dataset) first
 python -m python.crawl_data.data_poke_move --version-group champions                          # once per game (and scarlet-violet, the default)
 python -m python.analytics.calc_master --master data/raw --data web/public/data --out web/public/data/calc_master.json   # damage calc game data
+python -m python.analytics.export_duo_counters --agg data/aggregates --out web/public/data   # duo counters (#69): top-20 on-field duos per regulation x band and their ranked counters (needs duo_stats --matchups, calc_master, duo_weights.json)
 python -m python.analytics.smogon_spreads   # common spreads (#101): Smogon usage stats, cutoff 1760, top 5 per species; Champions Reg M-C (2026-10) + every Reg G month added up
 cd web
 npm ci
