@@ -284,6 +284,8 @@ python -m python.analytics.set_stats --output-dir data/output                   
 python -m python.analytics.partner_stats --output-dir data/output --partners Incineroar      # teammate co-occurrence and lift
 python -m python.analytics.usage_trend --output-dir data/output --species Incineroar         # monthly usage per regulation
 python -m python.analytics.matchup_stats --output-dir data/output --species Incineroar       # team-level matchups (A's team vs B's team)
+python -m python.analytics.duo_stats --output-dir data/output                               # on-field duos (#69): player-battles per pair and turns together; duos with n >= 100 per minimum turns T
+python -m python.analytics.duo_stats --output-dir data/output --matchups                    # candidate x opposing on-field duo (T = 2): win rate vs log5 expectation, n >= 100 -> duo_matchup_stats.parquet
 python -m python.analytics.eda_report --agg data/aggregates --out documents                      # EDA findings and charts -> documents/EDA_FINDINGS.md
 python -m python.analytics.dim_tables --output-dir data/output                               # regulation / rating band / month / species dimensions
 ```

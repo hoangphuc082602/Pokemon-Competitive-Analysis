@@ -1,0 +1,146 @@
+"""Duo counter (#69 step 3): type matchup of a candidate against an opposing on-field duo, rule-based (PokéAPI, BR-16).
+
+Pure (no pandas, no I/O), like python.recommendation.team_gaps, whose Mechanics (calc_master.json indexed once) it reads,
+so it runs in pytest, in the evaluator and in Pyodide. Multipliers come from python.calculations.type_calc (canonical):
+the attacker's ability changes the move type (Normalize, -ate) or ignores an immunity (Scrappy), the defender's ability
+gives an immunity or a resistance unless the attacker has Mold Breaker.
+
+A fighter is one Pokemon with a form, an ability and its damaging moves:
+    saved team member  its saved ability and moves (fighter())
+    any other form     its species' common set (#58, the `sets` of the recommendation dataset: observed usage, n >= 100):
+                       the most revealed ability of this form, else the form's only ability, else none; the revealed
+                       moves that are damaging moves of calc_master and, when the form has its own learnset in the
+                       regulation's version group, that it learns there (fighter_from_set()). Showdown move names are
+                       matched by slug. Forms are never merged (#69): each has its own types, abilities and moves.
+    no damaging move   its own types are used as STAB moves, and stab_only flags it.
+
+Score of candidate c against duo (a, b), each multiplier m turned into s(m) = clip(log2 m, -2, 2) / 2 (x4 -> +1,
+x2 -> +0.5, x1 -> 0, x0.5 -> -0.5, x0.25 or immune -> -1):
+    offense  = mean over d in (a, b) of s(best multiplier of c's moves on d)
+    defense  = mean over d in (a, b) of -s(best multiplier of d's moves on c)
+    value    = 0.5 x offense + 0.5 x defense, in [-1, 1]
+Limits: Tera, items, weather, terrain, spread moves and variable-type moves (Weather Ball, Tera Blast...: their listed
+type) are not modelled; damaging moves without a fixed base power (Low Kick, Grass Knot, Heavy Slam, Seismic Toss...)
+are not in calc_master and are left out (#103; Tera, items, weather and terrain: #104); a duo member of unknown form
+(species only, e.g. masked) falls back to the species' default form. A heuristic from
+the mechanics, not a measured effect: it uses no Showdown statistic (no `n`).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from python.calculations.type_calc import calculate_type_multiplier, normalize_ability_name
+from python.recommendation.team_gaps import Mechanics
+
+MAX_LOG2 = 2.0
+
+
+@dataclass(frozen=True)
+class Fighter:
+    species_id: int
+    poke_id: int | None              # None: the species' default form (poke_id = species_id)
+    ability: str = ""                # slug, "" when unknown
+    moves: tuple = ()                # calc_master move ids
+
+
+@dataclass(frozen=True)
+class Hit:
+    target: int                      # species_id of the Pokemon hit
+    move: str | None                 # move name (calc_master slug) or the STAB type when stab_only; None when no move
+    multiplier: float
+
+
+@dataclass(frozen=True)
+class DuoTypeMatchup:
+    value: float | None              # None when a form is not in the master data
+    offense: float | None
+    defense: float | None
+    hits: list = field(default_factory=list)       # Hit of c's best move on a and on b
+    threats: list = field(default_factory=list)    # Hit of a's and b's best move on c (target = c)
+    stab_only: list = field(default_factory=list)  # species_id of the fighters without a known damaging move
+    unknown: list = field(default_factory=list)    # species_id of the fighters without master data
+
+
+def move_slug(name: str) -> str:
+    """Showdown move name -> PokéAPI slug: 'U-turn' -> 'u-turn', 'Sludge Bomb' -> 'sludge-bomb'."""
+    return str(name).strip().lower().replace("'", "").replace(".", "").replace(" ", "-")
+
+
+def ability_slug(name: str) -> str:
+    """Showdown ability name -> PokéAPI slug: 'As One (Spectrier)' -> 'as-one-spectrier'."""
+    return normalize_ability_name(str(name).replace("(", "").replace(")", "").replace("'", ""))
+
+
+def score_of(multiplier: float) -> float:
+    """clip(log2 multiplier, -2, 2) / 2; an immunity (0) scores -1."""
+    if multiplier <= 0:
+        return -1.0
+    return max(-MAX_LOG2, min(MAX_LOG2, math.log2(multiplier))) / MAX_LOG2
+
+
+def fighter(species_id: int, poke_id: int | None, ability: str = "", moves=()) -> Fighter:
+    """A saved team member: its ability (any spelling) and its move ids."""
+    return Fighter(int(species_id), None if poke_id is None else int(poke_id), normalize_ability_name(ability),
+                   tuple(int(m) for m in moves))
+
+
+def fighter_from_set(mechanics: Mechanics, species_id: int, poke_id: int | None, common_set: dict | None,
+                     group: str | None = None) -> Fighter:
+    """A form fielded as observed: its species' common set (#58, {abilities, moves} items most used first), or
+    nothing. The common set is species level, so only the abilities of this form and, when the form has its own
+    learnset for `group` (the regulation's version group), only the moves it learns there are kept: Calyrex-Shadow
+    never gets Calyrex-Ice's Glacial Lance."""
+    s = common_set or {}
+    form = mechanics.forms.get(int(species_id if poke_id is None else poke_id))
+    own = {ability_slug(a) for a in form["abilities"]} if form is not None else set()
+    abilities = [a for a in (ability_slug(x["name"]) for x in s.get("abilities", ())) if not own or a in own]
+    ls = (form or {}).get("learnsets", {}).get(group) if group else None
+    learnable = set(ls["moves"]) if ls is not None and ls.get("version_group") == group else None
+    if abilities:
+        ability = abilities[0]
+    elif form is not None and len(form["abilities"]) == 1:
+        ability = normalize_ability_name(form["abilities"][0])
+    else:
+        ability = ""
+    by_slug = {m["name"]: i for i, m in mechanics.moves.items()}
+    moves = tuple(i for i in (by_slug.get(move_slug(m["name"])) for m in s.get("moves", ()))
+                  if i is not None and (learnable is None or i in learnable))
+    return Fighter(int(species_id), None if poke_id is None else int(poke_id), ability, moves)
+
+
+def _attacks(mechanics: Mechanics, f: Fighter, form: dict) -> list:
+    """(name, move) of the fighter's damaging moves; its own types as STAB moves when it has none."""
+    moves = [mechanics.moves[m] for m in f.moves if m in mechanics.moves]
+    if moves:
+        return [(m["name"], {"type": m["type"]}) for m in moves]
+    return [(t, {"type": t}) for t in form["types"] if t]
+
+
+def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fighter, d_form: dict) -> Hit:
+    att = {"ability": attacker.ability}
+    dfd = {"types": d_form["types"], "ability": defender.ability}
+    best = None
+    for name, move in _attacks(mechanics, attacker, a_form):
+        m = calculate_type_multiplier(mechanics.chart, att, dfd, move)
+        if best is None or m > best.multiplier or (m == best.multiplier and name < best.move):
+            best = Hit(defender.species_id, name, m)
+    return best or Hit(defender.species_id, None, 1.0)
+
+
+def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo) -> DuoTypeMatchup:
+    """Type matchup of `candidate` against the two Fighters of `duo` (see the module docstring)."""
+    fighters = [candidate, *duo]
+    if len(fighters) != 3:
+        raise ValueError("a duo is two fighters")
+    forms = [mechanics.forms.get(f.species_id if f.poke_id is None else f.poke_id) for f in fighters]
+    unknown = [f.species_id for f, form in zip(fighters, forms) if form is None]
+    stab_only = [f.species_id for f in fighters if not any(m in mechanics.moves for m in f.moves)]
+    if unknown:
+        return DuoTypeMatchup(None, None, None, [], [], stab_only, unknown)
+    (c, c_form), pairs = (candidate, forms[0]), list(zip(duo, forms[1:]))
+    hits = [_best(mechanics, c, c_form, d, d_form) for d, d_form in pairs]
+    threats = [_best(mechanics, d, d_form, c, c_form) for d, d_form in pairs]
+    offense = sum(score_of(h.multiplier) for h in hits) / 2
+    defense = -sum(score_of(h.multiplier) for h in threats) / 2
+    return DuoTypeMatchup(0.5 * offense + 0.5 * defense, offense, defense, hits, threats, stab_only, [])

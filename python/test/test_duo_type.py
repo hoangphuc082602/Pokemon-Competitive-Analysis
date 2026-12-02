@@ -1,0 +1,118 @@
+"""Duo counter (#69 step 3): type matchup of a candidate against an opposing on-field duo."""
+import pytest
+
+from python.recommendation.duo_type import (ability_slug, duo_type_matchup, fighter, fighter_from_set, move_slug, score_of)
+from python.recommendation.team_gaps import Mechanics
+
+CHART = [["fire", "grass", 2.0], ["fire", "water", 0.5], ["fire", "fire", 0.5],
+         ["water", "fire", 2.0], ["water", "water", 0.5], ["water", "grass", 0.5],
+         ["grass", "water", 2.0], ["grass", "grass", 0.5], ["grass", "fire", 0.5],
+         ["electric", "water", 2.0], ["electric", "ground", 0.0], ["normal", "ghost", 0.0]]
+MOVES = [{"id": 1, "name": "tackle", "type": "normal", "power": 40, "damage_class": "physical"},
+         {"id": 2, "name": "surf", "type": "water", "power": 90, "damage_class": "special"},
+         {"id": 3, "name": "flamethrower", "type": "fire", "power": 90, "damage_class": "special"},
+         {"id": 4, "name": "u-turn", "type": "bug", "power": 70, "damage_class": "physical"},
+         {"id": 5, "name": "thunderbolt", "type": "electric", "power": 90, "damage_class": "special"}]
+
+
+def _form(pid, types, abilities=()):
+    return {"poke_id": pid, "species": f"S{pid}", "form": f"s{pid}", "types": list(types),
+            "base_stats": {s: 80 for s in ("hp", "atk", "def", "spatk", "spdef", "spe")},
+            "abilities": list(abilities), "abilities_from": None, "learnsets": {}}
+
+
+MECH = Mechanics({"forms": [_form(1, ["water"]), _form(2, ["fire"]), _form(3, ["grass"]), _form(4, ["ground"]),
+                            _form(5, ["ghost"]), _form(6, ["normal"], ["scrappy"]), _form(7, ["grass"], ["flash-fire"]),
+                            _form(10, ["water"])],
+                  "moves": MOVES, "type_chart": CHART, "regulations": []})
+
+
+def test_score_is_clipped_log2_with_immunity_at_minus_one():
+    assert [score_of(m) for m in (4, 2, 1, 0.5, 0.25, 0.125, 0)] == [1.0, 0.5, 0.0, -0.5, -1.0, -1.0, -1.0]
+
+
+def test_water_candidate_against_two_fire_pokemon_scores_offense_and_defense():
+    c = fighter(1, None, "", [2])                              # water, Surf
+    duo = [fighter(2, None, "", [3]), fighter(2, None, "", [3])]   # fire, Flamethrower
+    r = duo_type_matchup(MECH, c, duo)
+    assert r.offense == pytest.approx(0.5)                     # Surf x2 on each
+    assert r.defense == pytest.approx(0.5)                     # Flamethrower x0.5 on water
+    assert r.value == pytest.approx(0.5)
+    assert [(h.move, h.multiplier) for h in r.hits] == [("surf", 2.0), ("surf", 2.0)]
+    assert [h.target for h in r.threats] == [1, 1]
+    assert r.stab_only == [] and r.unknown == []
+
+
+def test_the_best_move_is_kept_on_each_member_separately():
+    c = fighter(10, None, "", [2, 3])                          # Surf + Flamethrower
+    r = duo_type_matchup(MECH, c, [fighter(2, None, "", [3]), fighter(3, None, "", [3])])
+    assert [(h.move, h.multiplier) for h in r.hits] == [("surf", 2.0), ("flamethrower", 2.0)]
+    assert r.offense == pytest.approx(0.5)
+    assert r.defense == pytest.approx(0.5)                     # both members' Flamethrower x0.5 on water
+
+
+def test_a_threat_super_effective_on_the_candidate_lowers_defense():
+    c = fighter(3, None, "", [1])                              # grass, Tackle only
+    r = duo_type_matchup(MECH, c, [fighter(2, None, "", [3]), fighter(1, None, "", [2])])
+    assert [t.multiplier for t in r.threats] == [2.0, 0.5]     # Flamethrower x2, Surf x0.5 on grass
+    assert r.defense == pytest.approx(-(0.5 - 0.5) / 2)
+    assert r.offense == pytest.approx(0.0)
+
+
+def test_abilities_count_through_type_calc():
+    duo = [fighter(5, None), fighter(7, None, "Flash Fire", [3])]
+    tackle = duo_type_matchup(MECH, fighter(1, None, "", [1]), duo)
+    assert tackle.hits[0].multiplier == 0.0                    # Normal on Ghost
+    scrappy = duo_type_matchup(MECH, fighter(6, None, "Scrappy", [1]), duo)
+    assert scrappy.hits[0].multiplier == 1.0                   # Scrappy hits Ghost
+    fire = duo_type_matchup(MECH, fighter(2, None, "", [3]), duo)
+    assert fire.hits[1].multiplier == 0.0                      # Flash Fire immunity, grass otherwise x2
+
+
+def test_no_damaging_move_falls_back_to_stab_and_is_flagged():
+    r = duo_type_matchup(MECH, fighter(1, None, "", [99]), [fighter(2, None), fighter(4, None, "", [5])])
+    assert r.stab_only == [1, 2]                               # move 99 unknown; member 2 without moves
+    assert [(h.move, h.multiplier) for h in r.hits] == [("water", 2.0), ("water", 1.0)]
+    assert r.threats[0].move == "fire"
+
+
+def test_an_unknown_form_gives_no_value():
+    r = duo_type_matchup(MECH, fighter(999, None, "", [2]), [fighter(2, None), fighter(3, None)])
+    assert r.value is None and r.unknown == [999]
+
+
+def test_a_duo_is_exactly_two_fighters():
+    with pytest.raises(ValueError):
+        duo_type_matchup(MECH, fighter(1, None), [fighter(2, None)])
+
+
+def test_fighter_from_set_maps_showdown_names_and_picks_the_ability():
+    s = {"abilities": [{"name": "Flash Fire", "n": 300, "share": 0.5}],
+         "moves": [{"name": "Flamethrower", "n": 500, "share": 0.8}, {"name": "Protect", "n": 400, "share": 0.6},
+                   {"name": "U-turn", "n": 200, "share": 0.3}]}
+    f = fighter_from_set(MECH, 7, None, s)
+    assert f.ability == "flash-fire" and f.moves == (3, 4)     # Protect is not a damaging move: left out
+    assert fighter_from_set(MECH, 6, None, None).ability == "scrappy"   # the form's only ability
+    assert fighter_from_set(MECH, 1, None, {}).ability == "" and fighter_from_set(MECH, 1, None, {}).moves == ()
+
+
+def test_a_species_level_common_set_keeps_only_what_the_form_has():
+    shadow = {**_form(20, ["ghost"], ["as-one-spectrier", "unnerve"]),     # two abilities: no only-ability fallback
+              "learnsets": {"sv": {"moves": [1, 4], "version_group": "sv", "poke_id": 20}}}
+    mech = Mechanics({"forms": [shadow], "moves": MOVES, "type_chart": CHART, "regulations": []})
+    s = {"abilities": [{"name": "As One (Glastrier)", "n": 900, "share": 0.5}, {"name": "As One (Spectrier)", "n": 800, "share": 0.4}],
+         "moves": [{"name": "Surf", "n": 900, "share": 0.5}, {"name": "U-turn", "n": 500, "share": 0.3}]}
+    f = fighter_from_set(mech, 20, 20, s, "sv")
+    assert f.ability == "as-one-spectrier"                     # the other form's ability is left out
+    assert f.moves == (4,)                                     # Surf is not in this form's learnset
+    assert fighter_from_set(mech, 20, 20, s).moves == (2, 4)   # no version group: no learnset filter
+    assert fighter_from_set(mech, 20, 20, s, "champions").moves == (2, 4)   # no own learnset there: no filter
+
+
+def test_ability_slug():
+    assert [ability_slug(n) for n in ("As One (Spectrier)", "Flash Fire", "Mind's Eye")] ==         ["as-one-spectrier", "flash-fire", "minds-eye"]
+
+
+def test_move_slug():
+    assert [move_slug(n) for n in ("U-turn", "Sludge Bomb", "King's Shield", "Mr. Move")] == \
+        ["u-turn", "sludge-bomb", "kings-shield", "mr-move"]
