@@ -1,5 +1,6 @@
 import "./style.css";
 import {
+  BAND_LABEL,
   DataError,
   loadPairFile,
   loadTeamUsage,
@@ -14,6 +15,7 @@ import {
   type TeraFile,
   type TeraRow,
 } from "./data";
+import { duoLabel, loadDuoCounters, loadDuoIndex, topCounters, type Duo, type DuoCounterFile, type DuoIndex } from "./duo-counters";
 import {
   aboveBaselineByHalf,
   bandShift,
@@ -392,6 +394,87 @@ function popularityCard(reg: string, all: TeamUsage): HTMLElement {
   });
 }
 
+// ---- 5. meta duos and their counters (#69) -------------------------------------------------------------------
+const bandName = (b: string) => b === "1400_plus" ? "1400+ (1400–1499 and 1500+ pooled)" : BAND_LABEL[b] ?? b;
+const ppSigned = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(100 * v).toFixed(1)} pp`;
+
+function duoTable(file: DuoCounterFile, duo: Duo): HTMLTableElement {
+  const head = el("tr", "", ...["#", "Counter", "Win rate", "Expected (log5)", "vs expected", "n", "From band"]
+    .map((h) => el("th", "", h)));
+  const rows = topCounters(duo, file.top_k).map((t, i) => {
+    if (t.kind === "type") {
+      const v = t.form.type_value;
+      return el("tr", "muted", el("td", "", String(i + 1)), el("td", "", t.form.label),
+        Object.assign(el("td", "", `no Showdown data against this duo (n < ${file.min_n} in every band read); ranked by type matchup ` +
+          `only (${v === null ? "form not in the game data" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`}, a heuristic)`), { colSpan: 5 }));
+    }
+    const c = t.counter;
+    return el("tr", "", el("td", "", String(i + 1)), el("td", "", c.label), el("td", "", pct(c.win_rate)),
+      el("td", "", pct(c.expected_win_rate)), el("td", c.win_rate_vs_expected >= 0 ? "up" : "down", ppSigned(c.win_rate_vs_expected)),
+      el("td", "", fmt.format(c.n)), el("td", "", c.band === file.rating_band ? "this band" : bandName(c.band)));
+  });
+  return el("table", "", el("thead", "", head), el("tbody", "", ...rows));
+}
+
+function duoSection(index: DuoIndex, file: DuoCounterFile, manifest: Manifest, pick: (reg: string, band: string) => void): HTMLElement {
+  const sec = el("section", "insight");
+  sec.id = "duos";
+  const regs = [...new Set(index.files.map((f) => f.regulation))];
+  const regSel = el("select", "", ...regs.map((r) => Object.assign(el("option", "", regulationLabel(manifest, r)), { value: r })));
+  regSel.value = file.regulation;
+  const bands = index.files.filter((f) => f.regulation === file.regulation).map((f) => f.rating_band);
+  const bandSel = el("select", "", ...bands.map((b) => Object.assign(el("option", "", bandName(b)), { value: b })));
+  bandSel.value = file.rating_band;
+  regSel.onchange = () => pick(regSel.value, "all");
+  bandSel.onchange = () => pick(regSel.value, bandSel.value);
+  const meta = el("dl", "meta");
+  const rows: [string, Piece[]][] = [
+    ["Population", ["completed battles; unit = player-battle; a Pokémon faces a duo when it is on the field at ≥ 2 turn " +
+      "starts while both duo members are on the field together (counted once per player-battle)"]],
+    ["Regulation", [regSel]], ["Rating band", [bandSel, " (a high band falls back to 1400+ pooled, then to all players, " +
+      "never summed; each counter names the band it comes from)"]],
+    ["n", [`the ${file.duos.length} most frequent opposing duos with ≥ ${file.min_n} player-battles; counters with ` +
+      `≥ ${file.min_n} battles against the duo, among the forms used in ≥ ${file.min_n} teams of the band`]],
+    ["Baseline", ["each counter's own log5 expectation from its win rate and the duo's win rate in that band"]]];
+  for (const [k, v] of rows) meta.append(el("dt", "", k), el("dd", "", ...v));
+  const list = el("div", "duo-list", ...file.duos.map((duo, i) => {
+    const best = topCounters(duo, 1)[0];
+    const summary = el("summary", "", el("strong", "", `${i + 1}. ${duoLabel(duo)}`),
+      ` · ${fmt.format(duo.duo_battles)} player-battles` + (best?.kind === "showdown" ? ` · top: ${best.counter.label}` : ""));
+    return el("details", "", summary, duoTable(file, duo));
+  }));
+  const block = (label: string, ...kids: Piece[]) => el("p", "part", el("strong", "part-label", label), " ", ...kids);
+  sec.append(el("h2", "", "5. Meta duos and the Pokémon that did best against them"), meta, list,
+    el("p", "note", el("strong", "", "How to read: "), "open a duo to see its five best-scoring counters: the win rate " +
+      "of a Pokémon in the player-battles where it faced that duo, against what its own win rate and the duo's would " +
+      "predict (log5). Ranked by that gap times n, shrunk towards 0 for small n, so a large n with a modest gap can " +
+      "rank above a small n with a large gap."),
+    block("Calculation.", `score = (win rate − expected) × n ÷ (n + ${file.weights.shrink_n ?? "?"}) ` +
+      `+ ${file.weights.type ?? "?"} × type matchup; weights chosen on held-out weeks (version ${file.weights_version}).`),
+    el("p", "part caution", el("strong", "part-label", "Caution."), " ", index.verdict, " A Pokémon that faced a duo " +
+      "and won is an association, not proof that it counters it: who brings it and how it is played matter too."));
+  return sec;
+}
+
+async function startDuos(main: HTMLElement, manifest: Manifest) {
+  const holder = el("div");
+  main.append(holder);
+  try {
+    const index = await loadDuoIndex(fetchJson, BASE);
+    const pick = async (reg: string, band: string) => {
+      const file = await loadDuoCounters(index, reg, band, fetchJson, BASE);
+      holder.replaceChildren(duoSection(index, file, manifest, (r, b) => void pick(r, b).catch(fail)));
+    };
+    const fail = (e: unknown) => holder.replaceChildren(el("p", "note",
+      `Could not load the duo counters: ${e instanceof Error ? e.message : String(e)}`));
+    const first = index.files.some((f) => f.regulation === REG) ? REG : index.files[0]?.regulation;
+    if (!first) throw new DataError("not-found", "no duo counter file");
+    await pick(first, "all").catch(fail);
+  } catch (e) {
+    holder.replaceChildren(el("p", "note", `Duo counters not available: ${e instanceof Error ? e.message : String(e)}`));
+  }
+}
+
 async function start() {
   const status = document.getElementById("status")!;
   const main = document.getElementById("insights")!;
@@ -410,6 +493,7 @@ async function start() {
     document.getElementById("snapshot")!.textContent = `Data snapshot ${manifest.snapshot_date}.`;
     main.replaceChildren(shiftCard(reg, low, high), partnerCard(reg, all, partners), teraCard(reg, tera),
       popularityCard(reg, all));
+    void startDuos(main, manifest);
     status.textContent = "";
     status.hidden = true;
   } catch (e) {

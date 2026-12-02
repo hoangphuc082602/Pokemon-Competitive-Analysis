@@ -136,6 +136,9 @@ sup.src { vertical-align: super; line-height: 0; }
 .insight .hl { color: var(--text); font-weight: 700; }
 .insight .part { max-width: 75ch; margin: 8px 0; }
 .insight .part-label { color: var(--accent); }
+.duo-list details { border-bottom: 1px solid var(--border); padding: 4px 0; }
+.duo-list summary { cursor: pointer; }
+.duo-list table { margin: 6px 0 10px; }
 .insight .caution .part-label { color: var(--down); }
 .deep-links a { color: var(--accent); }
 .chart .label { fill: var(--text); font-size: 12px; }

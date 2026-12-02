@@ -2,6 +2,7 @@ import "./style.css";
 import { parseCalcMaster, type CalcForm } from "./calc";
 import { parseManifest, type Manifest } from "./data";
 import { loadEngine } from "./engine";
+import { mountDuoPanel } from "./duo-panel";
 import { mountRecommendations } from "./recommend-panel";
 import { browserStorage, createTeamStore, type Team } from "./team";
 import { mountTeamAnalysis } from "./team-analysis-panel";
@@ -29,10 +30,10 @@ async function main() {
   status.hidden = true;
   const analyse = mountTeamAnalysis(document.getElementById("analysis")!, master);
   const recommendRoot = document.getElementById("recommend")!;
-  let suggest: ((team: Team) => void) | null = null;
+  let suggest: ((team: Team) => void) | null = null, duos: ((team: Team) => void) | null = null;
   let shown: Team = { name: "", members: [] };
   const { addForm } = mountTeamPanel(document.getElementById("team")!, master, createTeamStore(browserStorage), "./calc.html",
-    (team) => { shown = team; analyse(team); suggest?.(team); });
+    (team) => { shown = team; analyse(team); suggest?.(team); duos?.(team); });
   document.getElementById("analysis")!.hidden = false;
   // The suggestions need manifest.json; the team builder does not wait for it.
   let manifest: Manifest;
@@ -46,6 +47,14 @@ async function main() {
   suggest = mountRecommendations(recommendRoot, { manifest, master, fetchText, loadScorer: loadEngine, onAdd: (f: CalcForm) => addForm(f) });
   suggest(shown);
   recommendRoot.hidden = false;
+  const duoRoot = document.getElementById("duos")!;
+  duos = mountDuoPanel(duoRoot, { manifest, master, base: BASE, fetchJson: async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+    return res.json();
+  } });
+  duos(shown);
+  duoRoot.hidden = false;
 }
 
 void main();
