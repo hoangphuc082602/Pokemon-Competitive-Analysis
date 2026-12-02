@@ -182,3 +182,15 @@ def test_folding_the_nickname_forms_midway_gives_the_same_counts(tmp_path, monke
     folded = duo_counts(*_write_events(tmp_path / "folded", leads, switches))
     pd.testing.assert_frame_equal(whole, folded)
     assert folded.attrs["checks"] == whole.attrs["checks"]
+
+
+# --- evaluation queries (step 4b): winners only, duos of the given list only
+def test_faced_events_keep_the_winners_against_the_listed_duos(tmp_path):
+    from python.analytics.duo_stats import faced_events
+    out, name_map = _write_events(tmp_path)
+    duos = {REG: [((812, 812), (591, 591)), ((727, 727), (892, URSHIFU_RS))]}     # any order of the two members
+    ev = faced_events(out, name_map, ["b1", "b2"], duos)
+    got = {(r.battle_id, r.side, _form(r.c_species_id, r.c_poke_id), _form(r.a_species_id, r.a_poke_id),
+            _form(r.b_species_id, r.b_poke_id)) for r in ev.itertuples()}
+    assert got == {("b1", "p1", URSHIFU_RS, 591, 812), ("b1", "p1", 727, 591, 812)}   # bob lost: his rows are not queries
+    assert faced_events(out, name_map, ["b1"], {REG: [((727, 727), (812, 812))]}).empty

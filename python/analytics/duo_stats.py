@@ -300,6 +300,48 @@ DUO_KEYS = ["reg", "band", "a", "b"]
 CAND_KEYS = ["reg", "band", "c"]
 
 
+def _on_field(frame: pd.DataFrame) -> pd.DataFrame:
+    """team, turn, c: the forms of each team on the field at each turn start."""
+    on = pd.concat([frame[["team", "turn", side]].rename(columns={side: "c"}) for side in ("left", "right")])
+    return on[on["c"] >= 0].drop_duplicates()
+
+
+def _faced(on: pd.DataFrame, pairs: pd.DataFrame, min_turns: int) -> pd.DataFrame:
+    """team, c, a, b: c (of `team`) on the field at >= min_turns turn starts at which the opposing duo (a, b) was."""
+    m = on.assign(opp=on["team"].to_numpy() ^ 1).merge(pairs.rename(columns={"team": "opp"}), on=["opp", "turn"])
+    f = m.groupby(["team", "c", "a", "b"], as_index=False).size()
+    return f[f["size"] >= min_turns][["team", "c", "a", "b"]]
+
+
+def faced_events(out_dir: Path, name_map: pd.DataFrame, battle_ids, duos: dict, min_turns: int = MIN_TURNS) -> pd.DataFrame:
+    """The duo counter's evaluation queries (#69 step 4b): one row per winning player-battle x form c x opposing duo
+    (a, b) of `duos[regulation]` that c faced (>= min_turns turn starts, as in duo_matchup_table), for the battles of
+    `battle_ids`. duos: regulation -> iterable of ((species_id, poke_id), (species_id, poke_id)), poke_id None = species
+    only. Columns: battle_id, side, c_species_id, c_poke_id, a_species_id, a_poke_id, b_species_id, b_poke_id (a < b in
+    form-code order)."""
+    field = _Field(out_dir, name_map, battle_ids)
+    reg_code = {r: i for i, r in enumerate(field.regs)}
+    wanted = []
+    for reg, pairs_of in duos.items():
+        for (sa, pa_), (sb, pb) in pairs_of:
+            ca, cb = (int(form_code([s], [p])[0]) for s, p in ((sa, pa_), (sb, pb)))
+            if reg in reg_code:
+                wanted.append((reg_code[reg], min(ca, cb), max(ca, cb)))
+    wanted = pd.DataFrame(wanted, columns=["reg", "a", "b"]).drop_duplicates()
+    parts = []
+    for frame in field.chunks():
+        f = field.tag(_faced(_on_field(frame), _duo_turns(frame), min_turns))
+        parts.append(f[f["won"] == 1].merge(wanted, on=["reg", "a", "b"])[["team", "c", "a", "b"]])
+    ev = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["team", "c", "a", "b"], dtype="int64")
+    team = ev["team"].to_numpy().astype(int)
+    out = pd.DataFrame({"battle_id": field.index.to_numpy()[team // 2].astype(str),
+                        "side": np.where(team % 2 == 0, "p1", "p2")})
+    for code in ("c", "a", "b"):
+        out[f"{code}_species_id"], out[f"{code}_poke_id"] = decode_forms(ev[code].reset_index(drop=True), name_map)
+    out.attrs["checks"] = field.checks
+    return out
+
+
 def duo_matchup_table(out_dir: Path, name_map: pd.DataFrame, min_turns: int = MIN_TURNS, min_support: int = 100, *,
                       battle_ids=None) -> pd.DataFrame:
     """Candidate form x opposing on-field duo of forms (#69, definitions: Metrics.md; forms as in the module docstring).
@@ -316,17 +358,12 @@ def duo_matchup_table(out_dir: Path, name_map: pd.DataFrame, min_turns: int = MI
     field = _Field(out_dir, name_map, battle_ids)
     faced, cands, duos = [], [], []
     for frame in field.chunks():
-        pairs = _duo_turns(frame)
-        on = pd.concat([frame[["team", "turn", side]].rename(columns={side: "c"}) for side in ("left", "right")])
-        on = on[on["c"] >= 0].drop_duplicates()
+        pairs, on = _duo_turns(frame), _on_field(frame)
         stayed = on.groupby(["team", "c"], as_index=False).size()
         cands.append(_count(field.tag(stayed[stayed["size"] >= min_turns][["team", "c"]]), CAND_KEYS))
         together = pairs.groupby(["team", "a", "b"], as_index=False).size()
         duos.append(_count(field.tag(together[together["size"] >= min_turns][["team", "a", "b"]]), DUO_KEYS))
-        m = on.assign(opp=on["team"].to_numpy() ^ 1).merge(
-            pairs.rename(columns={"team": "opp"}), on=["opp", "turn"])
-        f = m.groupby(["team", "c", "a", "b"], as_index=False).size()
-        faced.append(_count(field.tag(f[f["size"] >= min_turns][["team", "c", "a", "b"]]), FACED_KEYS))
+        faced.append(_count(field.tag(_faced(on, pairs, min_turns)), FACED_KEYS))
         if len(faced) >= 100:                     # keep memory flat
             faced[:], cands[:], duos[:] = [_sum(faced, FACED_KEYS)], [_sum(cands, CAND_KEYS)], [_sum(duos, DUO_KEYS)]
 

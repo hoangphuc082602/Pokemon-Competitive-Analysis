@@ -286,6 +286,8 @@ python -m python.analytics.usage_trend --output-dir data/output --species Incine
 python -m python.analytics.matchup_stats --output-dir data/output --species Incineroar       # team-level matchups (A's team vs B's team)
 python -m python.analytics.duo_stats --output-dir data/output                               # on-field duos (#69): player-battles per pair and turns together; duos with n >= 100 per minimum turns T
 python -m python.analytics.duo_stats --output-dir data/output --matchups                    # candidate x opposing on-field duo (T = 2): win rate vs log5 expectation, n >= 100 -> duo_matchup_stats.parquet
+python -m python.recommendation.duo_evaluation --output-dir data/output --split validation --tune   # duo counter (#69): tune w_type / shrink_n on validation -> duo_weights.json
+python -m python.recommendation.duo_evaluation --output-dir data/output --split test              # duo counter vs type-only, popularity, hybrid: Hit@5 / MRR per regulation x band
 python -m python.analytics.eda_report --agg data/aggregates --out documents                      # EDA findings and charts -> documents/EDA_FINDINGS.md
 python -m python.analytics.dim_tables --output-dir data/output                               # regulation / rating band / month / species dimensions
 ```
