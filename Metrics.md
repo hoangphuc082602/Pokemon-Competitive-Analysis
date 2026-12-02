@@ -113,24 +113,26 @@ Notes:
   rare species are often weaker, so a raw win rate against them overstates the matchup. The matchup `z` is nominal (battles of one
   player and the games of a best-of-three are not independent, and many opponents are compared at once): treat |z| < 4 as noise.
   At team level the largest deviations from expectation are a few percentage points.
-- An **on-field duo** (#69) is two species of one side on the field at the same time, read from the turn-start snapshots of
-  `battle_field_state` (nicknames mapped to species through the same player's leads and switches; a Pokémon that fainted on turn t
+- An **on-field duo** (#69) is two Pokémon of one side on the field at the same time, read from the turn-start snapshots of
+  `battle_field_state` (nicknames mapped to forms through the same player's leads and switches; a Pokémon that fainted on turn t
   is not on the field after it). Unit: the player-battle, in the player's own rating band: a duo counts once per player-battle,
-  with `turns_together` = the number of turn starts the pair shared (capped at 20). Species level: all forms of a species
-  together, as in the partner table. The games of a best-of-three are not independent. Turns are never a unit of count: a minimum
+  with `turns_together` = the number of turn starts the pair shared (capped at 20). **Form level** (forms have their own types
+  and stats, never merged): a Pokémon's battle form is the last form with a `poke_id` it showed in leads / switches, so an
+  in-battle form change keeps the form it fought in (Palafin-Hero, Terapagos-Terastal); a name without a form (masked
+  `Urshifu-*`, unlisted `Ogerpon-*-Tera`) counts only when no form was seen, and then as the species only (`poke_id` NULL). The games of a best-of-three are not independent. Turns are never a unit of count: a minimum
   number of turns together T only filters incidental pairs, and T is chosen from the observed distribution. Known gaps:
   Illusion shows the disguise, and a Pokémon revived by Revival Blessing stays off the field after its first faint.
-- **Duo matchup** (#69, `duo_stats --matchups`, T = 2, K = 20 set from the observed distribution): a candidate species c *faces*
+- **Duo matchup** (#69, `duo_stats --matchups`, T = 2, K = 20 set from the observed distribution): a candidate c (a form) *faces*
   an opposing duo (a, b) in a player-battle when c is on the field at at least T turn starts at which (a, b) is on the field
   together. Counted once per player-battle, in c's player's band; `win_rate` = c's side won. c may be one of the duo's own
-  species (mirror rows are kept). `expected_win_rate` is the log5 of `species_win_rate` (player-battles with c on the field at
+  forms (mirror rows are kept). `expected_win_rate` is the log5 of `species_win_rate` (player-battles with c on the field at
   at least T turn starts, same regulation and band: the same survival condition as the observation) and `duo_win_rate`
   (player-battles with (a, b) as a duo, same regulation, every band), as for the team matchup; rows with n < 100 are dropped.
   The K duos of a regulation x band are the most frequent duos **fielded by that band's players** (`duo_battles`, n >= 100);
   fewer when fewer pass. The duo matchup also has a pooled band **`1400_plus`** = `1400_1499` + `1500_plus` (two disjoint bands,
   each player-battle once; never added to `all`, which already holds them): the high-level population when each high band alone
   has too few rows with n >= 100.
-  This is about species on the field, not about who did what: the partners on both sides and the players' choices are mixed in,
+  This is about Pokémon on the field, not about who did what: the partners on both sides and the players' choices are mixed in,
   so a positive `win_rate_vs_expected` is an association, not proof of a counter.
 
 ## 4. Rating filter

@@ -22,14 +22,16 @@ FIELD = [  # battle, turn, p1_left, p1_right, p2_left, p2_right
     ("b2", 1, "A", "B", "Cat", "X"),
     ("b3", 1, "Cat", "Grass", "", ""),
 ]
-EXTRA_MAP = [("Rillaboom", 812, "rillaboom", 812, "exact", "known"), ("Amoonguss", 591, "amoonguss", 591, "exact", "known")]
+EXTRA_MAP = [("Rillaboom", 812, "rillaboom", 812, "exact", "known"), ("Amoonguss", 591, "amoonguss", 591, "exact", "known"),
+             ("Palafin", 964, "palafin-zero", 964, "override", "known"), ("Palafin-Hero", 10256, "palafin-hero", 964, "exact", "known")]
+URSHIFU_RS = 10191          # forms are never merged: duos are keyed by poke_id
 
 
-def _write_events(tmp_path):
+def _write_events(tmp_path, leads=LEADS, switches=SWITCHES):
     out, name_map = _write(tmp_path)
-    pd.DataFrame([(b, u, n, s, 1) for b, u, n, s in LEADS],
+    pd.DataFrame([(b, u, n, s, 1) for b, u, n, s in leads],
                  columns=["battle_id", "username", "pokemon_name", "species", "lead_slot"]).to_parquet(out / "battle_leads.parquet")
-    pd.DataFrame(SWITCHES, columns=["battle_id", "turn_no", "username", "pokemon_name", "species"]).to_parquet(
+    pd.DataFrame(switches, columns=["battle_id", "turn_no", "username", "pokemon_name", "species"]).to_parquet(
         out / "battle_switch.parquet")
     pd.DataFrame(FAINTS, columns=["battle_id", "turn_no", "username", "pokemon_name", "species"]).to_parquet(
         out / "battle_faint.parquet")
@@ -46,14 +48,20 @@ def counts(tmp_path):
 
 def _rows(counts, band="all"):
     t = counts[counts["rating_band"] == band]
-    return {(r.species_a_id, r.species_b_id, r.turns_together): (r.battles, r.wins) for r in t.itertuples()}
+    return {(_form(r.species_a_id, r.poke_a_id), _form(r.species_b_id, r.poke_b_id), r.turns_together): (r.battles, r.wins)
+            for r in t.itertuples()}
+
+
+def _form(species_id, poke_id):
+    """poke_id, or 'S<species_id>' for a species-only Pokémon."""
+    return f"S{species_id}" if pd.isna(poke_id) else int(poke_id)
 
 
 def test_each_player_battle_counts_a_duo_once_with_its_turns_together(counts):
     assert set(counts["regulation"]) == {REG}
     assert _rows(counts) == {
-        (727, 892, 2): (1, 1),      # alice: Urshifu + Incineroar, turns 1-2, won
-        (812, 892, 2): (1, 1),      # alice: Urshifu + Rillaboom, turns 3-4, won
+        (727, URSHIFU_RS, 2): (1, 1),   # alice: Urshifu-Rapid-Strike + Incineroar, turns 1-2, won
+        (812, URSHIFU_RS, 2): (1, 1),   # alice: Urshifu-Rapid-Strike + Rillaboom, turns 3-4, won
         (591, 812, 3): (1, 0),      # bob: Rillaboom + Amoonguss, turns 1-3 (Amoonguss fainted on turn 3), lost
         (727, 812, 1): (1, 0),      # carol, lost
         (591, 727, 1): (1, 1),      # dave: his 'Cat' is an Amoonguss, won
@@ -61,7 +69,7 @@ def test_each_player_battle_counts_a_duo_once_with_its_turns_together(counts):
 
 
 def test_each_side_counts_in_its_own_rating_band(counts):
-    assert _rows(counts, "1200_1399") == {(727, 892, 2): (1, 1), (812, 892, 2): (1, 1)}     # alice 1250
+    assert _rows(counts, "1200_1399") == {(727, URSHIFU_RS, 2): (1, 1), (812, URSHIFU_RS, 2): (1, 1)}     # alice 1250
     assert _rows(counts, "unknown") == {(591, 812, 3): (1, 0)}                              # bob, no rating
     assert _rows(counts, "1500_plus") == {(727, 812, 1): (1, 0)}                            # carol 1600
     assert _rows(counts, "below_1200") == {(591, 727, 1): (1, 1)}                           # dave 1100
@@ -70,20 +78,21 @@ def test_each_side_counts_in_its_own_rating_band(counts):
 # --- candidate x opposing duo (step 2): a candidate faces a duo when both are on the field at >= min_turns turn starts
 def _faced(table, band="all"):
     t = table[table["rating_band"] == band]
-    return {(r.species_id, r.duo_a_id, r.duo_b_id): (r.battles, r.wins) for r in t.itertuples()}
+    return {(_form(r.species_id, r.poke_id), _form(r.duo_a_id, r.duo_a_poke_id), _form(r.duo_b_id, r.duo_b_poke_id)):
+            (r.battles, r.wins) for r in t.itertuples()}
 
 
 def test_a_candidate_counts_against_a_duo_it_faced_for_at_least_min_turns(tmp_path):
     t = duo_matchup_table(*_write_events(tmp_path), min_support=1)
     assert _faced(t) == {
-        (892, 591, 812): (1, 1),    # alice's Urshifu faced Rillaboom + Amoonguss on turns 1-3, won
+        (URSHIFU_RS, 591, 812): (1, 1),    # alice's Urshifu faced Rillaboom + Amoonguss on turns 1-3, won
         (727, 591, 812): (1, 1),    # alice's Incineroar on turns 1-2, won (her Rillaboom only on turn 3: left out)
-        (812, 727, 892): (1, 0),    # bob's Rillaboom faced Urshifu + Incineroar on turns 1-2, lost
-        (591, 727, 892): (1, 0),    # bob's Amoonguss too
-        (812, 812, 892): (1, 0),    # bob's Rillaboom faced Urshifu + Rillaboom on turns 3-4 (Amoonguss fainted on turn 3)
+        (812, 727, URSHIFU_RS): (1, 0),    # bob's Rillaboom faced Urshifu + Incineroar on turns 1-2, lost
+        (591, 727, URSHIFU_RS): (1, 0),    # bob's Amoonguss too
+        (812, 812, URSHIFU_RS): (1, 0),    # bob's Rillaboom faced Urshifu + Rillaboom on turns 3-4 (Amoonguss fainted on turn 3)
     }                               # b2: every pair shares one turn only
-    assert _faced(t, "1200_1399") == {(892, 591, 812): (1, 1), (727, 591, 812): (1, 1)}     # the candidate's band
-    assert _faced(t, "unknown") == {(812, 727, 892): (1, 0), (591, 727, 892): (1, 0), (812, 812, 892): (1, 0)}
+    assert _faced(t, "1200_1399") == {(URSHIFU_RS, 591, 812): (1, 1), (727, 591, 812): (1, 1)}     # the candidate's band
+    assert _faced(t, "unknown") == {(812, 727, URSHIFU_RS): (1, 0), (591, 727, URSHIFU_RS): (1, 0), (812, 812, URSHIFU_RS): (1, 0)}
 
 
 def test_one_turn_is_enough_when_min_turns_is_one(tmp_path):
@@ -128,3 +137,48 @@ def test_band_1400_plus_pools_the_two_high_bands(tmp_path):
     assert _faced(t, "1500_plus") == high
     assert _faced(t, "1400_plus") == high                         # 1400_1499 + 1500_plus; no one in 1400_1499 here
     assert set(t["rating_band"]) >= {"all", "1400_plus"}
+
+
+# --- forms (#69 step 3): the battle form of a nickname, never merged into its species
+def test_an_in_battle_form_change_keeps_the_form_it_fought_in(tmp_path):
+    leads = [l if l[2] != "Cat" or l[1] != "alice" else ("b1", "alice", "Cat", "Palafin") for l in LEADS]
+    switches = SWITCHES + [("b1", 5, "alice", "Cat", "Palafin-Hero")]      # back in as Palafin-Hero
+    counts = duo_counts(*_write_events(tmp_path, leads, switches))
+    assert _rows(counts, "1200_1399") == {(URSHIFU_RS, 10256, 2): (1, 1), (812, URSHIFU_RS, 2): (1, 1)}
+    assert counts.attrs["checks"]["in_battle_form_changes"] == 1
+
+
+def test_a_masked_name_is_species_only_unless_a_form_was_seen(tmp_path):
+    leads = [l if l[2] != "Fishy" else ("b1", "alice", "Fishy", "Urshifu-*") for l in LEADS]
+    counts = duo_counts(*_write_events(tmp_path, leads))
+    assert _rows(counts, "1200_1399") == {(727, "S892", 2): (1, 1), (812, "S892", 2): (1, 1)}
+    seen = SWITCHES + [("b1", 3, "alice", "Fishy", "Urshifu-Rapid-Strike")]
+    (tmp_path / "seen").mkdir()
+    counts = duo_counts(*_write_events(tmp_path / "seen", leads, seen))
+    assert _rows(counts, "1200_1399") == {(727, URSHIFU_RS, 2): (1, 1), (812, URSHIFU_RS, 2): (1, 1)}
+
+
+def test_a_later_name_without_a_form_does_not_replace_the_form(tmp_path):
+    switches = SWITCHES + [("b1", 3, "alice", "Fishy", "Urshifu-*")]      # like Ogerpon-Wellspring-Tera after Terastal
+    counts = duo_counts(*_write_events(tmp_path, LEADS, switches))
+    assert _rows(counts, "1200_1399") == {(727, URSHIFU_RS, 2): (1, 1), (812, URSHIFU_RS, 2): (1, 1)}
+    assert counts.attrs["checks"]["in_battle_form_changes"] == 0
+
+
+def test_matchup_rows_name_the_forms(tmp_path):
+    t = duo_matchup_table(*_write_events(tmp_path), min_support=1)
+    r = t[(t["rating_band"] == "all") & (t["poke_id"] == URSHIFU_RS)].iloc[0]
+    assert (r["species"], r["form"], r["species_id"]) == ("Urshifu", "urshifu-rapid-strike", 892)
+    assert (r["duo_a_form"], r["duo_b_form"]) == ("amoonguss", "rillaboom")
+
+
+def test_folding_the_nickname_forms_midway_gives_the_same_counts(tmp_path, monkeypatch):
+    import python.analytics.duo_stats as ds
+    switches = SWITCHES + [("b1", 3, "alice", "Fishy", "Urshifu-*"), ("b1", 5, "alice", "Cat", "Palafin-Hero")]
+    leads = [l if l[2] != "Cat" or l[1] != "alice" else ("b1", "alice", "Cat", "Palafin") for l in LEADS]
+    whole = duo_counts(*_write_events(tmp_path, leads, switches))
+    monkeypatch.setattr(ds, "_COMPACT_ROWS", 1)                    # fold after every batch
+    (tmp_path / "folded").mkdir()
+    folded = duo_counts(*_write_events(tmp_path / "folded", leads, switches))
+    pd.testing.assert_frame_equal(whole, folded)
+    assert folded.attrs["checks"] == whole.attrs["checks"]
