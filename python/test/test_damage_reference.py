@@ -16,9 +16,12 @@ BASE = {"garchomp": (["dragon", "ground"], [108, 130, 95, 80, 85, 102]),
         "flutter-mane": (["ghost", "fairy"], [55, 55, 55, 135, 135, 135]),
         "rillaboom": (["grass"], [100, 125, 90, 60, 70, 85]),
         "incineroar": (["fire", "dark"], [95, 115, 90, 80, 90, 60]),
-        "amoonguss": (["grass", "poison"], [114, 85, 70, 85, 80, 30])}
+        "amoonguss": (["grass", "poison"], [114, 85, 70, 85, 80, 30]),
+        "pelipper": (["water", "flying"], [60, 50, 100, 95, 70, 65]),
+        "conkeldurr": (["fighting"], [105, 140, 95, 55, 65, 45]),
+        "porygon-z": (["normal"], [85, 80, 70, 135, 75, 90])}
 TYPE_CHART = [["ground", "fire", 2.0], ["ground", "steel", 2.0], ["fairy", "dragon", 2.0], ["grass", "fire", 0.5],
-              ["rock", "fire", 2.0]]
+              ["rock", "fire", 2.0], ["fire", "grass", 2.0], ["water", "fire", 2.0], ["fighting", "dark", 2.0]]
 
 
 def side(name, nature, **evs):
@@ -114,3 +117,653 @@ def test_the_spread_modifier_is_rounded_before_the_random_roll():
     # Applying 0.75 last instead: 71 -> roll 60 -> STAB 90 -> x4 = 360 -> 270.
     out = run(GARCHOMP, HEATRAN, EARTHQUAKE, field={"multiple_targets": True})
     assert out["min_damage"] == 268
+
+
+# ---- Critical hit (#61): floor(x1.5) after the spread modifier, before the random roll ----
+# Reference: the same calculator with Move(..., {isCrit: true}); Singles unless stated.
+CRIT = [
+    ("garchomp earthquake vs heatran: stab, 4x", GARCHOMP, HEATRAN, EARTHQUAKE,
+     [540, 544, 552, 556, 564, 568, 576, 580, 588, 592, 600, 604, 612, 616, 624, 636]),
+    ("flutter mane moonblast vs garchomp: stab, 2x", FLUTTER, GARCHOMP_DEF, MOONBLAST,
+     [314, 318, 320, 326, 330, 332, 336, 342, 344, 348, 350, 356, 360, 362, 366, 372]),
+    ("rillaboom wood hammer vs incineroar: stab, 0.5x", RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER,
+     [80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 90, 92, 93, 93, 95]),
+    ("incineroar body slam vs amoonguss: no stab, 1x", INCINEROAR, AMOONGUSS, BODY_SLAM,
+     [49, 49, 50, 51, 51, 52, 52, 53, 53, 54, 55, 55, 56, 56, 57, 58]),
+]
+
+
+def crit(move):
+    return {**move, "critical_hit": True}
+
+
+@pytest.mark.parametrize("attacker,defender,move,rolls", [c[1:] for c in CRIT], ids=[c[0] for c in CRIT])
+def test_a_critical_hit_matches_the_reference(attacker, defender, move, rolls):
+    out = run(attacker, defender, crit(move))
+    assert out["rolls"] == rolls
+    assert out["crit_modifier"] == 1.5
+
+
+def test_a_critical_spread_move_matches_the_reference():
+    # reference (Doubles, isCrit): both modifiers apply, spread first
+    cases = [(GARCHOMP, HEATRAN, EARTHQUAKE,
+              [400, 400, 408, 412, 420, 424, 424, 432, 436, 444, 448, 448, 456, 460, 468, 472]),
+             (FLUTTER, GARCHOMP_DEF, DAZZLING_GLEAM,
+              [198, 200, 200, 204, 206, 210, 210, 212, 216, 218, 222, 222, 224, 228, 230, 234])]
+    for attacker, defender, move, rolls in cases:
+        out = run(attacker, defender, crit(move), field={"multiple_targets": True})
+        assert out["rolls"] == rolls
+        assert (out["spread_modifier"], out["crit_modifier"]) == (0.75, 1.5)
+
+
+def test_a_hit_that_is_not_critical_is_not_boosted():
+    rolls = SINGLE_TARGET[0][4]
+    for move in (EARTHQUAKE, {**EARTHQUAKE, "critical_hit": False}):
+        out = run(GARCHOMP, HEATRAN, move)
+        assert out["rolls"] == rolls and out["crit_modifier"] == 1
+
+
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_a_non_boolean_critical_hit_is_refused(value):
+    with pytest.raises(ValueError, match="critical_hit"):
+        run(GARCHOMP, HEATRAN, {**EARTHQUAKE, "critical_hit": value})
+
+
+def test_the_crit_modifier_is_rounded_before_the_random_roll():
+    # Earthquake vs Heatran: base damage 71 -> crit 106.5 -> 106; roll 87: 92 -> STAB 138 -> x4 = 552.
+    # Applying 1.5 after the roll instead: 71 -> roll 61 -> crit 91 -> STAB 136 -> x4 = 544.
+    out = run(GARCHOMP, HEATRAN, crit(EARTHQUAKE))
+    assert out["rolls"][2] == 552
+
+
+# ---- Weather (#62): sun / rain x1.5 / x0.5 on Fire / Water moves, game rounding, after spread, before crit ----
+# Reference: the same calculator with Field({weather: "Sun" | "Rain"}). Abilities that do not react to weather
+# (Pelipper: Keen Eye; no Protosynthesis / Chlorophyll / Solar Power...).
+HEATRAN_ATK = side("heatran", "modest", spatk=252, spe=252)
+PELIPPER = side("pelipper", "modest", hp=252, spatk=252)
+FLARE_BLITZ = {"type": "fire", "power": 120, "damage_class": "physical"}
+FIRE_FANG = {"type": "fire", "power": 65, "damage_class": "physical"}
+HYDRO_PUMP = {"type": "water", "power": 110, "damage_class": "special"}
+HEAT_WAVE = {"type": "fire", "power": 95, "damage_class": "special"}
+WEATHER = [
+    # id, attacker, defender, move, weather, modifier, reference rolls
+    ("incineroar flare blitz vs amoonguss in sun: stab, 2x", INCINEROAR, AMOONGUSS, FLARE_BLITZ, "sun", 1.5,
+     [206, 210, 212, 216, 216, 218, 222, 224, 228, 230, 230, 234, 236, 240, 242, 246]),
+    ("incineroar flare blitz vs amoonguss in rain", INCINEROAR, AMOONGUSS, FLARE_BLITZ, "rain", 0.5,
+     [66, 68, 68, 68, 72, 72, 72, 72, 74, 74, 74, 74, 78, 78, 78, 80]),
+    ("pelipper hydro pump vs heatran in rain: stab, 2x", PELIPPER, HEATRAN, HYDRO_PUMP, "rain", 1.5,
+     [176, 180, 180, 182, 186, 188, 188, 192, 194, 194, 198, 200, 200, 204, 206, 210]),
+    ("pelipper hydro pump vs heatran in sun", PELIPPER, HEATRAN, HYDRO_PUMP, "sun", 0.5,
+     [56, 56, 60, 60, 60, 60, 60, 62, 62, 62, 62, 66, 66, 66, 66, 68]),
+    ("garchomp fire fang vs amoonguss in sun: no stab, 2x", GARCHOMP, AMOONGUSS, FIRE_FANG, "sun", 1.5,
+     [112, 112, 114, 116, 116, 118, 120, 120, 122, 124, 124, 126, 128, 128, 130, 132]),
+]
+NO_WEATHER = {  # the same matchups without weather, same reference
+    "flare_blitz": [138, 140, 140, 144, 144, 146, 150, 150, 152, 152, 156, 156, 158, 158, 162, 164],
+    "hydro_pump": [116, 120, 120, 122, 122, 126, 126, 128, 128, 132, 132, 134, 134, 138, 138, 140],
+    "fire_fang": [74, 74, 76, 76, 78, 78, 80, 80, 80, 82, 82, 84, 84, 86, 86, 88],
+}
+
+
+@pytest.mark.parametrize("attacker,defender,move,weather,modifier,rolls", [c[1:] for c in WEATHER],
+                         ids=[c[0] for c in WEATHER])
+def test_weather_matches_the_reference(attacker, defender, move, weather, modifier, rolls):
+    out = run(attacker, defender, move, field={"weather": weather})
+    assert out["rolls"] == rolls
+    assert out["weather_modifier"] == modifier
+
+
+def test_no_weather_leaves_fire_and_water_moves_unchanged():
+    cases = [(INCINEROAR, AMOONGUSS, FLARE_BLITZ, NO_WEATHER["flare_blitz"]),
+             (PELIPPER, HEATRAN, HYDRO_PUMP, NO_WEATHER["hydro_pump"]),
+             (GARCHOMP, AMOONGUSS, FIRE_FANG, NO_WEATHER["fire_fang"])]
+    for attacker, defender, move, rolls in cases:
+        for extra in ({}, {"field": {}}, {"field": {"weather": None}}):
+            out = run(attacker, defender, move, **extra)
+            assert out["rolls"] == rolls and out["weather_modifier"] == 1
+
+
+def test_weather_does_not_change_other_types():
+    # reference (Sun): Garchomp Earthquake vs Heatran, the same rolls as without weather
+    for weather in ("sun", "rain"):
+        out = run(GARCHOMP, HEATRAN, EARTHQUAKE, field={"weather": weather})
+        assert out["rolls"] == SINGLE_TARGET[0][4] and out["weather_modifier"] == 1
+
+
+def test_a_critical_spread_move_in_sun_matches_the_reference():
+    # reference (Doubles, Sun): Heatran Heat Wave vs Rillaboom, without and with isCrit
+    out = run(HEATRAN_ATK, RILLABOOM, HEAT_WAVE, field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [266, 270, 272, 276, 278, 282, 284, 288, 290, 294, 296, 300, 302, 306, 308, 314]
+    out = run(HEATRAN_ATK, RILLABOOM, crit(HEAT_WAVE), field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [398, 404, 408, 414, 416, 422, 426, 432, 438, 440, 446, 450, 456, 458, 464, 470]
+    assert (out["spread_modifier"], out["weather_modifier"], out["crit_modifier"]) == (0.75, 1.5, 1.5)
+
+
+@pytest.mark.parametrize("value", ["Sun", "sand", "harsh-sunlight", 1, True])
+def test_an_unknown_weather_is_refused(value):
+    with pytest.raises(ValueError, match="weather"):
+        run(INCINEROAR, AMOONGUSS, FLARE_BLITZ, field={"weather": value})
+
+
+def test_weather_is_applied_before_the_critical_hit():
+    # reference (Rain, isCrit): Incineroar Flare Blitz vs Amoonguss. Base damage 55 -> rain 27.5 -> 27 -> crit 40;
+    # roll 86: 34 -> STAB 51 -> x2 = 102. Crit first instead: 55 -> 82 -> rain 41 -> roll 35 -> STAB 52 -> x2 = 104.
+    out = run(INCINEROAR, AMOONGUSS, crit(FLARE_BLITZ), field={"weather": "rain"})
+    assert out["rolls"] == [102, 102, 102, 104, 104, 108, 108, 108, 110, 110, 114, 114, 114, 116, 116, 120]
+
+
+# ---- Burn (#63): floor(x0.5) on physical moves after the type modifier, before "at least 1" ----
+# Reference: the same calculator with the attacker's status "brn". Guts (with a status: Atk x1.5, game rounding, no
+# halving) and Facade (with a status: power x2, no halving) are the exceptions, modelled here for a burn only.
+CONK_GUTS = {**side("conkeldurr", "adamant", hp=252, atk=252), "ability": "guts"}
+CONK = {**side("conkeldurr", "adamant", hp=252, atk=252), "ability": "iron-fist"}
+CLOSE_COMBAT = {"type": "fighting", "power": 120, "damage_class": "physical"}
+FACADE = {"name": "facade", "type": "normal", "power": 70, "damage_class": "physical"}
+
+
+def burned(attacker):
+    return {**attacker, "burned": True}
+
+
+BURN = [
+    # id, attacker (burned), defender, move, burn modifier, reference rolls
+    ("garchomp earthquake vs heatran: stab, 4x", GARCHOMP, HEATRAN, EARTHQUAKE, 0.5,
+     [180, 182, 182, 186, 188, 188, 192, 194, 198, 198, 200, 204, 204, 206, 210, 212]),
+    ("incineroar body slam vs amoonguss: no stab, 1x", INCINEROAR, AMOONGUSS, BODY_SLAM, 0.5,
+     [16, 16, 16, 17, 17, 17, 17, 17, 18, 18, 18, 18, 18, 19, 19, 19]),
+    ("conkeldurr close combat vs incineroar: stab, 2x", CONK, INCINEROAR_DEF, CLOSE_COMBAT, 0.5,
+     [117, 118, 120, 120, 121, 123, 124, 126, 127, 129, 130, 132, 133, 135, 136, 138]),
+    ("flutter mane moonblast vs garchomp: special, not halved", FLUTTER, GARCHOMP_DEF, MOONBLAST, 1,
+     SINGLE_TARGET[1][4]),
+    ("guts conkeldurr close combat vs incineroar: atk x1.5, not halved", CONK_GUTS, INCINEROAR_DEF, CLOSE_COMBAT, 1,
+     [348, 350, 356, 360, 362, 368, 372, 378, 380, 384, 390, 392, 396, 402, 404, 410]),
+    ("conkeldurr facade vs amoonguss: power x2, not halved", CONK, AMOONGUSS, FACADE, 1,
+     [83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98]),
+    ("guts conkeldurr facade vs amoonguss: power x2, atk x1.5", CONK_GUTS, AMOONGUSS, FACADE, 1,
+     [124, 126, 127, 129, 130, 132, 133, 135, 136, 138, 139, 141, 142, 144, 145, 147]),
+]
+NOT_BURNED = [  # the same calculator without a status: Guts and Facade do nothing
+    (CONK_GUTS, INCINEROAR_DEF, CLOSE_COMBAT,
+     [234, 236, 240, 240, 242, 246, 248, 252, 254, 258, 260, 264, 266, 270, 272, 276]),
+    (CONK, AMOONGUSS, FACADE, [42, 43, 43, 44, 44, 45, 45, 46, 46, 47, 47, 48, 48, 49, 49, 50]),
+    (GARCHOMP, HEATRAN, EARTHQUAKE, SINGLE_TARGET[0][4]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,modifier,rolls", [c[1:] for c in BURN], ids=[c[0] for c in BURN])
+def test_a_burned_attacker_matches_the_reference(attacker, defender, move, modifier, rolls):
+    out = run(burned(attacker), defender, move)
+    assert out["rolls"] == rolls
+    assert out["burn_modifier"] == modifier
+
+
+def test_facade_reports_the_doubled_power_when_burned():
+    assert run(burned(CONK), AMOONGUSS, FACADE)["power"] == 140
+    assert run(CONK, AMOONGUSS, FACADE)["power"] == 70
+
+
+def test_guts_reports_its_attack_modifier_only_when_burned_on_a_physical_move():
+    assert run(burned(CONK_GUTS), INCINEROAR_DEF, CLOSE_COMBAT)["guts_modifier"] == 1.5
+    assert run(CONK_GUTS, INCINEROAR_DEF, CLOSE_COMBAT)["guts_modifier"] == 1
+    special = {"type": "fighting", "power": 120, "damage_class": "special"}
+    out = run(burned(CONK_GUTS), INCINEROAR_DEF, special)
+    assert (out["guts_modifier"], out["burn_modifier"]) == (1, 1)
+
+
+@pytest.mark.parametrize("attacker,defender,move,rolls", NOT_BURNED)
+def test_an_attacker_that_is_not_burned_is_not_changed(attacker, defender, move, rolls):
+    for a in (attacker, {**attacker, "burned": False}):
+        out = run(a, defender, move)
+        assert out["rolls"] == rolls and out["burn_modifier"] == 1
+
+
+def test_a_burned_critical_spread_move_in_sun_matches_the_reference():
+    # reference (Doubles, Sun, isCrit, status brn): a critical hit does not remove the burn halving
+    out = run(burned(GARCHOMP), HEATRAN, crit(EARTHQUAKE), field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [200, 200, 204, 206, 210, 212, 212, 216, 218, 222, 224, 224, 228, 230, 234, 236]
+
+
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_a_non_boolean_burned_is_refused(value):
+    with pytest.raises(ValueError, match="burned"):
+        run({**GARCHOMP, "burned": value}, HEATRAN, EARTHQUAKE)
+
+
+def test_burn_is_applied_after_the_type_modifier():
+    # Earthquake vs Heatran, roll 86: 91 after STAB -> x4 = 364 -> burn 182. Burn before type: 45 -> x4 = 180.
+    assert run(burned(GARCHOMP), HEATRAN, EARTHQUAKE)["rolls"][1] == 182
+
+
+# ---- Tera STAB (#64): 1.5x on the Tera type, 2x when it is also an original type; Adaptability 2x / 2.25x ----
+# Reference: the same calculator with the attacker's teraType (Stellar not modelled). STAB keeps its place in the
+# chain (after the random roll, game rounding).
+def tera(attacker, tera_type):
+    return {**attacker, "tera_type": tera_type}
+
+
+def test_tera_type_matching_an_original_type_gives_2x_stab():
+    out = run(tera(GARCHOMP, "ground"), HEATRAN, EARTHQUAKE)
+    assert out["rolls"] == [480, 488, 488, 496, 504, 504, 512, 520, 528, 528, 536, 544, 544, 552, 560, 568]
+    assert out["stab"] == 2
+
+
+FIRE_FANG = {"type": "fire", "power": 65, "damage_class": "physical"}
+TERA = [
+    # id, attacker, Tera type, defender, move, STAB, reference rolls
+    ("garchomp tera fire earthquake vs heatran: original type kept, 1.5x", GARCHOMP, "fire", HEATRAN, EARTHQUAKE, 1.5,
+     SINGLE_TARGET[0][4]),
+    ("garchomp tera fire fire fang vs amoonguss: Tera type only, 1.5x", GARCHOMP, "fire", AMOONGUSS, FIRE_FANG, 1.5,
+     [110, 110, 114, 114, 116, 116, 120, 120, 120, 122, 122, 126, 126, 128, 128, 132]),
+    ("garchomp fire fang vs amoonguss: no Tera, no stab", GARCHOMP, None, AMOONGUSS, FIRE_FANG, 1,
+     [74, 74, 76, 76, 78, 78, 80, 80, 80, 82, 82, 84, 84, 86, 86, 88]),
+]
+
+
+@pytest.mark.parametrize("attacker,tera_type,defender,move,stab,rolls", [c[1:] for c in TERA], ids=[c[0] for c in TERA])
+def test_a_terastallized_attacker_matches_the_reference(attacker, tera_type, defender, move, stab, rolls):
+    out = run(tera(attacker, tera_type), defender, move)
+    assert out["rolls"] == rolls
+    assert out["stab"] == stab
+
+
+PZ_ADAPT = {**side("porygon-z", "modest", spatk=252, spe=252), "ability": "adaptability"}
+PZ = {**side("porygon-z", "modest", spatk=252, spe=252), "ability": "analytic"}
+TRI_ATTACK = {"type": "normal", "power": 80, "damage_class": "special"}
+FLAMETHROWER = {"type": "fire", "power": 90, "damage_class": "special"}
+ADAPTABILITY = [
+    # id, attacker, Tera type, move, STAB, reference rolls (defender: Amoonguss)
+    ("adaptability, no tera, original type: 2x", PZ_ADAPT, None, TRI_ATTACK, 2,
+     [124, 126, 128, 130, 130, 132, 134, 136, 136, 138, 140, 142, 142, 144, 146, 148]),
+    ("adaptability, tera = original type: 2.25x", PZ_ADAPT, "normal", TRI_ATTACK, 2.25,
+     [139, 142, 144, 146, 146, 148, 151, 153, 153, 155, 157, 160, 160, 162, 164, 166]),
+    ("adaptability, tera fire, original-type move: 1.5x (not boosted)", PZ_ADAPT, "fire", TRI_ATTACK, 1.5,
+     [93, 94, 96, 97, 97, 99, 100, 102, 102, 103, 105, 106, 106, 108, 109, 111]),
+    ("adaptability, tera fire, fire move: 2x", PZ_ADAPT, "fire", FLAMETHROWER, 2,
+     [280, 284, 288, 292, 292, 296, 300, 304, 308, 312, 312, 316, 320, 324, 328, 332]),
+    ("adaptability, no tera, off-type move: no stab", PZ_ADAPT, None, FLAMETHROWER, 1,
+     [140, 142, 144, 146, 146, 148, 150, 152, 154, 156, 156, 158, 160, 162, 164, 166]),
+    ("other ability, tera = original type: 2x", PZ, "normal", TRI_ATTACK, 2,
+     [124, 126, 128, 130, 130, 132, 134, 136, 136, 138, 140, 142, 142, 144, 146, 148]),
+    ("other ability, tera fire, fire move: 1.5x", PZ, "fire", FLAMETHROWER, 1.5,
+     [210, 212, 216, 218, 218, 222, 224, 228, 230, 234, 234, 236, 240, 242, 246, 248]),
+]
+
+
+@pytest.mark.parametrize("attacker,tera_type,move,stab,rolls", [c[1:] for c in ADAPTABILITY],
+                         ids=[c[0] for c in ADAPTABILITY])
+def test_adaptability_with_and_without_tera_matches_the_reference(attacker, tera_type, move, stab, rolls):
+    out = run(tera(attacker, tera_type), AMOONGUSS, move)
+    assert out["rolls"] == rolls
+    assert out["stab"] == stab
+
+
+def test_a_terastallized_critical_spread_move_in_sun_matches_the_reference():
+    # reference (Doubles, Sun, isCrit, teraType Ground): Tera STAB stays after the random roll
+    out = run(tera(GARCHOMP, "ground"), HEATRAN, crit(EARTHQUAKE), field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [536, 536, 544, 552, 560, 568, 568, 576, 584, 592, 600, 600, 608, 616, 624, 632]
+
+
+@pytest.mark.parametrize("value", ["stellar", "Ground", "", 1, True])
+def test_an_unknown_tera_type_is_refused(value):
+    with pytest.raises(ValueError, match="tera_type"):
+        run(tera(GARCHOMP, value), HEATRAN, EARTHQUAKE)
+
+
+# ---- Stat stages (#65): -6..+6 on the attack / defence stat the move uses, floor(stat * (2+n)/2) or (2/(2-n)) ----
+# Reference: the same calculator with boosts on the attacker / defender. The stage is applied to the level-50 stat before
+# Guts and base damage; a critical hit ignores the attacker's negative and the defender's positive stage.
+def boosted(side_, **boosts):
+    return {**side_, "boosts": boosts}
+
+
+EQ_VS_HEATRAN_PLUS_1 = [540, 544, 552, 556, 564, 568, 576, 580, 588, 592, 600, 604, 612, 616, 624, 636]
+EQ_VS_HEATRAN_CRIT_PLUS_2 = [1072, 1084, 1096, 1108, 1120, 1132, 1152, 1164, 1176, 1188, 1200, 1212, 1224, 1236, 1248, 1264]
+STAGES = [
+    # id, attacker, defender, move, (attack stage, defence stage) applied, reference rolls
+    ("garchomp +1 atk earthquake vs heatran", boosted(GARCHOMP, atk=1), HEATRAN, EARTHQUAKE, (1, 0),
+     EQ_VS_HEATRAN_PLUS_1),
+    ("garchomp +6 atk earthquake vs heatran", boosted(GARCHOMP, atk=6), HEATRAN, EARTHQUAKE, (6, 0),
+     [1428, 1444, 1464, 1480, 1500, 1512, 1528, 1548, 1564, 1584, 1596, 1612, 1632, 1648, 1668, 1684]),
+    ("garchomp -1 atk earthquake vs heatran", boosted(GARCHOMP, atk=-1), HEATRAN, EARTHQUAKE, (-1, 0),
+     [240, 244, 244, 252, 252, 256, 256, 264, 264, 268, 268, 276, 276, 280, 280, 288]),
+    ("garchomp -6 atk earthquake vs heatran", boosted(GARCHOMP, atk=-6), HEATRAN, EARTHQUAKE, (-6, 0),
+     [96, 96, 96, 96, 96, 100, 100, 100, 100, 100, 108, 108, 108, 108, 108, 112]),
+    ("garchomp earthquake vs heatran +2 def", GARCHOMP, boosted(HEATRAN, **{"def": 2}), EARTHQUAKE, (0, 2),
+     [180, 180, 184, 184, 192, 192, 192, 196, 196, 196, 204, 204, 204, 208, 208, 216]),
+    ("garchomp earthquake vs heatran -1 def", GARCHOMP, boosted(HEATRAN, **{"def": -1}), EARTHQUAKE, (0, -1),
+     EQ_VS_HEATRAN_PLUS_1),
+    ("flutter mane +2 spatk moonblast vs garchomp", boosted(FLUTTER, spatk=2), GARCHOMP_DEF, MOONBLAST, (2, 0),
+     [420, 422, 428, 434, 438, 444, 450, 452, 458, 464, 468, 474, 480, 482, 488, 494]),
+    ("flutter mane moonblast vs garchomp +1 spdef", FLUTTER, boosted(GARCHOMP_DEF, spdef=1), MOONBLAST, (0, 1),
+     [140, 144, 144, 146, 146, 150, 150, 152, 156, 156, 158, 158, 162, 162, 164, 168]),
+    ("flutter mane moonblast vs garchomp -2 spdef", FLUTTER, boosted(GARCHOMP_DEF, spdef=-2), MOONBLAST, (0, -2),
+     [422, 426, 432, 438, 440, 446, 452, 456, 462, 468, 470, 476, 482, 486, 492, 498]),
+    ("special move: atk / def stages are not used", boosted(FLUTTER, atk=2), boosted(GARCHOMP_DEF, **{"def": -2}),
+     MOONBLAST, (0, 0), SINGLE_TARGET[1][4]),
+    ("incineroar -1 atk body slam vs amoonguss +1 def", boosted(INCINEROAR, atk=-1), boosted(AMOONGUSS, **{"def": 1}),
+     BODY_SLAM, (-1, 1), [15, 15, 15, 15, 16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 17, 18]),
+    # critical hit: the attacker's negative and the defender's positive stage are ignored, the others kept
+    ("crit ignores the attacker's -2 atk", boosted(GARCHOMP, atk=-2), HEATRAN, crit(EARTHQUAKE), (0, 0),
+     EQ_VS_HEATRAN_PLUS_1),
+    ("crit keeps the attacker's +2 atk", boosted(GARCHOMP, atk=2), HEATRAN, crit(EARTHQUAKE), (2, 0),
+     EQ_VS_HEATRAN_CRIT_PLUS_2),
+    ("crit ignores the defender's +2 def", GARCHOMP, boosted(HEATRAN, **{"def": 2}), crit(EARTHQUAKE), (0, 0),
+     EQ_VS_HEATRAN_PLUS_1),
+    ("crit keeps the defender's -2 def", GARCHOMP, boosted(HEATRAN, **{"def": -2}), crit(EARTHQUAKE), (0, -2),
+     EQ_VS_HEATRAN_CRIT_PLUS_2),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,stages,rolls", [c[1:] for c in STAGES], ids=[c[0] for c in STAGES])
+def test_stat_stages_match_the_reference(attacker, defender, move, stages, rolls):
+    out = run(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["attack_stage"], out["defense_stage"]) == stages
+
+
+def test_no_stages_leave_the_damage_unchanged():
+    for attacker in (GARCHOMP, boosted(GARCHOMP), boosted(GARCHOMP, atk=0, spatk=0, spdef=0, **{"def": 0})):
+        out = run(attacker, HEATRAN, EARTHQUAKE)
+        assert out["rolls"] == SINGLE_TARGET[0][4]
+        assert (out["attack_stage"], out["defense_stage"]) == (0, 0)
+
+
+def test_the_stage_is_applied_before_guts():
+    # reference: Conkeldurr (Adamant, 12 Atk EVs: Atk 178) Guts, burned, -1 Atk, Close Combat vs Incineroar.
+    # Stage first: 178 -> -1 floor(118.7) = 118 -> Guts 177. Guts first: 267 -> -1 = 178 (base damage differs).
+    conk = burned(boosted({**side("conkeldurr", "adamant", hp=252, atk=12), "ability": "guts"}, atk=-1))
+    out = run(conk, INCINEROAR_DEF, CLOSE_COMBAT)
+    assert out["rolls"] == [194, 198, 198, 200, 204, 206, 210, 210, 212, 216, 218, 218, 222, 224, 228, 230]
+    assert (out["attack_stage"], out["guts_modifier"]) == (-1, 1.5)
+
+
+def test_a_stage_rounds_down():
+    # reference: Garchomp (Adamant, 12 Atk EVs: Atk 167) -2 Atk, Earthquake vs Heatran: 167 / 2 = 83.5 -> 83
+    out = run(boosted(side("garchomp", "adamant", atk=12), atk=-2), HEATRAN, EARTHQUAKE)
+    assert out["rolls"] == [148, 148, 156, 156, 156, 160, 160, 160, 160, 168, 168, 168, 172, 172, 172, 180]
+
+
+def test_a_stage_and_guts_together_match_the_reference():
+    # reference: Conkeldurr (252 Atk EVs) Guts, burned, +1 Atk, Close Combat vs Incineroar
+    out = run(burned(boosted(CONK_GUTS, atk=1)), INCINEROAR_DEF, CLOSE_COMBAT)
+    assert out["rolls"] == [522, 528, 534, 540, 546, 552, 558, 564, 570, 576, 582, 588, 594, 600, 606, 614]
+
+
+def test_stages_with_tera_a_critical_spread_move_and_sun_match_the_reference():
+    # reference (Doubles, Sun, isCrit, teraType Ground): Garchomp +1 Atk vs Heatran -1 Def
+    out = run(boosted(tera(GARCHOMP, "ground"), atk=1), boosted(HEATRAN, **{"def": -1}), crit(EARTHQUAKE),
+              field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [1208, 1224, 1232, 1248, 1264, 1280, 1288, 1304, 1320, 1336, 1352, 1360, 1376, 1392, 1408,
+                            1424]
+
+
+@pytest.mark.parametrize("boosts", [{"atk": 7}, {"atk": -7}, {"def": "1"}, {"spatk": 1.5}, {"spdef": True},
+                                    {"spe": 1}, {"hp": 1}, {"accuracy": 1}, [1], "atk", [], "", 0])
+def test_an_invalid_stage_is_refused(boosts):
+    for attacker, defender in (({**GARCHOMP, "boosts": boosts}, HEATRAN), (GARCHOMP, {**HEATRAN, "boosts": boosts})):
+        with pytest.raises(ValueError, match="boosts"):
+            run(attacker, defender, EARTHQUAKE)
+
+
+# ---- Items and abilities (#66): the 15 most used of each, Champions Reg M-A (Smogon usage stats 2026-05) ----
+# Reference: the same calculator with the item / ability set (computed 2026-12-01). Base-power modifiers are chained
+# (4096-based, rounded per link) onto the move's power in the calculator's order: Facade, Technician, Fairy Aura,
+# -ate, type-boosting item; final modifiers (Multiscale, resist berry) after burn, before "at least 1".
+CHART_66 = TYPE_CHART + [["dragon", "dragon", 2.0], ["ghost", "ghost", 2.0], ["dark", "ghost", 2.0],
+                         ["dark", "fairy", 0.5], ["steel", "fairy", 2.0], ["flying", "grass", 2.0],
+                         ["fighting", "steel", 2.0], ["fighting", "fairy", 0.5]]
+SHADOW_BALL = {"type": "ghost", "power": 80, "damage_class": "special"}
+DARKEST_LARIAT = {"type": "dark", "power": 85, "damage_class": "physical"}
+DRAGON_CLAW = {"type": "dragon", "power": 80, "damage_class": "physical"}
+
+
+def run66(attacker, defender, move, **extra):
+    return run(attacker, defender, move, type_chart=CHART_66, **extra)
+
+
+def holding(side_, item):
+    return {**side_, "item": item}
+
+
+# Type-boosting items: base power x1.2 (4915 / 4096) for a move of the item's type
+TYPE_ITEMS = [
+    ("flutter mane fairy feather moonblast vs garchomp", holding(FLUTTER, "fairy-feather"), GARCHOMP_DEF, MOONBLAST, 114,
+     [252, 254, 258, 260, 264, 266, 270, 272, 276, 278, 282, 284, 288, 290, 294, 296]),
+    ("pelipper mystic water hydro pump vs heatran", holding(PELIPPER, "mystic-water"), HEATRAN, HYDRO_PUMP, 132,
+     [140, 144, 144, 146, 146, 150, 150, 152, 156, 156, 158, 158, 162, 162, 164, 168]),
+    ("incineroar silk scarf body slam vs amoonguss", holding(INCINEROAR, "silk-scarf"), AMOONGUSS, BODY_SLAM, 102,
+     [39, 40, 40, 41, 41, 42, 42, 43, 43, 44, 44, 45, 45, 46, 46, 47]),
+    ("incineroar black glasses darkest lariat vs amoonguss", holding(INCINEROAR, "black-glasses"), AMOONGUSS,
+     DARKEST_LARIAT, 102, [58, 60, 60, 61, 61, 63, 63, 64, 64, 66, 66, 67, 67, 69, 69, 70]),
+    ("garchomp dragon fang dragon claw vs garchomp", holding(GARCHOMP, "dragon-fang"), GARCHOMP_DEF, DRAGON_CLAW, 96,
+     [188, 192, 194, 198, 198, 200, 204, 206, 206, 210, 212, 216, 216, 218, 222, 224]),
+    ("flutter mane spell tag shadow ball vs garchomp", holding(FLUTTER, "spell-tag"), GARCHOMP_DEF, SHADOW_BALL, 96,
+     [106, 108, 109, 109, 111, 112, 114, 115, 117, 117, 118, 120, 121, 123, 124, 126]),
+    ("garchomp charcoal earthquake vs heatran: another type, no boost", holding(GARCHOMP, "charcoal"), HEATRAN,
+     EARTHQUAKE, 100, SINGLE_TARGET[0][4]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,power,rolls", [c[1:] for c in TYPE_ITEMS], ids=[c[0] for c in TYPE_ITEMS])
+def test_a_type_boosting_item_matches_the_reference(attacker, defender, move, power, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert out["power"] == power
+
+
+def test_a_type_boosting_item_reports_itself_only_when_it_acts():
+    assert run66(holding(FLUTTER, "fairy-feather"), GARCHOMP_DEF, MOONBLAST)["power_modifiers"] == ["fairy-feather"]
+    assert run66(holding(GARCHOMP, "charcoal"), HEATRAN, EARTHQUAKE)["power_modifiers"] == []
+
+
+def test_a_type_boosting_item_held_by_the_defender_does_nothing():
+    out = run66(FLUTTER, holding(GARCHOMP_DEF, "fairy-feather"), MOONBLAST)
+    assert out["rolls"] == SINGLE_TARGET[1][4]
+
+
+def test_a_type_boosting_item_with_a_critical_spread_move_in_sun_matches_the_reference():
+    # reference (Doubles, Sun, isCrit): Heatran Charcoal Heat Wave vs Amoonguss
+    out = run66(holding(HEATRAN_ATK, "charcoal"), AMOONGUSS, crit(HEAT_WAVE),
+                field={"multiple_targets": True, "weather": "sun"})
+    assert out["rolls"] == [434, 440, 444, 450, 456, 458, 464, 470, 476, 480, 486, 492, 494, 500, 506, 512]
+
+
+def test_facade_and_a_type_boosting_item_are_chained():
+    # reference: burned Conkeldurr Silk Scarf Facade vs Incineroar: 70 x (8192 chained with 4915) -> 168
+    out = run66(burned(holding(CONK, "silk-scarf")), INCINEROAR_DEF, FACADE)
+    assert out["rolls"] == [108, 110, 111, 112, 113, 115, 116, 117, 119, 120, 121, 122, 124, 125, 126, 128]
+    assert out["power"] == 168
+
+
+@pytest.mark.parametrize("item", [1, True, ["charcoal"], {"name": "charcoal"}])
+def test_a_non_string_item_is_refused(item):
+    with pytest.raises(ValueError, match="item"):
+        run66(holding(GARCHOMP, item), HEATRAN, EARTHQUAKE)
+
+
+# Resist berries: a final modifier x0.5 (2048 / 4096) on a super-effective move of the berry's type; Unnerve / As One
+# on the attacker stops the defender eating it
+RESIST_BERRIES = [
+    ("garchomp earthquake vs shuca heatran: 4x", GARCHOMP, holding(HEATRAN, "shuca-berry"), EARTHQUAKE,
+     [180, 182, 182, 186, 188, 188, 192, 194, 198, 198, 200, 204, 204, 206, 210, 212]),
+    ("flutter mane moonblast vs roseli garchomp", FLUTTER, holding(GARCHOMP_DEF, "roseli-berry"), MOONBLAST,
+     [105, 106, 108, 109, 109, 111, 112, 114, 115, 117, 117, 118, 120, 121, 123, 124]),
+    ("conkeldurr close combat vs chople incineroar", CONK, holding(INCINEROAR_DEF, "chople-berry"), CLOSE_COMBAT,
+     [117, 118, 120, 120, 121, 123, 124, 126, 127, 129, 130, 132, 133, 135, 136, 138]),
+    ("pelipper hydro pump vs passho heatran", PELIPPER, holding(HEATRAN, "passho-berry"), HYDRO_PUMP,
+     [58, 60, 60, 61, 61, 63, 63, 64, 64, 66, 66, 67, 67, 69, 69, 70]),
+    ("heatran heat wave vs occa amoonguss", HEATRAN_ATK, holding(AMOONGUSS, "occa-berry"), HEAT_WAVE,
+     [108, 109, 109, 111, 112, 114, 115, 117, 118, 118, 120, 121, 123, 124, 126, 127]),
+    ("flutter mane shadow ball vs kasib flutter mane", FLUTTER, holding(side("flutter-mane", "hardy", hp=4), "kasib-berry"),
+     SHADOW_BALL, [60, 61, 61, 63, 63, 64, 64, 66, 66, 67, 67, 69, 69, 70, 70, 72]),
+]
+BERRY_NOT_EATEN = [  # the same calculator: the berry does nothing
+    ("colbur, dark move only neutral (dark vs ghost / fairy)", INCINEROAR,
+     holding(side("flutter-mane", "hardy", hp=4), "colbur-berry"), DARKEST_LARIAT,
+     [87, 88, 90, 90, 91, 93, 93, 94, 96, 96, 97, 99, 99, 100, 102, 103]),
+    ("occa, another type", GARCHOMP, holding(HEATRAN, "occa-berry"), EARTHQUAKE, SINGLE_TARGET[0][4]),
+    ("shuca, unnerve attacker", {**GARCHOMP, "ability": "unnerve"}, holding(HEATRAN, "shuca-berry"), EARTHQUAKE,
+     SINGLE_TARGET[0][4]),
+    ("shuca, as one attacker", {**GARCHOMP, "ability": "as-one-spectrier"}, holding(HEATRAN, "shuca-berry"), EARTHQUAKE,
+     SINGLE_TARGET[0][4]),
+    ("shuca held by the attacker", holding(GARCHOMP, "shuca-berry"), HEATRAN, EARTHQUAKE, SINGLE_TARGET[0][4]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,rolls", [c[1:] for c in RESIST_BERRIES], ids=[c[0] for c in RESIST_BERRIES])
+def test_a_resist_berry_matches_the_reference(attacker, defender, move, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert out["final_modifiers"] == [defender["item"]]
+
+
+@pytest.mark.parametrize("attacker,defender,move,rolls", [c[1:] for c in BERRY_NOT_EATEN], ids=[c[0] for c in BERRY_NOT_EATEN])
+def test_a_resist_berry_that_does_not_act_changes_nothing(attacker, defender, move, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert out["final_modifiers"] == []
+
+
+def test_a_resist_berry_with_a_critical_spread_move_matches_the_reference():
+    # reference (Doubles, isCrit): Garchomp Earthquake vs Shuca Berry Heatran
+    out = run66(GARCHOMP, holding(HEATRAN, "shuca-berry"), crit(EARTHQUAKE), field={"multiple_targets": True})
+    assert out["rolls"] == [200, 200, 204, 206, 210, 212, 212, 216, 218, 222, 224, 224, 228, 230, 234, 236]
+
+
+def test_a_resist_berry_is_applied_after_the_type_modifier_with_game_rounding():
+    # Earthquake vs Shuca Heatran, roll 86: 91 after STAB -> x4 = 364 -> x2048/4096 = 182 (rounded at the end).
+    # Halving before the type modifier: floor(91 / 2) = 45 -> x4 = 180.
+    assert run66(GARCHOMP, holding(HEATRAN, "shuca-berry"), EARTHQUAKE)["rolls"][1] == 182
+
+
+# -ate abilities (Pixilate, Aerilate, Refrigerate, Galvanize) and Normalize: base power x1.2 (4915 / 4096) on a move
+# whose type they changed; Normalize on every move
+BASE.update({"sylveon": (["fairy"], [95, 65, 65, 110, 130, 60])})
+SYLVEON = {**side("sylveon", "modest", hp=252, spatk=252), "ability": "pixilate"}
+HYPER_VOICE = {"type": "normal", "power": 90, "damage_class": "special"}
+
+
+def test_pixilate_matches_the_reference():
+    # reference: Pixilate Sylveon Hyper Voice (Fairy, 90 -> 108) vs Garchomp
+    out = run66(SYLVEON, GARCHOMP_DEF, HYPER_VOICE)
+    assert out["rolls"] == [206, 210, 212, 216, 216, 218, 222, 224, 228, 230, 230, 234, 236, 240, 242, 246]
+    assert (out["power"], out["power_modifiers"]) == (108, ["pixilate"])
+
+
+def test_pixilate_does_not_boost_a_move_it_does_not_change():
+    # reference: Pixilate Sylveon Moonblast vs Garchomp (no boost)
+    out = run66(SYLVEON, GARCHOMP_DEF, MOONBLAST)
+    assert out["rolls"] == [182, 182, 186, 188, 192, 192, 194, 198, 198, 200, 204, 206, 206, 210, 212, 216]
+    assert out["power_modifiers"] == []
+
+
+def test_normalize_boosts_every_move():
+    out = run66({**INCINEROAR, "ability": "normalize"}, AMOONGUSS, DARKEST_LARIAT)
+    assert (out["power"], out["power_modifiers"]) == (102, ["normalize"])
+
+
+def test_pixilate_and_fairy_feather_on_a_spread_move_match_the_reference():
+    # reference (Doubles): Pixilate Sylveon Fairy Feather Hyper Voice vs Garchomp: 90 x (4915 chained with 4915) -> 130
+    out = run66(holding(SYLVEON, "fairy-feather"), GARCHOMP_DEF, HYPER_VOICE, field={"multiple_targets": True})
+    assert out["rolls"] == [186, 186, 188, 192, 192, 194, 198, 200, 200, 204, 206, 210, 210, 212, 216, 218]
+    assert out["power_modifiers"] == ["pixilate", "fairy-feather"]
+
+
+# Technician: base power x1.5 (6144 / 4096) on a move of 60 power or less (its listed power, before Facade)
+BASE.update({"scizor": (["bug", "steel"], [70, 130, 100, 55, 80, 65])})
+SCIZOR = {**side("scizor", "adamant", hp=252, atk=252), "ability": "technician"}
+TECHNICIAN = [
+    ("scizor bullet punch (40) vs flutter mane", SCIZOR, side("flutter-mane", "hardy", hp=4),
+     {"type": "steel", "power": 40, "damage_class": "physical"}, 60, ["technician"],
+     [182, 182, 186, 188, 192, 192, 194, 198, 198, 200, 204, 206, 206, 210, 212, 216]),
+    ("scizor aerial ace (60) vs amoonguss", SCIZOR, AMOONGUSS,
+     {"type": "flying", "power": 60, "damage_class": "physical"}, 90, ["technician"],
+     [102, 104, 106, 106, 108, 108, 110, 112, 112, 114, 114, 116, 118, 118, 120, 122]),
+    ("scizor fire fang (65) vs amoonguss: no boost", SCIZOR, AMOONGUSS, FIRE_FANG, 65, [],
+     [74, 74, 76, 76, 78, 78, 80, 80, 80, 82, 82, 84, 84, 86, 86, 88]),
+    ("scizor silk scarf quick attack (40) vs amoonguss: chained", holding(SCIZOR, "silk-scarf"), AMOONGUSS,
+     {"type": "normal", "power": 40, "damage_class": "physical"}, 72, ["technician", "silk-scarf"],
+     [41, 42, 42, 43, 43, 44, 44, 45, 45, 46, 46, 47, 47, 48, 48, 49]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,power,mods,rolls", [c[1:] for c in TECHNICIAN], ids=[c[0] for c in TECHNICIAN])
+def test_technician_matches_the_reference(attacker, defender, move, power, mods, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["power"], out["power_modifiers"]) == (power, mods)
+
+
+def test_technician_reads_the_listed_power_not_the_doubled_facade():
+    out = run66(burned({**CONK, "ability": "technician"}), AMOONGUSS, {**FACADE, "power": 60})
+    assert (out["power"], out["power_modifiers"]) == (180, ["technician"])
+
+
+# Fairy Aura: base power x1.33 (5448 / 4096) on a Fairy move when the attacker or the defender has it (allies and Aura
+# Break are not modelled)
+BASE.update({"xerneas": (["fairy"], [126, 131, 95, 131, 98, 99])})
+XERNEAS = {**side("xerneas", "modest", spatk=252, spe=252), "ability": "fairy-aura"}
+XERNEAS_DEF = {**side("xerneas", "calm", hp=252, spdef=252), "ability": "fairy-aura"}
+FAIRY_AURA = [
+    ("xerneas moonblast vs garchomp: attacker's aura", XERNEAS, GARCHOMP_DEF, MOONBLAST, 126, ["fairy-aura"],
+     [272, 276, 278, 284, 288, 290, 294, 296, 300, 302, 306, 308, 312, 314, 318, 324]),
+    ("flutter mane moonblast vs xerneas: defender's aura", FLUTTER, XERNEAS_DEF, MOONBLAST, 126, ["fairy-aura"],
+     [88, 90, 90, 91, 93, 94, 94, 96, 97, 97, 99, 100, 100, 102, 103, 105]),
+    ("xerneas focus blast vs heatran: not a fairy move", XERNEAS, HEATRAN,
+     {"type": "fighting", "power": 120, "damage_class": "special"}, 120, [],
+     [106, 108, 108, 110, 112, 112, 114, 114, 116, 118, 118, 120, 122, 122, 124, 126]),
+    ("pixilate fairy feather sylveon hyper voice vs xerneas: aura, -ate, item chained", holding(SYLVEON, "fairy-feather"),
+     XERNEAS_DEF, HYPER_VOICE, 172, ["fairy-aura", "pixilate", "fairy-feather"],
+     [105, 106, 108, 109, 109, 111, 112, 114, 115, 117, 117, 118, 120, 121, 123, 124]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,power,mods,rolls", [c[1:] for c in FAIRY_AURA], ids=[c[0] for c in FAIRY_AURA])
+def test_fairy_aura_matches_the_reference(attacker, defender, move, power, mods, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["power"], out["power_modifiers"]) == (power, mods)
+
+
+# Multiscale: a final modifier x0.5 (2048 / 4096) at full HP (the calculator assumes full HP); Mold Breaker ignores it
+BASE.update({"dragonite": (["dragon", "flying"], [91, 134, 95, 100, 100, 80])})
+DRAGONITE = {**side("dragonite", "careful", hp=252, spdef=4), "ability": "multiscale"}
+MULTISCALE = [
+    ("flutter mane moonblast vs dragonite", FLUTTER, DRAGONITE, MOONBLAST, ["multiscale"],
+     [84, 84, 85, 87, 87, 88, 90, 90, 91, 93, 93, 94, 96, 96, 97, 99]),
+    ("flutter mane moonblast vs roseli dragonite: chained", FLUTTER, holding(DRAGONITE, "roseli-berry"), MOONBLAST,
+     ["multiscale", "roseli-berry"], [42, 42, 42, 43, 43, 44, 45, 45, 45, 46, 46, 47, 48, 48, 48, 49]),
+    ("mold breaker garchomp dragon claw vs dragonite: ignored", {**GARCHOMP, "ability": "mold-breaker"}, DRAGONITE,
+     DRAGON_CLAW, [], [158, 162, 162, 164, 168, 168, 170, 170, 174, 176, 176, 180, 182, 182, 186, 188]),
+    ("burned amoonguss body slam vs dragonite: rounding, at least 1", burned(side("amoonguss", "bold", hp=252, **{"def": 252})),
+     DRAGONITE, BODY_SLAM, ["multiscale"], [6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 8]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,mods,rolls", [c[1:] for c in MULTISCALE], ids=[c[0] for c in MULTISCALE])
+def test_multiscale_matches_the_reference(attacker, defender, move, mods, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert out["final_modifiers"] == mods
+
+
+def test_a_final_modifier_never_takes_a_hit_below_1():
+    # 1 damage x0.5 = 0.5 -> at least 1, before rounding (reference getFinalDamage: pokeRound(max(1, d x mod / 4096)))
+    weak = burned({**side("amoonguss", "bold", hp=252), "boosts": {"atk": -6}})
+    out = run66(weak, holding(DRAGONITE, "chople-berry"), {"type": "normal", "power": 10, "damage_class": "physical"})
+    assert min(out["rolls"]) == 1 and out["final_modifiers"] == ["multiscale"]
+
+
+def test_final_modifiers_use_the_game_rounding():
+    # reference: burned Garchomp Play Rough vs Roseli Berry Multiscale Dragonite: chain 1024; roll 59 x 0.25 = 14.75 -> 15
+    play_rough = {"type": "fairy", "power": 90, "damage_class": "physical"}
+    out = run66(burned(GARCHOMP), holding(DRAGONITE, "roseli-berry"), play_rough)
+    assert out["rolls"] == [15, 15, 15, 15, 15, 16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 17]
+
+
+def test_each_link_of_the_power_chain_is_rounded():
+    # reference: Pixilate Fairy Feather Sylveon, a 83-power Hyper Voice vs Garchomp: 4915 x 4915 chains to 5898 (rounded
+    # link; 5897 truncated), 83 x 5898 / 4096 = 119.5 -> 120 (119 with the truncated chain)
+    out = run66(holding(SYLVEON, "fairy-feather"), GARCHOMP_DEF, {**HYPER_VOICE, "power": 83})
+    assert out["rolls"] == [230, 234, 236, 240, 240, 242, 246, 248, 252, 254, 258, 260, 264, 266, 270, 272]
+    assert out["power"] == 120

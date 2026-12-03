@@ -1,6 +1,6 @@
 """Sanity-check parser v2 output (species columns, player rows) without loading big tables into RAM.
 
-    python -m python.data_quality.validate_v2_output --out-dir data/output_v2_test --probe urshifu
+    python -m python.data_quality.validate_v2_output --out-dir data/output --probe urshifu
 
 Prints, per event table: rows, % species empty, % species masked ('*'), % rows where species differs from
 pokemon_name (nicknames). Then the species values containing --probe in leads/switch, and the number of
@@ -17,7 +17,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 SPECIES_TABLES = ["battle_leads", "battle_switch", "battle_move", "battle_faint",
-                  "battle_status", "battle_ability", "battle_tera"]
+                  "battle_status", "battle_ability", "battle_tera", "battle_item"]
 
 
 def species_stats(path: Path) -> dict:
@@ -69,7 +69,7 @@ def read_sample(path: Path, columns: list[str], max_rows: int) -> pd.DataFrame:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out-dir", type=Path, required=True,
-                    help="folder written by parser v2 (data/output holds v1 files without species)")
+                    help="folder written by parser v2 (the per-table parquet files)")
     ap.add_argument("--probe", default="urshifu")
     ap.add_argument("--max-rows", type=int, default=3_000_000,
                     help="rows sampled (spread over the file) from battle_team_slot / battle_players")

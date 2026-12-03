@@ -1,6 +1,6 @@
 """First aggregate table: pokemon_usage_stats + regulation_totals (definitions: Metrics.md).
 
-    python -m python.analytics.pokemon_usage --output-dir data/output_v2
+    python -m python.analytics.pokemon_usage --output-dir data/output
 
 Population: completed battles of VGC formats (turn_count >= 1, exactly one WIN and one LOSS), one
 player-battle per side. Streams battle_team_slot in batches; only small aggregates are kept in memory.

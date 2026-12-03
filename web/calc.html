@@ -18,11 +18,14 @@
         <a href="./team.html">Team builder</a>.
       </p>
       <p class="notice" role="note">
-        <strong>Not modelled yet:</strong> critical hits, weather and terrain, burn, item and
-        ability damage modifiers, Tera STAB (Tera Blast stays a Normal move), stat stages (boosts / drops), multi-hit and variable-power moves
+        <strong>Not modelled yet:</strong> terrain, weather beyond sun / rain on Fire / Water moves, statuses other than burn, item and
+        ability damage modifiers other than those listed below, the defender's Tera type, Tera Blast (stays a Normal move), Stellar Tera, the Tera 60-power floor, Unaware and Intimidate (set the stage yourself), multi-hit and variable-power moves
         (listed power, one hit). Learnsets follow the selected regulation's game (PokéAPI: Scarlet / Violet or Champions); a
-        learnset taken from another form or game is labelled under the move, and a Pokémon with none lists every move. Modelled, with the game's integer rounding in the game's order (rolls checked against the Smogon damage calculator): base damage, spread moves hitting more than one target (×0.75, a box you tick: move targets are not checked), the 16 damage rolls, STAB, type chart, ability immunities / resistances
-        (e.g. Levitate, Flash Fire, Thick Fat), -ate abilities, Normalize, Scrappy and Mold Breaker.
+        learnset taken from another form or game is labelled under the move, and a Pokémon with none lists every move. Modelled, with the game's integer rounding in the game's order (rolls checked against the Smogon damage calculator): stat stages (−6..+6 on Atk / SpA / Def / SpD, pickers; a critical hit ignores attacker drops and defender boosts), base damage, spread moves hitting more than one target (×0.75, a box you tick: move targets are not checked), sun / rain on Fire / Water moves (×1.5 / ×0.5, Cloud Nine / Air Lock and Utility Umbrella not checked), critical hits (×1.5, a box you tick), the 16 damage rolls, STAB with the attacker's Tera type and Adaptability (×1.5 / ×2 / ×2.25, a picker), type chart, burn (physical ×0.5, a box you tick; Guts gets Atk ×1.5 and Facade power ×2 instead), the most used damage items and abilities of Champions Reg M-A
+        (Smogon usage stats, 2026-05): type-boosting items ×1.2 (Fairy Feather, Mystic Water, Black Glasses, Charcoal, Dragon Fang, Spell Tag, Silk Scarf),
+        resist berries ×0.5 on a super-effective hit (Chople, Colbur, Roseli, Kasib, Shuca, Passho, Occa; not eaten against Unnerve), Technician,
+        Fairy Aura, -ate abilities and Normalize ×1.2, Multiscale (the defender is assumed at full HP), ability immunities / resistances
+        (e.g. Levitate, Flash Fire, Thick Fat), -ate / Normalize type changes, Scrappy and Mold Breaker (Teravolt / Turboblaze not counted as Mold Breaker).
       </p>
       <p id="engine-status" class="context" role="status" aria-live="polite">Loading the Python engine…</p>
       <p id="team-note" class="context" role="status" aria-live="polite"></p>

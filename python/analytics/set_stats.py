@@ -1,6 +1,6 @@
 """Common set aggregate (#58): pokemon_set_stats, the abilities and moves revealed by each species (definitions: Metrics.md).
 
-    python -m python.analytics.set_stats --output-dir data/output_v21
+    python -m python.analytics.set_stats --output-dir data/output
 
 Population: the same completed VGC battles as pokemon_usage. An ability (battle_ability) or a move (battle_move) is
 attributed to the player who owns the Pokemon (username) and counted once per player-battle, species and name. The
@@ -102,7 +102,7 @@ def build_set_table(out_dir: Path, usage: pd.DataFrame, name_map: pd.DataFrame):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--output-dir", type=Path, default=Path("data/output_v21"))
+    ap.add_argument("--output-dir", type=Path, default=Path("data/output"))
     ap.add_argument("--usage", type=Path, default=Path("data/aggregates/pokemon_usage_stats.parquet"))
     ap.add_argument("--map", type=Path, default=Path("data/mapping/pokemon_name_map.csv"))
     ap.add_argument("--out", type=Path, default=Path("data/aggregates"))
