@@ -321,7 +321,12 @@ class BattleLogParser:
         self._active: dict[str, str] = {}
         self._active_species: dict[str, str] = {}                 # slot -> species currently on the field
         self._name_species: dict[tuple[str, str], str] = {}
-        self._switched_species: dict[str, set[str]] = {"p1": set(), "p2": set()}   # species that entered the field
+        # species -> times it entered the field (an Illusion entry moves from the disguise to the revealed species)
+        self._switched_species: dict[str, dict[str, int]] = {"p1": {}, "p2": {}}
+        # Illusion (#84): records naming the current occupant of each slot since it entered, as
+        # (record, name attribute, species attribute or None); |replace| rewrites them to the revealed Pokemon
+        self._stint: dict[str, list[tuple[object, str, Optional[str]]]] = {}
+        self._stint_species: dict[str, str] = {}                  # slot -> species counted for its current entry
         self._lead_slots_seen: set[str] = set()                   # slots already filled by an opening lead
         # Last move context for linking damage/KO
         self._last_move: dict[str, str] = {}   # slot -> move_name
@@ -472,7 +477,7 @@ class BattleLogParser:
             "switch":   self._handle_switch,
             "drag":     self._handle_switch,   # drag == involuntary switch
             "detailschange": self._handle_details_change,   # permanent form change (Mega, Primal, ...)
-            "replace":  self._handle_details_change,        # Illusion ends
+            "replace":  self._handle_replace,               # Illusion ends
             "move":     self._handle_move,
             "-damage":  self._handle_damage,
             "-heal":    self._handle_heal,
@@ -503,7 +508,10 @@ class BattleLogParser:
         self._active_species[side_slot] = species
         self._name_species[(side, pokemon_name)] = species
         if side in self._switched_species:
-            self._switched_species[side].add(species)
+            entries = self._switched_species[side]
+            entries[species] = entries.get(species, 0) + 1
+        self._stint[side_slot] = []
+        self._stint_species[side_slot] = species
 
         # HP
         if len(parts) > 4:
@@ -525,24 +533,28 @@ class BattleLogParser:
         if is_opening_lead:
             self._lead_slots_seen.add(side_slot)
             username = self._side_to_name.get(side, "")
-            self._result.leads.append(BattleLeadRecord(
+            lead = BattleLeadRecord(
                 battle_id=self._battle_id,
                 username=username,
                 pokemon_name=pokemon_name,
                 species=species,
                 lead_slot=lead_slot,
-            ))
+            )
+            self._result.leads.append(lead)
+            self._stint[side_slot].append((lead, "pokemon_name", "species"))
             return  # opening deployment is not a mid-game switch
 
         # Mid-game switch
         username = self._side_to_name.get(side, "")
-        self._result.switches.append(BattleSwitchRecord(
+        switch = BattleSwitchRecord(
             battle_id=self._battle_id,
             turn_no=self._current_turn,
             username=username,
             pokemon_name=pokemon_name,
             species=species,
-        ))
+        )
+        self._result.switches.append(switch)
+        self._stint[side_slot].append((switch, "pokemon_name", "species"))
 
     @staticmethod
     def _player_rating(parts: list[str]) -> Optional[int]:
@@ -560,6 +572,39 @@ class BattleLogParser:
         species = _species_from_details(parts[3])
         self._active_species[side_slot] = species
         self._name_species[(_side_from_slot(side_slot), _strip_pokemon_name(parts[2]))] = species
+
+    # --- Illusion ends ---
+    def _handle_replace(self, parts: list[str]) -> None:
+        # |replace|p1a: Zoroark|Zoroark-Hisui, L50, M : the slot held this Pokemon since it entered,
+        # so its entry and every event of the stint are re-attributed from the disguise to it (#84)
+        if len(parts) < 4:
+            return
+        side_slot = parts[2].split(":")[0].strip()
+        side = _side_from_slot(side_slot)
+        name = _strip_pokemon_name(parts[2])
+        species = _species_from_details(parts[3])
+        entries = self._switched_species.get(side)
+        if entries is not None:
+            disguise = self._stint_species.get(side_slot)
+            if disguise and entries.get(disguise, 0) > 0:
+                entries[disguise] -= 1
+            entries[species] = entries.get(species, 0) + 1
+        self._stint_species[side_slot] = species
+        for record, name_attr, species_attr in self._stint.get(side_slot, []):
+            setattr(record, name_attr, name)
+            if species_attr:
+                setattr(record, species_attr, species)
+        self._active[side_slot] = name
+        self._handle_details_change(parts)
+
+    def _remember_for_reveal(self, side_slot: str, name: str, record: object, name_attr: str,
+             species_attr: Optional[str] = None) -> None:
+        """Remember that ``record`` names the current occupant of ``side_slot``, for |replace|."""
+        if side_slot in self._stint and name and self._active.get(side_slot) == name:
+            self._stint[side_slot].append((record, name_attr, species_attr))
+
+    def _remember_for_reveal_ident(self, raw: str, record: object, name_attr: str, species_attr: Optional[str] = None) -> None:
+        self._remember_for_reveal(raw.split(":")[0].strip(), _strip_pokemon_name(raw), record, name_attr, species_attr)
 
     def _username_of(self, raw: str) -> str:
         """Player who owns the Pokemon named by an ident like 'p1a: Name'."""
@@ -595,7 +640,7 @@ class BattleLogParser:
                 success = False
                 break
 
-        self._result.moves.append(BattleMoveRecord(
+        move = BattleMoveRecord(
             battle_id=self._battle_id,
             turn_no=self._current_turn,
             username=username,
@@ -604,7 +649,11 @@ class BattleLogParser:
             move_name=move_name,
             target_name=target_name,
             success=success,
-        ))
+        )
+        self._result.moves.append(move)
+        self._remember_for_reveal_ident(slot_raw, move, "pokemon_name", "species")
+        if target_raw:
+            self._remember_for_reveal_ident(target_raw, move, "target_name")
 
         # Store for damage attribution
         self._last_move[side_slot] = move_name
@@ -631,6 +680,7 @@ class BattleLogParser:
         # Check [of] tag to find attacker slot
         attacker = ""
         attacker_species = ""
+        attacker_slot = ""
         move_name = ""
         source_tag = ""
         for p in parts[4:]:
@@ -639,6 +689,7 @@ class BattleLogParser:
                 atk_raw = p.replace("[of]", "").strip()
                 attacker = _strip_pokemon_name(atk_raw)
                 attacker_species = self._species_of(atk_raw)
+                attacker_slot = atk_raw.split(":")[0].strip()
             if p.startswith("[from]"):
                 source_tag = p.replace("[from]", "").strip()
 
@@ -649,6 +700,7 @@ class BattleLogParser:
                 if slot_key.startswith(opp_side):
                     attacker = self._active.get(slot_key, "")
                     attacker_species = self._active_species.get(slot_key, "")
+                    attacker_slot = slot_key
                     move_name = mv
                     break
 
@@ -674,6 +726,8 @@ class BattleLogParser:
             damage_pct=damage_pct,
         )
         self._result.damages.append(dmg)
+        self._remember_for_reveal(attacker_slot, attacker, dmg, "attacker_pokemon", "attacker_species")
+        self._remember_for_reveal(side_slot, defender, dmg, "defender_pokemon", "defender_species")
 
         # Update HP and store pending for possible KO
         self._hp[side_slot] = hp_after
@@ -699,13 +753,15 @@ class BattleLogParser:
         side_slot = slot_raw.split(":")[0].strip()
         pokemon_name = _strip_pokemon_name(slot_raw)
 
-        self._result.faints.append(BattleFaintRecord(
+        faint = BattleFaintRecord(
             battle_id=self._battle_id,
             turn_no=self._current_turn,
             pokemon_name=pokemon_name,
             species=self._species_of(slot_raw),
             username=self._username_of(slot_raw),
-        ))
+        )
+        self._result.faints.append(faint)
+        self._remember_for_reveal_ident(slot_raw, faint, "pokemon_name", "species")
 
         # Resolve KO from pending damage
         pending = self._pending_damage.pop(side_slot, None)
@@ -716,7 +772,7 @@ class BattleLogParser:
                 if key.lower() in move_lower:
                     ko_type = ktype
                     break
-            self._result.kos.append(BattleKORecord(
+            ko = BattleKORecord(
                 battle_id=self._battle_id,
                 turn_no=self._current_turn,
                 killer_pokemon=pending.attacker_pokemon,
@@ -725,7 +781,13 @@ class BattleLogParser:
                 victim_species=pending.defender_species,
                 move_name=pending.move_name,
                 ko_type=ko_type,
-            ))
+            )
+            self._result.kos.append(ko)
+            self._remember_for_reveal_ident(slot_raw, ko, "victim_pokemon", "victim_species")
+            for stint in self._stint.values():   # the killer's stint holds the damage record that set it
+                if any(rec is pending and attr == "attacker_pokemon" for rec, attr, _ in stint):
+                    stint.append((ko, "killer_pokemon", "killer_species"))
+                    break
 
     # --- weather ---
     def _handle_weather(self, parts: list[str]) -> None:
@@ -736,21 +798,26 @@ class BattleLogParser:
         if weather_name in ("none", "None"):
             return
         source = ""
+        source_raw = ""
         for p in parts[3:]:
             p = p.strip()
             if p.startswith("[of]"):
-                source = _strip_pokemon_name(p.replace("[of]", "").strip())
+                source_raw = p.replace("[of]", "").strip()
+                source = _strip_pokemon_name(source_raw)
         # upkeep lines: |-weather|SunnyDay|[upkeep]  -> skip
         for p in parts[3:]:
             if "[upkeep]" in p:
                 return
 
-        self._result.weathers.append(BattleWeatherRecord(
+        weather = BattleWeatherRecord(
             battle_id=self._battle_id,
             turn_no=self._current_turn,
             weather_name=weather_name,
             source_pokemon=source,
-        ))
+        )
+        self._result.weathers.append(weather)
+        if source_raw:
+            self._remember_for_reveal_ident(source_raw, weather, "source_pokemon")
 
     # --- status ---
     def _handle_status(self, parts: list[str]) -> None:
@@ -759,14 +826,16 @@ class BattleLogParser:
             return
         pokemon_name = _strip_pokemon_name(parts[2])
         status_code = parts[3].strip()
-        self._result.statuses.append(BattleStatusRecord(
+        status = BattleStatusRecord(
             battle_id=self._battle_id,
             turn_no=self._current_turn,
             pokemon_name=pokemon_name,
             species=self._species_of(parts[2]),
             username=self._username_of(parts[2]),
             status_code=status_code,
-        ))
+        )
+        self._result.statuses.append(status)
+        self._remember_for_reveal_ident(parts[2], status, "pokemon_name", "species")
 
     # --- ability ---
     def _handle_ability(self, parts: list[str]) -> None:
@@ -775,14 +844,16 @@ class BattleLogParser:
             return
         pokemon_name = _strip_pokemon_name(parts[2])
         ability_name = parts[3].strip()
-        self._result.abilities.append(BattleAbilityRecord(
+        ability = BattleAbilityRecord(
             battle_id=self._battle_id,
             turn_no=self._current_turn,
             pokemon_name=pokemon_name,
             species=self._species_of(parts[2]),
             username=self._username_of(parts[2]),
             ability_name=ability_name,
-        ))
+        )
+        self._result.abilities.append(ability)
+        self._remember_for_reveal_ident(parts[2], ability, "pokemon_name", "species")
 
     # --- tera ---
     def _handle_tera(self, parts: list[str]) -> None:
@@ -791,14 +862,16 @@ class BattleLogParser:
             return
         pokemon_name = _strip_pokemon_name(parts[2])
         tera_type = parts[3].strip()
-        self._result.teras.append(BattleTeraRecord(
+        tera = BattleTeraRecord(
             battle_id=self._battle_id,
             turn_no=self._current_turn,
             pokemon_name=pokemon_name,
             species=self._species_of(parts[2]),
             username=self._username_of(parts[2]),
             tera_type=tera_type,
-        ))
+        )
+        self._result.teras.append(tera)
+        self._remember_for_reveal_ident(parts[2], tera, "pokemon_name", "species")
 
     # --- fail / miss ---
     def _handle_fail(self, parts: list[str]) -> None:
@@ -834,6 +907,8 @@ class BattleLogParser:
             p2_right=self._active.get("p2b", ""),
         )
         self._result.field_states.append(fs)
+        for side_slot, attr in (("p1a", "p1_left"), ("p1b", "p1_right"), ("p2a", "p2_left"), ("p2b", "p2_right")):
+            self._remember_for_reveal(side_slot, self._active.get(side_slot, ""), fs, attr)
 
     # ------------------------------------------------------------------
     # Finalize: post-process & fill team slots
@@ -855,8 +930,9 @@ class BattleLogParser:
                 lead_species[side].add(lead.species)
 
         for side, pokemons in self._poke_preview.items():
+            entered = {sp for sp, n in self._switched_species.get(side, {}).items() if n > 0}
             for idx, name in enumerate(pokemons, start=1):
-                sent = _match_species(name, self._switched_species.get(side, set()))
+                sent = _match_species(name, entered)
                 masked = name.endswith("-*")
                 if not masked:
                     status, observed = "listed", name

@@ -384,7 +384,7 @@ These are tracked openly rather than hidden:
 - **Attribution.** Attacker attribution for damage / KO events is heuristic.
 - **Sample.** Public Showdown replays are a self-selected sample of ladder games, not tournament play, and games of a best-of-three set are not independent.
 - **Aggregates.** Matchups are team-level (the species' team against the opposing team), not on-field. Win rates with and without Tera are not comparable (a Pokémon must be alive to Terastallize), lift is co-occurrence not synergy, and the month is the upload month of the replay.
-- **Illusion.** The log shows Zoroark's disguise until it breaks, so sent-out counts of Zoroark and of the impersonated Pokémon can be off by a few games.
+- **Illusion.** The log shows Zoroark's disguise until it breaks. When it breaks, the parser re-attributes the whole disguised stint (sent out, lead, moves, damage, Tera...) to Zoroark; a disguise that never breaks stays recorded as the impersonated Pokémon.
 - **Recommendation.** The hybrid's weights are tuned on one validation split of one snapshot (re-tune after a data refresh); its role / type-weakness gaps component is a rule-based heuristic (stat-threshold roles, no spreads, Tera or weather) and is not in the web panel yet (the panel's dataset carries no mechanics); its suggestions follow usage, co-occurrence (lift is not synergy) and team-level matchups (correlational). Word2Vec (128 dimensions, skip-gram, `min_count=100`) is a baseline, not a validated recommender.
 
 ## Roadmap
