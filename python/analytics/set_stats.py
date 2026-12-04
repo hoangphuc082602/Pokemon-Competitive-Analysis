@@ -12,9 +12,8 @@ Observed usage, not a recommended set. Limits: only what was revealed (a move ne
 announced itself are not seen); the parser keeps no '[from]' tag, so an ability copied by Trace and a move called by
 another move (Metronome, Dancer...) count for the Pokemon that showed them. Held items (no parser item table) and
 EV / IV spreads (not in replays) are not available. Tera types: pokemon_tera_types (tera_stats).
-Illusion species (Zorua, Zoroark, every form) are left out: the parser does not mark a Pokemon revealed by '|replace|'
-as sent out, so their move counts outnumber their sent-out appearances (seen on real data), and the moves used before
-the Illusion breaks are recorded for the disguise species (a known bias of the other species' rows, not corrected).
+Illusion (Zorua, Zoroark): the parser re-attributes a disguised stint to the Pokemon revealed by '|replace|' (#84); a
+disguise that never breaks stays recorded as the impersonated Pokemon. Needs Parquet parsed after #84.
 """
 from __future__ import annotations
 
@@ -29,7 +28,6 @@ from python.analytics.pokemon_usage import load_scope, rating_band, species_labe
 
 SOURCES = {"ability": ("battle_ability.parquet", "ability_name"), "move": ("battle_move.parquet", "move_name")}
 NOT_IN_A_SET = {"move": {"Struggle"}}      # used when nothing else can be: never part of a set
-ILLUSION_SPECIES = {570, 571}               # Zorua, Zoroark (species ids, all forms): sent-out count unreliable
 KEYS = ["regulation", "rating_band", "species_id", "kind", "name"]
 COLUMNS = ["regulation", "rating_band", "species_id", "species", "kind", "name", "n", "sent_out", "share"]
 
@@ -82,7 +80,6 @@ def build_set_table(out_dir: Path, usage: pd.DataFrame, name_map: pd.DataFrame):
         parts.append(events)
         unmapped, unattributed = unmapped + u, unattributed + a
     events = pd.concat(parts, ignore_index=True).astype({"species_id": "int64", "n": "int64"})
-    events = events[~events["species_id"].isin(ILLUSION_SPECIES)]
     # 'all' = every player of the regulation: the bands (with 'unknown') partition the players, so counts add up
     every = events.groupby(["regulation", "species_id", "kind", "name"], as_index=False)["n"].sum()
     events = pd.concat([every.assign(rating_band="all"), events], ignore_index=True)
@@ -122,7 +119,7 @@ def main(argv=None) -> int:
         print(f"{kind}: {len(k):,} rows, {k['name'].nunique():,} names, rows with n >= 100: {int((k['n'] >= 100).sum()):,}")
     over = table[table["n"] > table["sent_out"]]
     print(f"checks: rows where n exceeds sent-out appearances: {len(over):,} (expect 0); "
-          f"bands: {sorted(table['rating_band'].unique())}; Illusion species left out: {sorted(ILLUSION_SPECIES)}")
+          f"bands: {sorted(table['rating_band'].unique())}")
     if len(over):
         print(over.groupby("species")["n"].size().sort_values(ascending=False).head(10).to_string())
     a = table[(table["rating_band"] == "all") & (table["kind"] == "move")]

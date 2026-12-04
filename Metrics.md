@@ -53,7 +53,7 @@ The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sq
 | Win rate (team) | wins among player-battles whose team contains the species | completed player-battles whose team contains it |
 | Win rate (sent out) | wins among player-battles where it was sent out | player-battles where it was sent out |
 | Tera usage | `battle_tera` events for the species | team appearances where it was sent out |
-| Common set: ability / move share (#58) | player-battles where the species revealed the ability / used the move (`battle_ability` / `battle_move` by `species`, owner's own rating band, once per player-battle; Struggle left out; Zorua / Zoroark left out: the parser does not count a Pokémon revealed by Illusion ending as sent out) | team appearances where it was sent out |
+| Common set: ability / move share (#58) | player-battles where the species revealed the ability / used the move (`battle_ability` / `battle_move` by `species`, owner's own rating band, once per player-battle; Struggle left out; a disguised Zoroark's moves count for Zoroark once its Illusion breaks, #84) | team appearances where it was sent out |
 | Common set: Tera type share (#58) | Tera events of the species with that type | Tera events of the species |
 | Partner frequency | player-battles with both species on the team | player-battles with the first species |
 | Partner lift | P(A and B) / (P(A) x P(B)) | player-battles in the regulation |
@@ -173,4 +173,4 @@ Notes:
   (lead / switch row, moves and their target, damage and KO on both sides, faint, status, ability, Tera, weather source, field
   state). Pre-reveal events belong to the Pokémon that acted, not to the one it looked like. A disguise that never breaks
   (Zoroark leaves the field or the battle ends first) stays recorded as the impersonated Pokémon. Parquet parsed before #84
-  undercounts Zoroark sent out (#58 leaves Zorua / Zoroark out until the data is re-parsed).
+  undercounts Zoroark sent out: rebuild the aggregates from a re-parse.

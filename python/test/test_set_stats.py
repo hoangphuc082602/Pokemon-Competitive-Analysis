@@ -5,7 +5,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from python.analytics.pokemon_usage import build_tables
-from python.analytics.set_stats import ILLUSION_SPECIES, build_set_table
+from python.analytics.set_stats import build_set_table
 from python.test.test_pokemon_usage import _write
 
 MOVES = [  # battle, user, species at the time, move (rows of one battle contiguous, as the parser writes them)
@@ -74,9 +74,8 @@ def test_events_of_a_species_without_a_sent_out_row_are_counted_not_kept(tmp_pat
     assert 727 not in set(table["species_id"])
 
 
-def test_illusion_species_are_left_out(tmp_path):
-    """The parser does not mark a Pokemon revealed by |replace| (Illusion ends) as sent out, so Zorua / Zoroark moves
-    can outnumber their sent-out appearances (seen on real data): no set info for them."""
+def test_illusion_species_have_set_info(tmp_path):
+    """Since #84 the parser counts a Pokemon revealed by |replace| as sent out: Zorua / Zoroark are no longer left out."""
     out, name_map = _write(tmp_path)
     name_map = pd.concat([name_map, pd.DataFrame([{"showdown_name": "Zoroark-Hisui", "poke_id": 10239,
                                                    "pokemon": "zoroark-hisui", "species_id": 571, "method": "exact",
@@ -84,10 +83,10 @@ def test_illusion_species_are_left_out(tmp_path):
     _events(out / "battle_move.parquet", MOVES + [("b1", "alice", "Zoroark-Hisui", "Hyper Voice")], "move_name", 2)
     _events(out / "battle_ability.parquet", ABILITIES, "ability_name", 1)
     usage, _, _ = build_tables(out, name_map)
-    usage = pd.concat([usage, usage.head(1).assign(species_id=571, sent_out=0)], ignore_index=True)
+    usage = pd.concat([usage, usage.head(1).assign(species_id=571, sent_out=1)], ignore_index=True)
     table, _, _, no_denominator = build_set_table(out, usage, name_map)
-    assert 571 not in set(table["species_id"]) and no_denominator == 0
-    assert ILLUSION_SPECIES == {570, 571}
+    zoroark = table[table["species_id"] == 571]
+    assert set(zoroark["name"]) == {"Hyper Voice"} and no_denominator == 0
 
 
 def test_each_player_is_banded_by_their_own_rating(sets):
