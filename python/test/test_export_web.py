@@ -883,11 +883,11 @@ def test_a_forbidden_column_in_the_set_table_makes_the_export_fail(tmp_path):
         export(agg, tmp_path / "web")
 
 
-def test_set_info_leaves_out_illusion_species_even_with_tera_rows():
-    """Zorua / Zoroark: sent-out and Tera events are recorded under the disguise (#58), so no set info at all."""
+def test_set_info_keeps_illusion_species():
+    """Zorua / Zoroark have set info since the parser re-attributes the disguised stint (#84)."""
     from python.analytics.export_web import set_info
     summary = pd.DataFrame([(REG, "all", 571, 300, 200), (REG, "all", 727, 400, 150)],
                            columns=["regulation", "rating_band", "species_id", "sent_out", "tera_events"])
     types = pd.DataFrame([(REG, "all", 571, "Normal", 150), (REG, "all", 727, "Ghost", 120)],
                          columns=["regulation", "rating_band", "species_id", "tera_type", "events"])
-    assert list(set_info(None, (summary, types), REG, "all", [571, 727])) == ["727"]
+    assert sorted(set_info(None, (summary, types), REG, "all", [571, 727])) == ["571", "727"]

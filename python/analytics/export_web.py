@@ -63,7 +63,6 @@ import pyarrow.parquet as pq
 
 from python.analytics.dim_tables import parse_regulation
 from python.analytics.pokemon_usage import wilson
-from python.analytics.set_stats import ILLUSION_SPECIES
 from python.analytics.regulation_sources import UnmappedRegulationError, version_group
 from python.recommendation import scorer
 from python.recommendation.tuning import PLACEHOLDER, WEIGHTS_FILE, load_weights
@@ -530,9 +529,8 @@ def set_info(sets: pd.DataFrame | None, tera: tuple[pd.DataFrame, pd.DataFrame] 
     """The common set of each species of `species_ids` in one regulation x band: {species_id (str): {sent_out,
     tera_events, tera_types, abilities, moves}}, items [{name, n, share}] most used first, each with n >= MIN_N;
     TOP_MOVES moves at most. Tera share = of the species' Tera events, ability / move share = of its sent-out
-    appearances. A species with no item is left out, and so are Illusion species (set_stats.ILLUSION_SPECIES: their
-    sent-out and Tera events are recorded under the disguise). Observed usage, not a recommendation."""
-    wanted = {int(s) for s in species_ids} - ILLUSION_SPECIES
+    appearances. A species with no item is left out. Observed usage, not a recommendation."""
+    wanted = {int(s) for s in species_ids}
     item = lambda name, n, total: {"name": str(name), "n": int(n), "share": round(float(n) / float(total), 5)}
     order = lambda d, col: d.sort_values([col, "name"], ascending=[False, True])
     out: dict[int, dict] = {}

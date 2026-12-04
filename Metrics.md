@@ -53,7 +53,7 @@ The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sq
 | Win rate (team) | wins among player-battles whose team contains the species | completed player-battles whose team contains it |
 | Win rate (sent out) | wins among player-battles where it was sent out | player-battles where it was sent out |
 | Tera usage | `battle_tera` events for the species | team appearances where it was sent out |
-| Common set: ability / move share (#58) | player-battles where the species revealed the ability / used the move (`battle_ability` / `battle_move` by `species`, owner's own rating band, once per player-battle; Struggle left out; Zorua / Zoroark left out: the parser does not count a Pokémon revealed by Illusion ending as sent out) | team appearances where it was sent out |
+| Common set: ability / move share (#58) | player-battles where the species revealed the ability / used the move (`battle_ability` / `battle_move` by `species`, owner's own rating band, once per player-battle; Struggle left out; a disguised Zoroark's moves count for Zoroark once its Illusion breaks, #84) | team appearances where it was sent out |
 | Common set: Tera type share (#58) | Tera events of the species with that type | Tera events of the species |
 | Partner frequency | player-battles with both species on the team | player-battles with the first species |
 | Partner lift | P(A and B) / (P(A) x P(B)) | player-battles in the regulation |
@@ -121,7 +121,7 @@ Notes:
   in-battle form change keeps the form it fought in (Palafin-Hero, Terapagos-Terastal); a name without a form (masked
   `Urshifu-*`, unlisted `Ogerpon-*-Tera`) counts only when no form was seen, and then as the species only (`poke_id` NULL). The games of a best-of-three are not independent. Turns are never a unit of count: a minimum
   number of turns together T only filters incidental pairs, and T is chosen from the observed distribution. Known gaps:
-  Illusion shows the disguise, and a Pokémon revived by Revival Blessing stays off the field after its first faint.
+  an Illusion that never breaks shows the disguise (a broken one is re-attributed, #84), and a Pokémon revived by Revival Blessing stays off the field after its first faint.
 - **Duo matchup** (#69, `duo_stats --matchups`, T = 2, K = 20 set from the observed distribution): a candidate c (a form) *faces*
   an opposing duo (a, b) in a player-battle when c is on the field at at least T turn starts at which (a, b) is on the field
   together. Counted once per player-battle, in c's player's band; `win_rate` = c's side won. c may be one of the duo's own
@@ -168,5 +168,9 @@ Notes:
 - Arceus type forms and battle-only forms such as `Ogerpon-*-Tera` are not in the master data and are species-only (`unlisted`).
 - Per-player statistics need a deduplicated players table, which does not exist yet (`players` has one row per player-battle).
 - Damage and KO attribution (`battle_damage`, `battle_ko`) is heuristic; species columns identify forms but not the attacker with certainty.
-- Illusion (Zoroark): the log shows the disguise until `|replace|`, so sent-out counts of Zoroark and of the impersonated Pokémon can be
-  off by a few games (one Tera / sent-out inconsistency was observed: 11 Tera events vs 10 sent out).
+- Illusion (Zoroark, #84): the log shows the disguise until `|replace|`. When `|replace|` comes, the parser counts the revealed
+  Pokémon as sent out (and as the lead, if it led) instead of the disguise, and re-attributes every event of that stint to it
+  (lead / switch row, moves and their target, damage and KO on both sides, faint, status, ability, Tera, weather source, field
+  state). Pre-reveal events belong to the Pokémon that acted, not to the one it looked like. A disguise that never breaks
+  (Zoroark leaves the field or the battle ends first) stays recorded as the impersonated Pokémon. Parquet parsed before #84
+  undercounts Zoroark sent out: rebuild the aggregates from a re-parse.
