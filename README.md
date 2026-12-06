@@ -98,7 +98,7 @@ Dashed boxes are planned, not built yet. The site never queries MySQL: it reads 
 |---|---|---|
 | PokéAPI crawlers → MySQL master data | Done | 16 scripts, each writes a CSV and loads one table |
 | Showdown replay scraper | Done | 20 VGC formats; requires `poke-env` |
-| Battle-log parser (16 tables, Parquet) | Done | v2: replay-id `battle_id`, species per event, observed forms, one row per player; held-item events (`battle_item`, #67) |
+| Battle-log parser (17 tables, Parquet) | Done | v2: replay-id `battle_id`, species per event, observed forms, one row per player; held-item events (`battle_item`, #67); Open Team Sheet sets, declared not observed (`battle_team_sheet`, #98) |
 | Parquet → MySQL loader (`to_sql`) | Done | Row-group transactions, refuses non-empty tables, `--resume` after an interruption |
 | Showdown → PokéAPI name mapping | Done | 97.5% exact form, 2.5% species-only (masked or missing from the master data) |
 | Metric definitions and VGC scope | Done | [`Metrics.md`](Metrics.md), `migrations/002_vgc_battles.sql` |
@@ -261,6 +261,7 @@ python -m python.data_quality.pokemon_name_mapping --team-slot data/output/battl
        --species-dir data/output --to-mysql               # report in data/mapping/, writes showdown_pokemon_map
 python -m python.data_quality.validate_v2_output --out-dir data/output
 python -m python.data_quality.check_battle_ids            # replay ids vs log hashes in the raw crawl
+python -m python.data_quality.count_showteam             # replays with |showteam| (declared team sheets) by tier (#98)
 ```
 
 Fix unmatched names by adding rows (`showdown_name,pokemon`) to `python/data_quality/showdown_overrides.csv`. Fan-made (CAP) Pokémon are listed in `showdown_non_canonical.csv` and ignored.
