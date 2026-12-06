@@ -261,6 +261,7 @@ python -m python.data_quality.pokemon_name_mapping --team-slot data/output/battl
        --species-dir data/output --to-mysql               # report in data/mapping/, writes showdown_pokemon_map
 python -m python.data_quality.validate_v2_output --out-dir data/output
 python -m python.data_quality.check_battle_ids            # replay ids vs log hashes in the raw crawl
+python -m python.data_quality.count_showteam             # replays with |showteam| (declared team sheets) by tier (#98)
 ```
 
 Fix unmatched names by adding rows (`showdown_name,pokemon`) to `python/data_quality/showdown_overrides.csv`. Fan-made (CAP) Pokémon are listed in `showdown_non_canonical.csv` and ignored.
