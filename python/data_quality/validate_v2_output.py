@@ -16,6 +16,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from python.analytics.batches import battle_chunks
+
 SPECIES_TABLES = ["battle_leads", "battle_switch", "battle_move", "battle_faint",
                   "battle_status", "battle_ability", "battle_tera", "battle_item"]
 
@@ -45,6 +47,25 @@ def probe_values(out_dir: Path, needle: str) -> pd.Series:
             counts = pd.Series(sp.filter(hit).to_pylist(), dtype="object").value_counts()
             total = total.add(counts, fill_value=0)
     return total.astype("int64").sort_values(ascending=False)
+
+
+def team_sheet_stats(out_dir: Path) -> dict:
+    """battle_team_sheet (#98) checks, battle by battle: players with more than 6 declared members, slot_no outside
+    1-6, rows without username, battle_ids missing from battle.parquet (all expected 0)."""
+    battles = set(pq.read_table(out_dir / "battle.parquet", columns=["battle_id"]).column(0).to_pylist())
+    s = dict.fromkeys(("rows", "battles", "players", "no_username", "slot_out_of_range", "players_over_6",
+                       "battles_not_in_battle"), 0)
+    for df in battle_chunks(out_dir / "battle_team_sheet.parquet", ["battle_id", "username", "slot_no"]):
+        per_player = df.groupby(["battle_id", "username"]).size()
+        ids = df["battle_id"].unique()
+        s["rows"] += len(df)
+        s["battles"] += len(ids)
+        s["players"] += len(per_player)
+        s["no_username"] += int(df["username"].fillna("").eq("").sum())
+        s["slot_out_of_range"] += int((~df["slot_no"].between(1, 6)).sum())
+        s["players_over_6"] += int((per_player > 6).sum())
+        s["battles_not_in_battle"] += sum(i not in battles for i in ids)
+    return s
 
 
 def read_sample(path: Path, columns: list[str], max_rows: int) -> pd.DataFrame:
@@ -116,6 +137,11 @@ def main(argv=None) -> int:
                                filters=[("battle_id", "in", odd["battle_id"].tolist())]).to_pandas()
             print("\nexamples with is_lead != 2 (leads table rows for those battles):")
             print(lt.sort_values(["battle_id", "username", "lead_slot"]).to_string(index=False))
+
+    if (d / "battle_team_sheet.parquet").exists():
+        print("\nbattle_team_sheet (declared Open Team Sheet members; rule breaks expected 0):")
+        for k, v in team_sheet_stats(d).items():
+            print(f"  {k:<22}{v:>12,}")
 
     bp = read_sample(d / "battle_players.parquet", ["battle_id"], args.max_rows)
     print("\nbattle_players rows per battle (expected 2):")

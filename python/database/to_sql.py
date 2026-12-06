@@ -40,6 +40,7 @@ TABLES = {
     "battle_status.parquet": "battle_status",
     "battle_tera.parquet": "battle_tera",
     "battle_item.parquet": "battle_item",
+    "battle_team_sheet.parquet": "battle_team_sheet",
     "battle_field_state.parquet": "battle_field_state",
 }
 

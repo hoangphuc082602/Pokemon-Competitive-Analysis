@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import json
+import logging
 import os
 import time
 import hashlib
@@ -15,6 +16,13 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Optional
 from pathlib import Path
+
+try:
+    from parser.showteam import parse_showteam_line, to_id
+except ImportError:             # run as a script (`python parser/runner.py`): showteam.py is a sibling module
+    from showteam import parse_showteam_line, to_id
+
+log = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -196,6 +204,22 @@ class BattleItemRecord:
 
 
 @dataclass
+class BattleTeamSheetRecord:
+    """One member DECLARED by an Open Team Sheet (|showteam|): not an observed event (#98)."""
+    battle_id: str = ""
+    username: str = ""
+    slot_no: int = 0              # order in the team sheet, 1-6
+    species: str = ""             # species with its form as declared ("Urshifu-Rapid-Strike")
+    item: str = ""                # Showdown ids (lowercase alphanumerics: "choicescarf"); "" = none
+    ability: str = ""
+    move_1: str = ""
+    move_2: str = ""
+    move_3: str = ""
+    move_4: str = ""
+    tera_type: str = ""           # as written ("Ghost"); "" = not declared
+
+
+@dataclass
 class BattleTeraRecord:
     battle_id: str = ""
     turn_no: int = 0
@@ -233,6 +257,7 @@ class ParsedBattle:
     abilities: list[BattleAbilityRecord] = field(default_factory=list)
     teras: list[BattleTeraRecord] = field(default_factory=list)
     items: list[BattleItemRecord] = field(default_factory=list)
+    team_sheet: list[BattleTeamSheetRecord] = field(default_factory=list)
     field_states: list[BattleFieldStateRecord] = field(default_factory=list)
 
 
@@ -376,6 +401,8 @@ class BattleLogParser:
         self._pending_damage: dict[str, BattleDamageRecord] = {}
         # (side, nickname, item) already recorded: a held item is REVEALED once, not on every Leftovers turn
         self._items_seen: set[tuple[str, str, str]] = set()
+        # side -> its declared team sheet rows (|showteam|)
+        self._team_sheets: dict[str, list[BattleTeamSheetRecord]] = {}
         # Rating info from |rated| line
         self._rating: Optional[int] = None
 
@@ -405,6 +432,10 @@ class BattleLogParser:
             return
 
         token = parts[1] if len(parts) > 1 else ""
+
+        if token == "showteam":     # declared team sheet: read in any state (it can follow |start|)
+            self._handle_showteam(line)
+            return
 
         # --- State transitions ---
         if token == "start":
@@ -498,6 +529,29 @@ class BattleLogParser:
             # During team preview phase, first switches are the leads
             if self._state == ParserState.TEAM_PREVIEW:
                 self._handle_switch(parts, is_lead=True)
+
+    def _handle_showteam(self, line: str) -> None:
+        # |showteam|p1|Incineroar||RockyHelmet|Intimidate|FakeOut,PartingShot,...|||M|||50|,,,,,Bug]Urshifu-...
+        try:
+            side, team = parse_showteam_line(line)
+        except ValueError:
+            log.warning("battle %s: skipped malformed |showteam| line: %.60r", self._battle_id, line)
+            return
+        username = self._side_to_name.get(side, "")
+        if not team or not username:
+            log.warning("battle %s: skipped |showteam| line of side %r (%s)", self._battle_id, side,
+                        "no member" if not team else "no |player| line for that side")
+            return
+        sheet = []
+        for slot_no, m in enumerate(team, start=1):
+            moves = [to_id(mv) for mv in m.moves[:4]] + [""] * (4 - min(len(m.moves), 4))
+            sheet.append(BattleTeamSheetRecord(
+                battle_id=self._battle_id, username=username, slot_no=slot_no, species=m.species,
+                item=m.item_id, ability=to_id(m.ability),
+                move_1=moves[0], move_2=moves[1], move_3=moves[2], move_4=moves[3], tera_type=m.tera_type,
+            ))
+        self._team_sheets[side] = sheet                                  # one sheet per side: a repeat replaces it
+        self._result.team_sheet = [r for s in sorted(self._team_sheets) for r in self._team_sheets[s]]
 
     # ------------------------------------------------------------------
     # In-battle event handlers
@@ -1165,6 +1219,7 @@ class InMemoryDB:
             "battle_ability": [],
             "battle_tera": [],
             "battle_item": [],
+            "battle_team_sheet": [],
             "battle_field_state": [],
         }
         self._player_cache = set()
@@ -1342,6 +1397,22 @@ class InMemoryDB:
                 "item_name": it.item_name,
                 "event_type": it.event_type,
                 "source": it.source,
+            })
+
+        # battle_team_sheet (declared, not observed)
+        for ts in parsed.team_sheet:
+            self.tables["battle_team_sheet"].append({
+                "battle_id": ts.battle_id,
+                "username": ts.username,
+                "slot_no": ts.slot_no,
+                "species": ts.species,
+                "item": ts.item,
+                "ability": ts.ability,
+                "move_1": ts.move_1,
+                "move_2": ts.move_2,
+                "move_3": ts.move_3,
+                "move_4": ts.move_4,
+                "tera_type": ts.tera_type,
             })
 
         # battle_field_state
