@@ -6,6 +6,7 @@ import {
   parseCalcMaster,
   spreadError,
   STATS,
+  CALC_SCREENS,
   CALC_TERA_TYPES,
   CALC_STAGES,
   type CalcMaster,
@@ -115,7 +116,8 @@ function savedTeamPicker(root: HTMLElement, master: CalcMaster, editor: PokemonE
 const notInData = (reg: CalcRegulation) =>
   `This Pokémon is not in the calculator data for ${reg.label} (not seen in its team usage): pick another regulation.`;
 
-/** Battle conditions under the sides (spread move #60, critical hit #61, weather #62, burn #63, Tera #64, stat stages #65);
+/** Battle conditions under the sides (spread move #60, critical hit #61, weather #62, burn #63, Tera #64, stat stages #65,
+ * screens #86);
  * `onChange` recalculates. */
 function fieldInputs(onChange: () => void): () => CalcField {
   const watch = <T extends HTMLInputElement | HTMLSelectElement>(input: T) => {
@@ -126,7 +128,8 @@ function fieldInputs(onChange: () => void): () => CalcField {
     return input;
   };
   const box = () => watch(el("input", { type: "checkbox" }));
-  const spread = box(), crit = box(), burn = box();
+  const spread = box(), crit = box(), burn = box(), singles = box();
+  const screens = CALC_SCREENS.map((name) => [name, box()] as const);
   const weather = watch(el("select"));
   options(weather, [["", "None"], ["sun", "Sun"], ["rain", "Rain"]], "");
   const tera = watch(el("select"));
@@ -157,12 +160,17 @@ function fieldInputs(onChange: () => void): () => CalcField {
     el("div", { className: "filters calc-field" },
       el("label", {}, "Stat stages: attacker Atk ", atk), el("label", {}, " SpA ", spatk),
       el("label", {}, " · defender Def ", def), el("label", {}, " SpD ", spdef),
-      el("span", { className: "muted", textContent: "the move's category picks the stats used; a critical hit ignores the attacker's drops and the defender's boosts. Unaware and Intimidate are not applied: set the stage yourself." })));
+      el("span", { className: "muted", textContent: "the move's category picks the stats used; a critical hit ignores the attacker's drops and the defender's boosts. Unaware and Intimidate are not applied: set the stage yourself." })),
+    el("div", { className: "filters calc-field" },
+      "Defender's screens: ", ...screens.map(([name, input]) => el("label", {}, input, ` ${displayName(name)} `)),
+      el("label", {}, singles, " Singles battle"),
+      el("span", { className: "muted", textContent: "Reflect: physical, Light Screen: special, Aurora Veil: both (does not stack with them); ×0.67 with two Pokémon per side, ×0.5 in singles; a critical hit ignores them. Infiltrator and screen-breaking moves are not checked." })));
   return () => ({ multiple_targets: spread.checked, critical_hit: crit.checked,
     weather: (weather.value || null) as CalcWeather, attacker_burned: burn.checked,
     attacker_tera: (tera.value || null) as CalcTeraType | null,
     attacker_stages: { atk: Number(atk.value), spatk: Number(spatk.value) },
-    defender_stages: { def: Number(def.value), spdef: Number(spdef.value) } });
+    defender_stages: { def: Number(def.value), spdef: Number(spdef.value) },
+    defender_screens: screens.filter(([, input]) => input.checked).map(([name]) => name), doubles: !singles.checked });
 }
 
 /** Regulation picker (#37), newest first: it sets the forms listed and the game whose learnsets are used. */
