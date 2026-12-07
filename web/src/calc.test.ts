@@ -127,6 +127,7 @@ describe("spreadError", () => {
 });
 
 const NO_STAGES = { attacker_stages: { atk: 0, spatk: 0 }, defender_stages: { def: 0, spdef: 0 } };
+const NO_SCREENS = { defender_screens: [], doubles: true };
 
 describe("buildRequest", () => {
   it("sends the façade the picked forms, nature, spread, move and the type chart", () => {
@@ -140,34 +141,34 @@ describe("buildRequest", () => {
         nature: { increased: null, decreased: null }, evs: stats(0), ivs: stats(31), boosts: { def: 0, spdef: 0 }, item: "" },
       move: { name: "flamethrower", type: "fire", power: 90, damage_class: "special", critical_hit: false },
       type_chart: [["fire", "grass", 2]],
-      field: { multiple_targets: false, weather: null },
+      field: { multiple_targets: false, weather: null, defender_screens: [], doubles: true },
     });
   });
 
   it("tells the façade when the move hits more than one target (spread move, #60)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
-      { multiple_targets: true, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null, ...NO_STAGES });
-    expect(req.field).toEqual({ multiple_targets: true, weather: null });
+      { multiple_targets: true, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null, ...NO_STAGES, ...NO_SCREENS });
+    expect(req.field).toEqual({ multiple_targets: true, weather: null, defender_screens: [], doubles: true });
   });
 
   it("marks the move as a critical hit when asked (#61)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
-      { multiple_targets: false, critical_hit: true, weather: null, attacker_burned: false, attacker_tera: null, ...NO_STAGES });
+      { multiple_targets: false, critical_hit: true, weather: null, attacker_burned: false, attacker_tera: null, ...NO_STAGES, ...NO_SCREENS });
     expect(req.move.critical_hit).toBe(true);
-    expect(req.field).toEqual({ multiple_targets: false, weather: null });
+    expect(req.field).toEqual({ multiple_targets: false, weather: null, defender_screens: [], doubles: true });
   });
 
   it("sends the weather picked (#62)", () => {
     for (const weather of ["sun", "rain"] as const) {
       const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
-        { multiple_targets: false, critical_hit: false, weather, attacker_burned: false, attacker_tera: null, ...NO_STAGES });
-      expect(req.field).toEqual({ multiple_targets: false, weather });
+        { multiple_targets: false, critical_hit: false, weather, attacker_burned: false, attacker_tera: null, ...NO_STAGES, ...NO_SCREENS });
+      expect(req.field).toEqual({ multiple_targets: false, weather, defender_screens: [], doubles: true });
     }
   });
 
   it("marks the attacker as burned when asked, never the defender (#63)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[2],
-      { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: true, attacker_tera: null, ...NO_STAGES });
+      { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: true, attacker_tera: null, ...NO_STAGES, ...NO_SCREENS });
     expect(req.attacker.burned).toBe(true);
     expect(req.defender).not.toHaveProperty("burned");
     expect(req.move.name).toBe("flare-blitz");   // the engine reads the name for Facade
@@ -175,7 +176,7 @@ describe("buildRequest", () => {
 
   it("sends the attacker's Tera type, never the defender's (#64)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
-      { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: "fire", ...NO_STAGES });
+      { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: "fire", ...NO_STAGES, ...NO_SCREENS });
     expect(req.attacker.tera_type).toBe("fire");
     expect(req.attacker.types).toEqual(["fire", "flying"]);   // original types stay: STAB counts both
     expect(req.defender).not.toHaveProperty("tera_type");
@@ -184,9 +185,17 @@ describe("buildRequest", () => {
   it("sends the attacker's Atk / SpA and the defender's Def / SpD stages (#65)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
       { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null,
-        attacker_stages: { atk: -1, spatk: 2 }, defender_stages: { def: 6, spdef: -6 } });
+        attacker_stages: { atk: -1, spatk: 2 }, defender_stages: { def: 6, spdef: -6 }, ...NO_SCREENS });
     expect(req.attacker.boosts).toEqual({ atk: -1, spatk: 2 });
     expect(req.defender.boosts).toEqual({ def: 6, spdef: -6 });
+  });
+
+  it("sends the screens on the defender's side and the battle format (#86)", () => {
+    const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
+      { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null, ...NO_STAGES,
+        defender_screens: ["reflect", "aurora-veil"], doubles: false });
+    expect(req.field).toEqual({ multiple_targets: false, weather: null, defender_screens: ["reflect", "aurora-veil"],
+      doubles: false });
   });
 
   it("sends each side's held item to that side (#66: type-boosting items for the attacker, resist berries for the defender)", () => {

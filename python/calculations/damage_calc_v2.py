@@ -15,15 +15,22 @@
     9. final modifiers        d * the chained final modifiers (final_modifiers), at least 1, game rounding,
                               unless the target is immune (multiplier 0)
 
-field: {"multiple_targets": bool, "weather": "sun" | "rain" | None} (both optional). Whether a move hits more than one
-target is the caller's input: the engine does not know move targets or how many Pokémon are on the field.
+field: {"multiple_targets": bool, "weather": "sun" | "rain" | None, "defender_screens": ["reflect", "light-screen",
+"aurora-veil"], "doubles": bool} (all optional; doubles defaults to true, VGC). Whether a move hits more than one target
+and whether the battle has more than one Pokémon per side are the caller's input: the engine does not know move targets
+or how many Pokémon are on the field.
 
 Weather: the move type after abilities (-ate, Normalize) decides it. Only the damage modifier is modelled: no Cloud
 Nine / Air Lock, Utility Umbrella, Hydro Steam, Weather Ball, weather-boosted abilities (Chlorophyll, Solar Power,
 Protosynthesis...), sand / snow defence boosts, or primal weather (Fire / Water moves failing).
 
 Critical hit: the caller says whether the hit is critical (no crit-rate roll). A critical hit also ignores the
-attacker's negative and the defender's positive stat stage (stat_stages); screens are not modelled yet (#86).
+attacker's negative and the defender's positive stat stage (stat_stages) and the defender's screens (screen_modifier).
+
+Screens (#86): field["defender_screens"], the screens on the defender's side. Reflect (physical), Light Screen (special),
+Aurora Veil (both): a final modifier, 2732 / 4096 when field["doubles"] (more than one Pokémon per side), 2048 / 4096 in
+singles; Reflect / Light Screen do not stack with Aurora Veil; ignored by a critical hit. Not modelled: Infiltrator,
+Brick Break / Psychic Fangs / Raging Bull breaking them, the turns left.
 
 Stat stages: side["boosts"] = {"atk", "def", "spatk", "spdef": -6..+6} (optional, the caller's input); only the attacker's
 attack stat and the defender's defence stat for the move's category are read. Not modelled: Unaware, Foul Play / Body
@@ -35,7 +42,7 @@ Normalize x1.2 (a move whose
 type the ability changed; Normalize: every move), type-boosting item x1.2 (TYPE_ITEMS: the attacker's side["item"]
 boosts a move of its type).
 
-Final modifiers (#66), chained 4096-based in this order: Multiscale x0.5 (the defender is assumed at full HP; Mold
+Final modifiers (#66), chained 4096-based in this order: screen (#86), Multiscale x0.5 (the defender is assumed at full HP; Mold
 Breaker ignores it; Teravolt / Turboblaze not modelled as Mold Breaker), resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
 super-effective move of its type; not eaten when the attacker has Unnerve / As One). A berry is assumed uneaten.
 
@@ -81,6 +88,8 @@ RESIST_BERRIES = {"chople-berry": "fighting", "colbur-berry": "dark", "roseli-be
                   "shuca-berry": "ground", "passho-berry": "water", "occa-berry": "fire"}   # #66: the most used ones
 UNNERVE = {"unnerve", "as-one-glastrier", "as-one-spectrier"}   # the defender cannot eat its berry
 POWER_CHAIN_BOUNDS, FINAL_CHAIN_BOUNDS = (41, 2097152), (41, 131072)
+SCREENS = {"reflect": "physical", "light-screen": "special", "aurora-veil": None}   # None: both categories
+SCREEN_MODIFIER_DOUBLES, SCREEN_MODIFIER_SINGLES = 2732, 2048
 WEATHER_MODIFIERS = {"sun": {"fire": 1.5, "water": 0.5}, "rain": {"water": 1.5, "fire": 0.5}}
 
 
@@ -103,6 +112,22 @@ def spread_modifier(field):
 def weather_modifier(field, move_type):
     """1.5 / 0.5 for a Fire or Water move in sun or rain, otherwise 1."""
     return WEATHER_MODIFIERS.get((field or {}).get("weather"), {}).get(move_type, 1)
+
+
+def screen_modifier(field, move):
+    """The defender's screen that acts on this move, (name, 4096-based modifier), or None: Aurora Veil over Reflect /
+    Light Screen (they do not stack), the screen of the move's category otherwise; none on a critical hit."""
+    field = field or {}
+    screens = field.get("defender_screens") or ()
+    if move.get("critical_hit"):
+        return None
+    if "aurora-veil" in screens:
+        name = "aurora-veil"
+    else:
+        name = next((s for s in screens if SCREENS.get(s) == move["damage_class"]), None)
+    if name is None:
+        return None
+    return name, SCREEN_MODIFIER_DOUBLES if field.get("doubles", True) else SCREEN_MODIFIER_SINGLES
 
 
 def chain_modifiers(mods, bounds):
@@ -136,9 +161,10 @@ def power_modifiers(attacker, defender, move, move_type, facade):
     return mods
 
 
-def final_modifiers(attacker, defender, move_type, type_modifier):
+def final_modifiers(attacker, defender, move, move_type, type_modifier, field=None):
     """The final modifiers that act, in the game's order: [(name, 4096-based modifier)]."""
-    mods = []
+    screen = screen_modifier(field, move)
+    mods = [screen] if screen else []
     if (normalize_ability_name(defender.get("ability")) == "multiscale"
             and normalize_ability_name(attacker.get("ability")) != "mold-breaker"):
         mods.append(("multiscale", MULTISCALE_MODIFIER))
@@ -241,7 +267,7 @@ def calculate_damage(
     type_modifier = calculate_type_multiplier(type_chart_df, attacker, defender, move)
 
     spread, crit, weather = spread_modifier(field), crit_modifier(move), weather_modifier(field, move_type)
-    final_mods = final_modifiers(attacker, defender, move_type, type_modifier)
+    final_mods = final_modifiers(attacker, defender, move, move_type, type_modifier, field)
     final = chain_modifiers([m for _, m in final_mods], FINAL_CHAIN_BOUNDS)
     rolls = damage_rolls(base_damage, stab_modifier, type_modifier, spread, crit, weather, burn, final)
     final_damage = random.choice(rolls)

@@ -11,7 +11,9 @@ Request:
               "name": "facade"},                            # optional: read for Facade (burn exception) only
      "type_chart": [["fire", "grass", 2.0], ...],          # pairs not listed are 1.0
      "field": {"multiple_targets": true,                    # optional: a spread move hitting more than one target
-               "weather": "sun" | "rain" | null}}           # optional
+               "weather": "sun" | "rain" | null,            # optional
+               "defender_screens": ["reflect", "light-screen", "aurora-veil"],   # optional: screens on the defender's side
+               "doubles": true}}                            # optional, default true: more than one Pokémon per side
     side = {"types": ["fire"], "ability": "blaze", "base_stats": {hp, atk, def, spatk, spdef, spe},
             "nature": {"increased": "atk" | None, "decreased": "spatk" | None},
             "evs": {hp..spe: 0-252, total <= 508}, "ivs": {hp..spe: 0-31},
@@ -22,7 +24,8 @@ Request:
 Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
 HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1),
 the attack / defence stages applied (0 where a critical hit ignores them), the power used (after Facade and
-the base-power modifiers), the items / abilities that changed the power (power_modifiers) and the final damage (final_modifiers), type modifier, STAB (Tera / Adaptability: 1, 1.5, 2 or 2.25), category. Only the
+the base-power modifiers), the items / abilities that changed the power (power_modifiers) and the screen / items /
+abilities that changed the final damage (final_modifiers), type modifier, STAB (Tera / Adaptability: 1, 1.5, 2 or 2.25), category. Only the
 mechanics the engine models (see damage_calc_v2).
 
 Team analysis (#19), team_summary / team_summary_json:
@@ -34,7 +37,7 @@ synergy score = (resisted + immune) - weak over that table (team_synergy). Weath
 """
 import json
 
-from python.calculations.damage_calc_v2 import WEATHER_MODIFIERS, calculate_damage
+from python.calculations.damage_calc_v2 import SCREENS, WEATHER_MODIFIERS, calculate_damage
 from python.calculations.speed_calc import calculate_speed
 from python.calculations.role_label import label_role
 from python.calculations.team_synergy import analyze_role_distribution, calculate_team_synergy
@@ -124,7 +127,12 @@ def calculate(request):
         raise ValueError(f"field.multiple_targets must be true or false, got {multiple!r}")
     if weather not in WEATHERS:
         raise ValueError(f"field.weather must be one of {WEATHERS}, got {weather!r}")
-    field = {"multiple_targets": multiple, "weather": weather}
+    screens, doubles = raw_field.get("defender_screens", []), raw_field.get("doubles", True)
+    if not isinstance(screens, list) or any(s not in SCREENS for s in screens):
+        raise ValueError(f"field.defender_screens must be a list of {tuple(SCREENS)}, got {screens!r}")
+    if not isinstance(doubles, bool):
+        raise ValueError(f"field.doubles must be true or false, got {doubles!r}")
+    field = {"multiple_targets": multiple, "weather": weather, "defender_screens": screens, "doubles": doubles}
     tera_type = request["attacker"].get("tera_type")
     if tera_type is not None and tera_type not in TERA_TYPES:
         raise ValueError(f"attacker.tera_type must be null or one of the 18 types (Stellar not modelled), got {tera_type!r}")

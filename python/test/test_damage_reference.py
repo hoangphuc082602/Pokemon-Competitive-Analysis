@@ -767,3 +767,80 @@ def test_each_link_of_the_power_chain_is_rounded():
     out = run66(holding(SYLVEON, "fairy-feather"), GARCHOMP_DEF, {**HYPER_VOICE, "power": 83})
     assert out["rolls"] == [230, 234, 236, 240, 240, 242, 246, 248, 252, 254, 258, 260, 264, 266, 270, 272]
     assert out["power"] == 120
+
+
+# ---- Screens (#86): Reflect (physical), Light Screen (special), Aurora Veil (both) on the defender's side, a final
+# modifier (first in the chain): 2732 / 4096 with more than one Pokémon per side, 2048 / 4096 in singles; Reflect /
+# Light Screen do not stack with Aurora Veil; a critical hit ignores them.
+# Reference: @smogon/calc 0.10.0, Field({gameType: "Doubles" | "Singles", defenderSide: {isReflect | isLightScreen |
+# isAuroraVeil}}), the abilities of the sides not changing damage (computed 2026-12-07). In Doubles the reference
+# counts Earthquake as a spread move, so that case sets multiple_targets.
+def screened(screens, doubles=True, **field):
+    return {"field": {"defender_screens": screens, "doubles": doubles, **field}}
+
+
+SCREENS = [
+    # id, attacker, defender, move, screens, doubles, extra field, final modifiers, reference rolls
+    ("reflect, doubles: wood hammer vs incineroar", RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER, ["reflect"], True, {},
+     ["reflect"], [36, 36, 36, 37, 37, 38, 38, 39, 39, 39, 40, 40, 41, 41, 42, 42]),
+    ("reflect, singles: wood hammer vs incineroar", RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER, ["reflect"], False, {},
+     ["reflect"], [27, 27, 27, 27, 28, 28, 28, 29, 29, 29, 30, 30, 30, 31, 31, 31]),
+    ("light screen, doubles: moonblast vs garchomp", FLUTTER, GARCHOMP_DEF, MOONBLAST, ["light-screen"], True, {},
+     ["light-screen"], [140, 141, 144, 145, 145, 148, 149, 152, 153, 156, 156, 157, 160, 161, 164, 165]),
+    ("light screen, singles: moonblast vs garchomp", FLUTTER, GARCHOMP_DEF, MOONBLAST, ["light-screen"], False, {},
+     ["light-screen"], [105, 106, 108, 109, 109, 111, 112, 114, 115, 117, 117, 118, 120, 121, 123, 124]),
+    ("aurora veil, doubles: special moonblast", FLUTTER, GARCHOMP_DEF, MOONBLAST, ["aurora-veil"], True, {},
+     ["aurora-veil"], [140, 141, 144, 145, 145, 148, 149, 152, 153, 156, 156, 157, 160, 161, 164, 165]),
+    ("aurora veil, singles: physical wood hammer", RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER, ["aurora-veil"], False, {},
+     ["aurora-veil"], [27, 27, 27, 27, 28, 28, 28, 29, 29, 29, 30, 30, 30, 31, 31, 31]),
+    ("reflect, doubles: spread earthquake vs heatran", GARCHOMP, HEATRAN, EARTHQUAKE, ["reflect"], True,
+     {"multiple_targets": True}, ["reflect"],
+     [179, 179, 184, 184, 187, 187, 192, 192, 195, 195, 200, 200, 203, 203, 208, 211]),
+    ("reflect, singles: earthquake vs heatran", GARCHOMP, HEATRAN, EARTHQUAKE, ["reflect"], False, {}, ["reflect"],
+     [180, 182, 182, 186, 188, 188, 192, 194, 198, 198, 200, 204, 204, 206, 210, 212]),
+    ("aurora veil and reflect do not stack", GARCHOMP, HEATRAN, EARTHQUAKE, ["reflect", "aurora-veil"], False, {},
+     ["aurora-veil"], [180, 182, 182, 186, 188, 188, 192, 194, 198, 198, 200, 204, 204, 206, 210, 212]),
+    ("light screen, multiscale, roseli berry chained", FLUTTER, holding(DRAGONITE, "roseli-berry"), MOONBLAST,
+     ["light-screen"], True, {}, ["light-screen", "multiscale", "roseli-berry"],
+     [28, 28, 28, 29, 29, 29, 30, 30, 30, 31, 31, 31, 32, 32, 32, 33]),
+    # a screen of the other category does nothing (reference: the same rolls as without a screen)
+    ("reflect does not act on a special move", FLUTTER, GARCHOMP_DEF, MOONBLAST, ["reflect"], True, {}, [],
+     SINGLE_TARGET[1][4]),
+    ("light screen does not act on a physical move", RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER, ["light-screen"], True, {},
+     [], SINGLE_TARGET[2][4]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,screens,doubles,extra,mods,rolls", [c[1:] for c in SCREENS],
+                         ids=[c[0] for c in SCREENS])
+def test_screens_match_the_reference(attacker, defender, move, screens, doubles, extra, mods, rolls):
+    out = run66(attacker, defender, move, **screened(screens, doubles, **extra))
+    assert out["rolls"] == rolls
+    assert out["final_modifiers"] == mods
+
+
+@pytest.mark.parametrize("attacker,defender,move,screens,doubles", [
+    (GARCHOMP, HEATRAN, EARTHQUAKE, ["reflect"], False),
+    (FLUTTER, GARCHOMP_DEF, MOONBLAST, ["aurora-veil"], True),
+    (FLUTTER, GARCHOMP_DEF, MOONBLAST, ["light-screen", "reflect", "aurora-veil"], False),
+])
+def test_a_critical_hit_through_a_screen_equals_the_critical_hit_without_it(attacker, defender, move, screens, doubles):
+    # reference: the same calculator, isCrit, with and without the screen: equal rolls
+    out = run66(attacker, defender, crit(move), **screened(screens, doubles))
+    assert out["rolls"] == run66(attacker, defender, crit(move))["rolls"]
+    assert out["final_modifiers"] == []
+
+
+def test_screens_default_to_doubles_and_none():
+    # VGC: more than one Pokémon per side unless doubles is false; no screen when defender_screens is missing
+    assert run66(RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER, field={"defender_screens": ["reflect"]})["rolls"] == SCREENS[0][8]
+    for extra in ({}, {"field": {}}, {"field": {"defender_screens": []}}):
+        out = run66(RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER, **extra)
+        assert out["rolls"] == SINGLE_TARGET[2][4] and out["final_modifiers"] == []
+
+
+@pytest.mark.parametrize("field", [{"defender_screens": ["safeguard"]}, {"defender_screens": "reflect"},
+                                   {"defender_screens": None}, {"doubles": "true"}, {"doubles": None}])
+def test_an_invalid_screen_or_format_is_refused(field):
+    with pytest.raises(ValueError, match="defender_screens|doubles"):
+        run66(RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER, field=field)

@@ -184,7 +184,9 @@ export function facadeSide(master: CalcMaster, s: SideInput) {
  * `critical_hit`, the hit is critical (×1.5, #61; sent with the move); `weather`, sun or rain (#62);
  * `attacker_burned`, the attacker is burned (#63; sent with the attacker); `attacker_tera`, the attacker's Tera type
  * (#64; STAB only, sent with the attacker; null: not Terastallized); `attacker_stages` / `defender_stages`, stat stages
- * -6..+6 on the attacker's Atk / SpA and the defender's Def / SpD (#65; the move's category picks which one is used). */
+ * -6..+6 on the attacker's Atk / SpA and the defender's Def / SpD (#65; the move's category picks which one is used);
+ * `defender_screens`, Reflect / Light Screen / Aurora Veil on the defender's side (#86); `doubles`, more than one Pokémon
+ * per side (screens ×0.67, ×0.5 in singles). */
 export interface CalcField {
   multiple_targets: boolean;
   critical_hit: boolean;
@@ -193,7 +195,13 @@ export interface CalcField {
   attacker_tera: CalcTeraType | null;
   attacker_stages: { atk: number; spatk: number };
   defender_stages: { def: number; spdef: number };
+  defender_screens: CalcScreen[];
+  doubles: boolean;
 }
+
+/** Screens the façade models (#86): Reflect on physical moves, Light Screen on special ones, Aurora Veil on both. */
+export const CALC_SCREENS = ["reflect", "light-screen", "aurora-veil"] as const;
+export type CalcScreen = (typeof CALC_SCREENS)[number];
 
 /** Stat stages the page offers: -6..+6. */
 export const CALC_STAGES = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6] as const;
@@ -210,7 +218,7 @@ export type CalcWeather = "sun" | "rain" | null;
  * items it models only, #66). */
 export function buildRequest(master: CalcMaster, attacker: SideInput, defender: SideInput, move: CalcMove,
   field: CalcField = { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null,
-    attacker_stages: { atk: 0, spatk: 0 }, defender_stages: { def: 0, spdef: 0 } },
+    attacker_stages: { atk: 0, spatk: 0 }, defender_stages: { def: 0, spdef: 0 }, defender_screens: [], doubles: true },
   items: { attacker: string; defender: string } = { attacker: "", defender: "" }) {
   return { attacker: { ...facadeSide(master, attacker), burned: field.attacker_burned,
     tera_type: field.attacker_tera, boosts: { ...field.attacker_stages }, item: items.attacker },
@@ -218,7 +226,8 @@ export function buildRequest(master: CalcMaster, attacker: SideInput, defender: 
     move: { name: move.name, type: move.type, power: move.power, damage_class: move.damage_class,
       critical_hit: field.critical_hit },
     type_chart: master.type_chart,
-    field: { multiple_targets: field.multiple_targets, weather: field.weather } };
+    field: { multiple_targets: field.multiple_targets, weather: field.weather,
+      defender_screens: [...field.defender_screens], doubles: field.doubles } };
 }
 
 /** KO estimate from the engine's 16 rolls (one hit; "2HKO" = one hit doing at least half the HP, as the engine counts it). */
