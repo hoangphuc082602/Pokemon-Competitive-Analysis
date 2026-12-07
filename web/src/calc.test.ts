@@ -4,6 +4,7 @@ import {
   CalcDataError,
   defaultSide,
   displayName,
+  hitsLabel,
   koLabel,
   learnsetNote,
   movesFor,
@@ -204,12 +205,35 @@ describe("buildRequest", () => {
     expect(req.attacker.item).toBe("charcoal");
     expect(req.defender.item).toBe("occa-berry");
   });
+
+  it("sends the hits picked for a multi-hit move, none when Auto (#94)", () => {
+    const base = { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null,
+      ...NO_STAGES, ...NO_SCREENS };
+    expect(buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1], { ...base, hits: 4 }).move.hits)
+      .toBe(4);
+    for (const field of [base, { ...base, hits: null }]) {
+      expect(buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1], field).move)
+        .not.toHaveProperty("hits");
+    }
+  });
+});
+
+describe("hitsLabel", () => {
+  const r = (hits: number, hit_range: [number, number], hit_powers: number[]) => ({ hits, hit_range, hit_powers });
+  it("names the hits of a multi-hit move, and each power when they differ (#94)", () => {
+    expect(hitsLabel(r(1, [1, 1], [100]))).toBe("");
+    expect(hitsLabel(r(3, [2, 5], [25, 25, 25]))).toBe("3 hits (2–5)");
+    expect(hitsLabel(r(2, [2, 2], [40, 40]))).toBe("2 hits");
+    expect(hitsLabel(r(3, [1, 3], [20, 40, 60]))).toBe("3 hits (1–3), power 20 / 40 / 60");
+    expect(hitsLabel(r(1, [1, 3], [20]))).toBe("1 hit (1–3)");
+  });
 });
 
 describe("koLabel", () => {
-  const r = (ohko: number, two: number, max = 100): CalcResult => ({
+  const r = (ohko: number, two: number, max = 100, sash = 0): CalcResult => ({
+    hits: 1, hit_range: [1, 1], hit_rolls: [], hit_powers: [90],
     attacker_stats: stats(1), defender_stats: stats(1), min_damage: 85, max_damage: max, rolls: [], min_percent: 0,
-    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, burn_modifier: 1, guts_modifier: 1, attack_stage: 0, defense_stage: 0, power: 90, power_modifiers: [], final_modifiers: [], type_modifier: 1, stab: 1, category: "special",
+    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, focus_sash_chance: sash, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, burn_modifier: 1, guts_modifier: 1, attack_stage: 0, defense_stage: 0, power: 90, power_modifiers: [], final_modifiers: [], type_modifier: 1, stab: 1, category: "special",
   });
   it("names the best KO the 16 rolls reach", () => {
     expect(koLabel(r(100, 100))).toBe("Guaranteed OHKO");
@@ -218,5 +242,10 @@ describe("koLabel", () => {
     expect(koLabel(r(0, 12.5))).toBe("12.5% of rolls do at least half the HP (2HKO estimate)");
     expect(koLabel(r(0, 0))).toBe("No roll does half the HP");
     expect(koLabel(r(0, 0, 0))).toBe("No damage");
+  });
+  it("says when the defender's Focus Sash stops the OHKO (#94)", () => {
+    expect(koLabel(r(0, 100, 248, 87.5))).toBe("Focus Sash holds at 1 HP (87.5% of rolls would OHKO without it) · Every roll does at least half the HP (2HKO estimate)");
+    expect(koLabel(r(0, 100, 424, 100))).toBe("Focus Sash holds at 1 HP (every roll would OHKO without it) · Every roll does at least half the HP (2HKO estimate)");
+    expect(koLabel(r(0, 100, 248, 0))).toBe("Every roll does at least half the HP (2HKO estimate)");
   });
 });

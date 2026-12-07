@@ -84,6 +84,9 @@ export interface CalcResult {
   max_percent: number;
   ohko_chance: number;
   two_hko_chance: number;
+  /** % of the rolls the defender's Focus Sash stops from OHKOing it (full HP assumed; ohko_chance is then 0), 0 without
+   * one (#94). */
+  focus_sash_chance: number;
   spread_modifier: number;
   crit_modifier: number;
   weather_modifier: number;
@@ -93,8 +96,14 @@ export interface CalcResult {
   /** Stat stages applied to the attack / defence stat the move uses (0 where a critical hit ignores them, #65). */
   attack_stage: number;
   defense_stage: number;
-  /** The power the engine used (after Facade and the base-power modifiers). */
+  /** The power the engine used (after Facade and the base-power modifiers; the first hit's for a multi-hit move). */
   power: number;
+  /** Multi-hit moves (#94): hits used, the move's [fewest, most], each hit's 16 rolls and power. `rolls` is the sum of
+   * roll i of every hit; the KO chances count every combination of the hits' own rolls. */
+  hits: number;
+  hit_range: [number, number];
+  hit_rolls: number[][];
+  hit_powers: number[];
   /** Items / abilities that changed the power, in the game's order (e.g. "technician", "silk-scarf", #66). */
   power_modifiers: string[];
   /** Items / abilities that changed the final damage (e.g. "multiscale", "roseli-berry", #66). */
@@ -197,6 +206,8 @@ export interface CalcField {
   defender_stages: { def: number; spdef: number };
   defender_screens: CalcScreen[];
   doubles: boolean;
+  /** Hits of a multi-hit move (#94; sent with the move); null / missing: the engine's default for the move. */
+  hits?: number | null;
 }
 
 /** Screens the façade models (#86): Reflect on physical moves, Light Screen on special ones, Aurora Veil on both. */
@@ -224,17 +235,35 @@ export function buildRequest(master: CalcMaster, attacker: SideInput, defender: 
     tera_type: field.attacker_tera, boosts: { ...field.attacker_stages }, item: items.attacker },
     defender: { ...facadeSide(master, defender), boosts: { ...field.defender_stages }, item: items.defender },
     move: { name: move.name, type: move.type, power: move.power, damage_class: move.damage_class,
-      critical_hit: field.critical_hit },
+      critical_hit: field.critical_hit, ...(field.hits ? { hits: field.hits } : {}) },
     type_chart: master.type_chart,
     field: { multiple_targets: field.multiple_targets, weather: field.weather,
       defender_screens: [...field.defender_screens], doubles: field.doubles } };
 }
 
-/** KO estimate from the engine's 16 rolls (one hit; "2HKO" = one hit doing at least half the HP, as the engine counts it). */
+/** The hits of a multi-hit move (#94): "3 hits (2–5)", each power when they differ (Triple Axel); "" for one hit. */
+export function hitsLabel(r: Pick<CalcResult, "hits" | "hit_range" | "hit_powers">): string {
+  const [low, high] = r.hit_range;
+  if (high === 1) return "";
+  const range = low === high ? "" : ` (${low}–${high})`;
+  const powers = new Set(r.hit_powers).size > 1 ? `, power ${r.hit_powers.join(" / ")}` : "";
+  return `${r.hits} hit${r.hits === 1 ? "" : "s"}${range}${powers}`;
+}
+
+/** KO estimate from the engine's chances (one use of the move, every hit of a multi-hit move; "2HKO" = one use doing at
+ * least half the HP, as the engine counts it). */
 export function koLabel(r: CalcResult): string {
   if (r.max_damage === 0) return "No damage";
+  if (r.focus_sash_chance > 0) {   // #94: the sash stops the OHKO; the 2HKO estimate still holds
+    const share = r.focus_sash_chance >= 100 ? "every roll" : `${r.focus_sash_chance}% of rolls`;
+    return `Focus Sash holds at 1 HP (${share} would OHKO without it) · ${twoHkoLabel(r)}`;
+  }
   if (r.ohko_chance >= 100) return "Guaranteed OHKO";
   if (r.ohko_chance > 0) return `${r.ohko_chance}% chance to OHKO`;
+  return twoHkoLabel(r);
+}
+
+function twoHkoLabel(r: CalcResult): string {
   if (r.two_hko_chance >= 100) return "Every roll does at least half the HP (2HKO estimate)";
   if (r.two_hko_chance > 0) return `${r.two_hko_chance}% of rolls do at least half the HP (2HKO estimate)`;
   return "No roll does half the HP";

@@ -2,6 +2,7 @@ import "./style.css";
 import {
   buildRequest,
   displayName,
+  hitsLabel,
   koLabel,
   parseCalcMaster,
   spreadError,
@@ -50,7 +51,7 @@ function render(r: CalcResult, a: SideInput, d: SideInput, mv: CalcMove) {
     el("strong", { textContent: koLabel(r) }));
   const physical = r.category === "physical";
   $("result-detail").textContent = `${displayName(a.form.form)} ${displayName(mv.name)} (${displayName(mv.type)}, ` +
-    `power ${r.power}, ${r.category})${modifierList("power", r.power_modifiers)}` +
+    `power ${r.power}, ${r.category})${hitsLabel(r) ? ` · ${hitsLabel(r)}` : ""}${modifierList("power", r.power_modifiers)}` +
     `${modifierList("final", r.final_modifiers)}${r.spread_modifier !== 1 ? ` · spread ×${r.spread_modifier}` : ""}` +
     `${r.weather_modifier !== 1 ? ` · weather ×${r.weather_modifier}` : ""}` +
     `${r.crit_modifier !== 1 ? ` · critical hit ×${r.crit_modifier}` : ""}` +
@@ -117,7 +118,7 @@ const notInData = (reg: CalcRegulation) =>
   `This Pokémon is not in the calculator data for ${reg.label} (not seen in its team usage): pick another regulation.`;
 
 /** Battle conditions under the sides (spread move #60, critical hit #61, weather #62, burn #63, Tera #64, stat stages #65,
- * screens #86);
+ * screens #86, hits of a multi-hit move #94);
  * `onChange` recalculates. */
 function fieldInputs(onChange: () => void): () => CalcField {
   const watch = <T extends HTMLInputElement | HTMLSelectElement>(input: T) => {
@@ -140,6 +141,8 @@ function fieldInputs(onChange: () => void): () => CalcField {
     options(select, CALC_STAGES.map((n) => [String(n), stageLabel(n)] as [string, string]), "0");
     return select;
   };
+  const hits = watch(el("select"));
+  options(hits, [["", "Auto"], ...Array.from({ length: 10 }, (_, i) => [String(i + 1), String(i + 1)] as [string, string])], "");
   const atk = stage("Attacker Atk stage"), spatk = stage("Attacker SpA stage");
   const def = stage("Defender Def stage"), spdef = stage("Defender SpD stage");
   $("calc").append(el("div", { className: "filters calc-field" },
@@ -148,6 +151,9 @@ function fieldInputs(onChange: () => void): () => CalcField {
     el("div", { className: "filters calc-field" },
       el("label", {}, crit, " Critical hit (×1.5)"),
       el("span", { className: "muted", textContent: "the damage if the hit is critical; the chance of one is not computed." })),
+    el("div", { className: "filters calc-field" },
+      el("label", {}, "Hits ", hits),
+      el("span", { className: "muted", textContent: "multi-hit moves only (e.g. Bullet Seed 2–5, Triple Axel 1–3, Population Bomb 1–10). Auto: the fixed count, 3 for 2–5 hits (5 with Skill Link), the most for a move that checks accuracy each hit. Each hit rolls on its own; Multiscale and resist berries act on the first hit only. Loaded Dice and Parental Bond are not modelled." })),
     el("div", { className: "filters calc-field" },
       el("label", {}, "Weather ", weather),
       el("span", { className: "muted", textContent: "sun: Fire ×1.5, Water ×0.5; rain: Water ×1.5, Fire ×0.5. Cloud Nine / Air Lock, Utility Umbrella and weather abilities are not checked." })),
@@ -170,7 +176,8 @@ function fieldInputs(onChange: () => void): () => CalcField {
     attacker_tera: (tera.value || null) as CalcTeraType | null,
     attacker_stages: { atk: Number(atk.value), spatk: Number(spatk.value) },
     defender_stages: { def: Number(def.value), spdef: Number(spdef.value) },
-    defender_screens: screens.filter(([, input]) => input.checked).map(([name]) => name), doubles: !singles.checked });
+    defender_screens: screens.filter(([, input]) => input.checked).map(([name]) => name), doubles: !singles.checked,
+    hits: hits.value ? Number(hits.value) : null });
 }
 
 /** Regulation picker (#37), newest first: it sets the forms listed and the game whose learnsets are used. */
