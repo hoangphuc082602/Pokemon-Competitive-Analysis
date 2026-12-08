@@ -13,6 +13,8 @@ import {
   CALC_SCREENS,
   CALC_TERA_TYPES,
   CALC_STAGES,
+  stageLabel,
+  stagesLabel,
   type CalcMaster,
   type CalcMove,
   type CalcField,
@@ -44,7 +46,6 @@ const status = $<HTMLParagraphElement>("engine-status");
 const teamNote = $<HTMLParagraphElement>("team-note");
 let fullMaster: CalcMaster;   // calc_master.json as loaded; the page itself uses calculableMaster(fullMaster)
 
-const stageLabel = (n: number) => (n > 0 ? `+${n}` : String(n));
 const modifierList = (label: string, names: string[]) =>
   names.length > 0 ? ` · ${label}: ${names.map(displayName).join(", ")}` : "";
 
@@ -53,7 +54,6 @@ function render(r: CalcResult, a: SideInput, d: SideInput, mv: CalcMove) {
     el("strong", { textContent: `${r.min_damage}–${r.max_damage} damage` }),
     ` (${r.min_percent}–${r.max_percent}% of ${displayName(d.form.form)}'s ${r.defender_stats.hp} HP) · `,
     el("strong", { textContent: koLabel(r) }));
-  const physical = r.category === "physical";
   $("result-detail").textContent = `${displayName(a.form.form)} ${displayName(mv.name)} (${displayName(mv.type)}, ` +
     `power ${r.power}, ${r.category})${hitsLabel(r) ? ` · ${hitsLabel(r)}` : ""}${modifierList("power", r.power_modifiers)}` +
     `${modifierList("final", r.final_modifiers)}${r.spread_modifier !== 1 ? ` · spread ×${r.spread_modifier}` : ""}` +
@@ -61,8 +61,7 @@ function render(r: CalcResult, a: SideInput, d: SideInput, mv: CalcMove) {
     `${r.crit_modifier !== 1 ? ` · critical hit ×${r.crit_modifier}` : ""}` +
     `${r.burn_modifier !== 1 ? ` · burn ×${r.burn_modifier}` : ""}` +
     `${r.guts_modifier !== 1 ? ` · Guts Atk ×${r.guts_modifier}` : ""}` +
-    `${r.attack_stage !== 0 ? ` · attacker ${physical ? "Atk" : "SpA"} ${stageLabel(r.attack_stage)}` : ""}` +
-    `${r.defense_stage !== 0 ? ` · defender ${physical ? "Def" : "SpD"} ${stageLabel(r.defense_stage)}` : ""} · ` +
+    `${stagesLabel(r)} · ` +
     `type ×${r.type_modifier} · STAB ×${r.stab}`;
   const row = (who: string, s: Stats) =>
     el("tr", {}, el("th", { scope: "row", textContent: who }), ...STATS.map((k) => el("td", { className: "num", textContent: String(s[k]) })));
@@ -154,6 +153,7 @@ function fieldInputs(onChange: () => void): () => CalcField {
   options(hits, [["", "Auto"], ...Array.from({ length: 10 }, (_, i) => [String(i + 1), String(i + 1)] as [string, string])], "");
   const atk = stage("Attacker Atk stage"), spatk = stage("Attacker SpA stage");
   const def = stage("Defender Def stage"), spdef = stage("Defender SpD stage");
+  const atkDef = stage("Attacker Def stage (Body Press)"), defAtk = stage("Defender Atk stage (Foul Play)");
   $("calc").append(el("div", { className: "filters calc-field" },
     el("label", {}, spread, " Spread move hitting more than one target (×0.75)"),
     el("span", { className: "muted", textContent: "e.g. Earthquake or Heat Wave with two Pokémon in range; you choose: the move's targets are not checked." })),
@@ -174,8 +174,9 @@ function fieldInputs(onChange: () => void): () => CalcField {
       el("span", { className: "muted", textContent: "STAB only: ×1.5 on the Tera type, ×2 when it is also an original type; Adaptability ×2 / ×2.25. The defender's Tera, Tera Blast and Stellar are not modelled." })),
     el("div", { className: "filters calc-field" },
       el("label", {}, "Stat stages: attacker Atk ", atk), el("label", {}, " SpA ", spatk),
-      el("label", {}, " · defender Def ", def), el("label", {}, " SpD ", spdef),
-      el("span", { className: "muted", textContent: "the move's category picks the stats used; a critical hit ignores the attacker's drops and the defender's boosts. Unaware and Intimidate are not applied: set the stage yourself." })),
+      el("label", {}, " Def (Body Press) ", atkDef),
+      el("label", {}, " · defender Def ", def), el("label", {}, " SpD ", spdef), el("label", {}, " Atk (Foul Play) ", defAtk),
+      el("span", { className: "muted", textContent: "the final stage: the move's category picks the stats used (Body Press: the attacker's Def; Foul Play: the defender's Atk). A critical hit ignores the attacking stat's drops and the defender's boosts; a defender's Unaware ignores the attacking stat's stage (not against Mold Breaker), an attacker's Unaware the defender's; the result names a stage ignored. Intimidate, Simple, Contrary, Clear Body, Defiant are not applied: set the stage yourself." })),
     el("div", { className: "filters calc-field" },
       "Defender's screens: ", ...screens.map(([name, input]) => el("label", {}, input, ` ${displayName(name)} `)),
       el("label", {}, singles, " Singles battle"),
@@ -183,8 +184,8 @@ function fieldInputs(onChange: () => void): () => CalcField {
   return () => ({ multiple_targets: spread.checked, critical_hit: crit.checked,
     weather: (weather.value || null) as CalcWeather, attacker_burned: burn.checked,
     attacker_tera: (tera.value || null) as CalcTeraType | null,
-    attacker_stages: { atk: Number(atk.value), spatk: Number(spatk.value) },
-    defender_stages: { def: Number(def.value), spdef: Number(spdef.value) },
+    attacker_stages: { atk: Number(atk.value), spatk: Number(spatk.value), def: Number(atkDef.value) },
+    defender_stages: { def: Number(def.value), spdef: Number(spdef.value), atk: Number(defAtk.value) },
     defender_screens: screens.filter(([, input]) => input.checked).map(([name]) => name), doubles: !singles.checked,
     hits: hits.value ? Number(hits.value) : null });
 }

@@ -100,9 +100,15 @@ export interface CalcResult {
   burn_modifier: number;
   /** Guts on a burned attacker's physical move: Atk ×1.5 (1 otherwise). */
   guts_modifier: number;
-  /** Stat stages applied to the attack / defence stat the move uses (0 where a critical hit ignores them, #65). */
+  /** Stat stages applied to the attack / defence stat the move uses (0 where a critical hit or Unaware ignores them,
+   * #65, #91). The attack stage is the stage of `attack_stat_used`. */
   attack_stage: number;
   defense_stage: number;
+  /** Non-zero stages the engine did not apply, and why (#91). */
+  ignored_stages: { side: "attacker" | "defender"; stat: StageStat; stage: number; ignored_by: "critical-hit" | "unaware" }[];
+  /** Whose stat the attack uses (#91): the attacker's Atk / SpA, the defender's Atk for Foul Play, the attacker's Def for
+   * Body Press. */
+  attack_stat_used: { side: "attacker" | "defender"; stat: StageStat };
   /** The power the engine used (after Facade and the base-power modifiers; the first hit's for a multi-hit move). */
   power: number;
   /** Multi-hit moves (#94): hits used, the move's [fewest, most], each hit's 16 rolls and power. `rolls` is the sum of
@@ -227,7 +233,8 @@ export function facadeSide(master: CalcMaster, s: SideInput) {
  * `critical_hit`, the hit is critical (×1.5, #61; sent with the move); `weather`, sun or rain (#62), snow or sand (#96);
  * `attacker_burned`, the attacker is burned (#63; sent with the attacker); `attacker_tera`, the attacker's Tera type
  * (#64; STAB only, sent with the attacker; null: not Terastallized); `attacker_stages` / `defender_stages`, stat stages
- * -6..+6 on the attacker's Atk / SpA and the defender's Def / SpD (#65; the move's category picks which one is used);
+ * -6..+6 on the attacker's Atk / SpA / Def and the defender's Def / SpD / Atk (#65; the move's category picks which one
+ * is used; Body Press uses the attacker's Def, Foul Play the defender's Atk, #91);
  * `defender_screens`, Reflect / Light Screen / Aurora Veil on the defender's side (#86); `doubles`, more than one Pokémon
  * per side (screens ×0.67, ×0.5 in singles). */
 export interface CalcField {
@@ -236,8 +243,8 @@ export interface CalcField {
   weather: CalcWeather;
   attacker_burned: boolean;
   attacker_tera: CalcTeraType | null;
-  attacker_stages: { atk: number; spatk: number };
-  defender_stages: { def: number; spdef: number };
+  attacker_stages: { atk: number; spatk: number; def: number };
+  defender_stages: { def: number; spdef: number; atk: number };
   defender_screens: CalcScreen[];
   doubles: boolean;
   /** Hits of a multi-hit move (#94; sent with the move); null / missing: the engine's default for the move. */
@@ -250,6 +257,30 @@ export type CalcScreen = (typeof CALC_SCREENS)[number];
 
 /** Stat stages the page offers: -6..+6. */
 export const CALC_STAGES = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6] as const;
+
+/** The stats a stage acts on in the damage engine. */
+export type StageStat = "atk" | "def" | "spatk" | "spdef";
+const STAGE_STAT_LABEL: Record<StageStat, string> = { atk: "Atk", def: "Def", spatk: "SpA", spdef: "SpD" };
+
+/** A stage as shown: "+2", "0", "-1". */
+export const stageLabel = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+/** The result's stage line (#65, #91): the stat the attack uses when it is not the attacker's own Atk / SpA (Foul Play,
+ * Body Press), the stages applied, then each stage a critical hit or Unaware ignored, with the reason. */
+export function stagesLabel(r: Pick<CalcResult, "attack_stage" | "defense_stage" | "ignored_stages" | "attack_stat_used" | "category">): string {
+  const physical = r.category === "physical";
+  const used = r.attack_stat_used;
+  const parts: string[] = [];
+  if (used.side !== "attacker" || used.stat !== (physical ? "atk" : "spatk")) {
+    parts.push(`uses the ${used.side}'s ${STAGE_STAT_LABEL[used.stat]}`);
+  }
+  if (r.attack_stage !== 0) parts.push(`${used.side} ${STAGE_STAT_LABEL[used.stat]} ${stageLabel(r.attack_stage)}`);
+  if (r.defense_stage !== 0) parts.push(`defender ${physical ? "Def" : "SpD"} ${stageLabel(r.defense_stage)}`);
+  for (const s of r.ignored_stages) {
+    parts.push(`${s.side} ${STAGE_STAT_LABEL[s.stat]} ${stageLabel(s.stage)} ignored (${s.ignored_by === "unaware" ? "Unaware" : "critical hit"})`);
+  }
+  return parts.map((p) => ` · ${p}`).join("");
+}
 
 /** Tera types the damage façade accepts: the 18 types (Stellar is not modelled in damage). */
 export const CALC_TERA_TYPES = ["bug", "dark", "dragon", "electric", "fairy", "fighting", "fire", "flying", "ghost",
@@ -271,7 +302,7 @@ export function weatherDefenseLabel(r: Pick<CalcResult, "weather_defense_modifie
  * items it models only, #66). */
 export function buildRequest(master: CalcMaster, attacker: SideInput, defender: SideInput, move: CalcMove,
   field: CalcField = { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null,
-    attacker_stages: { atk: 0, spatk: 0 }, defender_stages: { def: 0, spdef: 0 }, defender_screens: [], doubles: true },
+    attacker_stages: { atk: 0, spatk: 0, def: 0 }, defender_stages: { def: 0, spdef: 0, atk: 0 }, defender_screens: [], doubles: true },
   items: { attacker: string; defender: string } = { attacker: "", defender: "" }) {
   return { attacker: { ...facadeSide(master, attacker), burned: field.attacker_burned,
     tera_type: field.attacker_tera, boosts: { ...field.attacker_stages }, item: items.attacker },
