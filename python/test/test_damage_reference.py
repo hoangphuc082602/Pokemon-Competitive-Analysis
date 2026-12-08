@@ -738,6 +738,9 @@ MULTISCALE = [
      ["multiscale", "roseli-berry"], [42, 42, 42, 43, 43, 44, 45, 45, 45, 46, 46, 47, 48, 48, 48, 49]),
     ("mold breaker garchomp dragon claw vs dragonite: ignored", {**GARCHOMP, "ability": "mold-breaker"}, DRAGONITE,
      DRAGON_CLAW, [], [158, 162, 162, 164, 168, 168, 170, 170, 174, 176, 176, 180, 182, 182, 186, 188]),
+    # #97: Teravolt / Turboblaze are Mold Breaker (@smogon/calc hasAbility('Mold Breaker', 'Teravolt', 'Turboblaze'))
+    *((f"{a} garchomp dragon claw vs dragonite: ignored", {**GARCHOMP, "ability": a}, DRAGONITE, DRAGON_CLAW, [],
+       [158, 162, 162, 164, 168, 168, 170, 170, 174, 176, 176, 180, 182, 182, 186, 188]) for a in ("teravolt", "turboblaze")),
     ("burned amoonguss body slam vs dragonite: rounding, at least 1", burned(side("amoonguss", "bold", hp=252, **{"def": 252})),
      DRAGONITE, BODY_SLAM, ["multiscale"], [6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 8]),
 ]
@@ -1199,6 +1202,8 @@ STAGE_EFFECTS = [
      SINGLE_TARGET[1][4]),
     ("mold breaker ignores the defender's unaware", boosted(ability(GARCHOMP, "mold-breaker"), atk=2), UNAWARE_HEATRAN,
      EARTHQUAKE, (2, 0), [], EQ_VS_HEATRAN_PLUS_2),
+    *((f"{a} ignores the defender's unaware", boosted(ability(GARCHOMP, a), atk=2), UNAWARE_HEATRAN,
+       EARTHQUAKE, (2, 0), [], EQ_VS_HEATRAN_PLUS_2) for a in ("teravolt", "turboblaze")),   # #97
     ("a defender's mold breaker does not stop the attacker's unaware", ability(GARCHOMP, "unaware"),
      boosted(ability(HEATRAN, "mold-breaker"), **{"def": 2}), EARTHQUAKE, (0, 0),
      [{"side": "defender", "stat": "def", "stage": 2, "ignored_by": "unaware"}], EQ_VS_HEATRAN),

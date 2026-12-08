@@ -1,7 +1,7 @@
 // Pure logic of the Damage Calculator page (#16, ADR-014): master data parsing, the request sent to the Python
 // façade (python/calculations/calc_facade.py) and result labels. No DOM, no Pyodide: tested with Vitest.
 
-export const CALC_SCHEMA_VERSION = 4;   // calc_master.json, python/analytics/calc_master.py (4: moves without a base power, #103; 3: learnsets per game, #37; 2: items, #17)
+export const CALC_SCHEMA_VERSION = 5;   // calc_master.json, python/analytics/calc_master.py (5: Mega forms, #97; 4: moves without a base power, #103; 3: learnsets per game, #37; 2: items, #17)
 export const STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"] as const;
 export type Stat = (typeof STATS)[number];
 export type Stats = Record<Stat, number>;
@@ -15,6 +15,8 @@ export interface CalcForm {
   base_stats: Stats;
   abilities: string[];
   abilities_from: number | null;   // abilities taken from this default form (PokéAPI has none for the form itself)
+  /** A Mega form (#97): battle-only, so listed by the calculator (CalcRegulation.mega_forms), never by the team builder. */
+  mega: boolean;
   learnsets: Record<string, Learnset>;   // by PokéAPI version group (the game of a regulation)
 }
 
@@ -32,6 +34,9 @@ export interface CalcRegulation {
   label: string;
   version_group: string;   // the game whose learnsets the regulation uses
   forms: number[];         // poke_ids of the forms seen in its team usage
+  /** poke_ids of the Mega forms of the species it lists, in a game with Mega Evolution (#97; team preview names the
+   * base form, so no Mega is in the team usage); [] otherwise. */
+  mega_forms: number[];
 }
 
 export interface CalcMove {
@@ -139,6 +144,22 @@ export function parseCalcMaster(json: unknown): CalcMaster {
   }
   if (m.regulations!.length === 0) throw new CalcDataError("calc_master.json has no regulation");
   return m as CalcMaster;
+}
+
+/** The forms the damage calculator lists for a regulation: its forms, then its Mega forms (#97). */
+export function calcScope(reg: CalcRegulation): number[] {
+  return [...reg.forms, ...reg.mega_forms];
+}
+
+/** The master data without the Mega forms (#97), also out of every regulation's lists: a team holds the base form
+ * and its Mega Stone (team builder). */
+export function withoutMegaForms(master: CalcMaster): CalcMaster {
+  const megas = new Set(master.forms.filter((f) => f.mega).map((f) => f.poke_id));
+  return {
+    ...master,
+    forms: master.forms.filter((f) => !f.mega),
+    regulations: master.regulations.map((r) => ({ ...r, forms: r.forms.filter((p) => !megas.has(p)), mega_forms: [] })),
+  };
 }
 
 /** PokéAPI slug -> display name, hyphens kept: "calyrex-shadow" -> "Calyrex-Shadow", "flare-blitz" -> "Flare-Blitz". */

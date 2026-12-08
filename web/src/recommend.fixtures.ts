@@ -4,13 +4,13 @@ import type { Candidate, RecommendationFile } from "./recommend";
 
 export const stats = (v: number) => ({ hp: v, atk: v, def: v, spatk: v, spdef: v, spe: v });
 const form = (poke_id: number, species: string, name: string) => ({
-  poke_id, species, form: name, types: ["normal"], base_stats: stats(100), abilities: ["none"], abilities_from: null, learnsets: {},
+  poke_id, species, form: name, types: ["normal"], base_stats: stats(100), abilities: ["none"], abilities_from: null, mega: false, learnsets: {},
 });
 export const MASTER: CalcMaster = {
-  schema_version: 4, level: 50, skipped: [], moves: [], items: [], type_chart: [],
+  schema_version: 5, level: 50, skipped: [], moves: [], items: [], type_chart: [],
   natures: [{ name: "hardy", increased: null, decreased: null }],
-  regulations: [{ id: "regNew", label: "Reg New", version_group: "champions", forms: [727, 10191, 892] },
-                { id: "regOld", label: "Reg Old", version_group: "scarlet-violet", forms: [727] }],
+  regulations: [{ id: "regNew", label: "Reg New", version_group: "champions", forms: [727, 10191, 892], mega_forms: [] },
+                { id: "regOld", label: "Reg Old", version_group: "scarlet-violet", forms: [727], mega_forms: [] }],
   forms: [form(727, "Incineroar", "incineroar"), form(892, "Urshifu", "urshifu-single-strike"),
           form(10191, "Urshifu", "urshifu-rapid-strike"), form(1000, "Gholdengo", "gholdengo")],
 };
