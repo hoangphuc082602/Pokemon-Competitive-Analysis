@@ -1090,3 +1090,76 @@ def test_without_weather_the_defence_is_not_boosted():
 def test_snow_is_the_plus_one_def_stage_for_an_even_def():
     # Baxcalibur Def 112: snow 168 = +1 Def 168, the reference gives the same rolls
     assert run96(GARCHOMP, boosted(BAXCALIBUR, **{"def": 1}), EARTHQUAKE)["rolls"] == EQ_VS_BAX_SNOW
+
+
+# ---- Move-flag abilities (#95): Tough Claws (contact x1.3, 5325 / 4096), Mega Launcher (pulse x1.5), Sharpness
+# (slicing x1.5, 6144 / 4096). Reference: @smogon/calc 0.10.0, doubles field, the same calculator's Gen 9 move data for
+# the flags (computed 2026-12-08). Its order: Technician / Mega Launcher / Sharpness, Fairy Aura, Tough Claws, -ate,
+# type-boosting item. The engine reads the flags from move["name"] (python/calculations/move_flags.py).
+GARCHOMP_SPECIAL = side("garchomp", "modest", spatk=252, spe=252)
+FLUTTER_DEF4 = side("flutter-mane", "hardy", hp=4)
+
+
+def ability(side_, name):
+    return {**side_, "ability": name}
+
+
+def named(name, type_, power, category):
+    return {"name": name, "type": type_, "power": power, "damage_class": category}
+
+
+DRAGON_CLAW_N = named("dragon-claw", "dragon", 80, "physical")
+LEAF_BLADE = named("leaf-blade", "grass", 90, "physical")
+WATER_PULSE = named("water-pulse", "water", 60, "special")
+MOVE_FLAG_ABILITIES = [
+    # id, attacker, defender, move, power, power modifiers, reference rolls
+    ("garchomp tough claws dragon claw vs garchomp", ability(GARCHOMP, "tough-claws"), GARCHOMP_DEF, DRAGON_CLAW_N, 104,
+     ["tough-claws"], [204, 206, 210, 212, 216, 216, 218, 222, 224, 228, 228, 230, 234, 236, 240, 242]),
+    ("garchomp tough claws earthquake vs heatran: no contact", ability(GARCHOMP, "tough-claws"), HEATRAN,
+     named("earthquake", "ground", 100, "physical"), 100, [], SINGLE_TARGET[0][4]),
+    ("garchomp tough claws dragon fang dragon claw vs garchomp: chained", holding(ability(GARCHOMP, "tough-claws"), "dragon-fang"),
+     GARCHOMP_DEF, DRAGON_CLAW_N, 125, ["tough-claws", "dragon-fang"],
+     [246, 248, 252, 254, 258, 260, 264, 266, 270, 272, 276, 278, 282, 284, 288, 290]),
+    ("flutter mane tough claws play rough vs xerneas: fairy aura before tough claws", ability(FLUTTER, "tough-claws"),
+     XERNEAS_DEF, named("play-rough", "fairy", 90, "physical"), 156, ["fairy-aura", "tough-claws"],
+     [51, 52, 52, 54, 54, 54, 55, 55, 57, 57, 57, 58, 58, 60, 60, 61]),
+    ("rillaboom tough claws leaf blade vs incineroar: contact and slicing", ability(RILLABOOM, "tough-claws"),
+     INCINEROAR_DEF, LEAF_BLADE, 117, ["tough-claws"], [52, 53, 54, 54, 54, 55, 56, 57, 57, 58, 58, 59, 60, 60, 61, 62]),
+    ("pelipper mega launcher water pulse vs heatran", ability(PELIPPER, "mega-launcher"), HEATRAN, WATER_PULSE, 90,
+     ["mega-launcher"], [96, 96, 98, 98, 98, 102, 102, 102, 104, 104, 108, 108, 108, 110, 110, 114]),
+    ("pelipper mega launcher hydro pump vs heatran: no pulse", ability(PELIPPER, "mega-launcher"), HEATRAN,
+     {**HYDRO_PUMP, "name": "hydro-pump"}, 110, [],
+     [116, 120, 120, 122, 122, 126, 126, 128, 128, 132, 132, 134, 134, 138, 138, 140]),
+    ("pelipper mega launcher mystic water water pulse vs heatran: chained", holding(ability(PELIPPER, "mega-launcher"), "mystic-water"),
+     HEATRAN, WATER_PULSE, 108, ["mega-launcher", "mystic-water"],
+     [116, 116, 120, 120, 120, 122, 122, 126, 126, 128, 128, 132, 132, 134, 134, 138]),
+    ("garchomp mega launcher dragon pulse vs garchomp", ability(GARCHOMP, "mega-launcher"), GARCHOMP_DEF,
+     named("dragon-pulse", "dragon", 85, "special"), 127, ["mega-launcher"],
+     [122, 126, 126, 128, 128, 132, 132, 134, 134, 138, 138, 140, 140, 144, 144, 146]),
+    ("rillaboom sharpness leaf blade vs incineroar", ability(RILLABOOM, "sharpness"), INCINEROAR_DEF, LEAF_BLADE, 135,
+     ["sharpness"], [60, 60, 61, 62, 63, 63, 64, 65, 66, 66, 67, 68, 69, 69, 70, 71]),
+    ("rillaboom sharpness wood hammer vs incineroar: no slicing", ability(RILLABOOM, "sharpness"), INCINEROAR_DEF,
+     {**WOOD_HAMMER, "name": "wood-hammer"}, 120, [], SINGLE_TARGET[2][4]),
+    ("garchomp sharpness tachyon cutter vs flutter mane: every hit, 2 hits", ability(GARCHOMP_SPECIAL, "sharpness"),
+     FLUTTER_DEF4, named("tachyon-cutter", "steel", 50, "special"), 75, ["sharpness"],
+     [108, 108, 108, 112, 112, 112, 116, 116, 116, 120, 120, 120, 124, 124, 124, 128]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,power,mods,rolls", [c[1:] for c in MOVE_FLAG_ABILITIES],
+                         ids=[c[0] for c in MOVE_FLAG_ABILITIES])
+def test_move_flag_abilities_match_the_reference(attacker, defender, move, power, mods, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["power"], out["power_modifiers"]) == (power, mods)
+
+
+def test_move_flags_are_read_from_the_display_name_too():
+    out = run66(ability(GARCHOMP, "tough-claws"), GARCHOMP_DEF, {**DRAGON_CLAW_N, "name": "Dragon Claw"})
+    assert out["power_modifiers"] == ["tough-claws"]
+
+
+def test_a_move_without_a_name_has_no_flags():
+    for name in ("tough-claws", "mega-launcher", "sharpness"):
+        out = run66(ability(RILLABOOM, name), INCINEROAR_DEF, {k: v for k, v in LEAF_BLADE.items() if k != "name"})
+        assert out["power_modifiers"] == []
