@@ -2,6 +2,8 @@
 
     0a. stat stages           floor(stat * (2 + n) / 2), or floor(stat * 2 / (2 - n)) for a drop, on the attack and
                               defence stats the move uses (stat_stages: n = -6..+6)
+    0a'. snow / sand          the defence stat x1.5, game rounding: Snow on an Ice-type defender's Def, Sand on a
+                              Rock-type defender's SpD (weather_defense_modifier)
     0b. burn exceptions       a burned attacker: Guts: the attack stat x1.5, game rounding
     0c. base power            power x the chained base-power modifiers (power_modifiers), game rounding, at least 1
     1. base damage            floor(floor(floor(2L/5 + 2) * power * A / D) / 50) + 2      (base_damage)
@@ -15,14 +17,19 @@
     9. final modifiers        d * the chained final modifiers (final_modifiers), at least 1, game rounding,
                               unless the target is immune (multiplier 0)
 
-field: {"multiple_targets": bool, "weather": "sun" | "rain" | None, "defender_screens": ["reflect", "light-screen",
+field: {"multiple_targets": bool, "weather": "sun" | "rain" | "snow" | "sand" | None, "defender_screens": ["reflect", "light-screen",
 "aurora-veil"], "doubles": bool} (all optional; doubles defaults to true, VGC). Whether a move hits more than one target
 and whether the battle has more than one Pokémon per side are the caller's input: the engine does not know move targets
 or how many Pokémon are on the field.
 
 Weather: the move type after abilities (-ate, Normalize) decides it. Only the damage modifier is modelled: no Cloud
 Nine / Air Lock, Utility Umbrella, Hydro Steam, Weather Ball, weather-boosted abilities (Chlorophyll, Solar Power,
-Protosynthesis...), sand / snow defence boosts, or primal weather (Fire / Water moves failing).
+Protosynthesis...), or primal weather (Fire / Water moves failing).
+
+Snow / sand (#96): Snow gives an Ice-type defender Def x1.5, Sand a Rock-type defender SpD x1.5, on the defence stat
+after its stage (a critical hit keeps it), pokeRound(defense * 3 / 2) as @smogon/calc 0.10.0 (calculateDefenseSMSSSV).
+Snow Warning / Sand Stream are not read: the weather is the caller's choice. Not modelled: sandstorm / snow chip damage,
+Sand Force / Sand Rush / Slush Rush / Ice Body, a Terastallized defender's type, Cloud Nine / Air Lock.
 
 Critical hit: the caller says whether the hit is critical (no crit-rate roll). A critical hit also ignores the
 attacker's negative and the defender's positive stat stage (stat_stages) and the defender's screens (screen_modifier).
@@ -121,6 +128,8 @@ HIT_BY_HIT_ACCURACY = {"triple-kick", "triple-axel", "population-bomb"}   # stop
 ESCALATING_POWER = {"triple-kick", "triple-axel"}                          # hit n: n x the listed power
 ALWAYS_CRITICAL = {"surging-strikes"}
 WEATHER_MODIFIERS = {"sun": {"fire": 1.5, "water": 0.5}, "rain": {"water": 1.5, "fire": 0.5}}
+WEATHER_DEFENSE = {"snow": ("ice", "physical"), "sand": ("rock", "special")}   # (defender type, move category) x1.5
+WEATHER_DEFENSE_MODIFIER = 1.5
 
 
 def poke_round(value):
@@ -142,6 +151,15 @@ def spread_modifier(field):
 def weather_modifier(field, move_type):
     """1.5 / 0.5 for a Fire or Water move in sun or rain, otherwise 1."""
     return WEATHER_MODIFIERS.get((field or {}).get("weather"), {}).get(move_type, 1)
+
+
+def weather_defense_modifier(field, defender, move):
+    """1.5 when the weather boosts the defence stat this move uses (Snow: an Ice-type's Def, Sand: a Rock-type's SpD),
+    otherwise 1."""
+    boosted_type, category = WEATHER_DEFENSE.get((field or {}).get("weather"), (None, None))
+    if boosted_type in defender.get("types", ()) and move["damage_class"] == category:
+        return WEATHER_DEFENSE_MODIFIER
+    return 1
 
 
 def screen_modifier(field, move):
@@ -335,6 +353,8 @@ def calculate_damage(
     attack_stat, defense_stat = get_battle_stats(attacker, defender, move)
     attack_stage, defense_stage = stat_stages(attacker, defender, move)
     attack_stat, defense_stat = apply_stage(attack_stat, attack_stage), apply_stage(defense_stat, defense_stage)  # 0a.
+    weather_defense = weather_defense_modifier(field, defender, move)
+    defense_stat = poke_round(defense_stat * weather_defense)    # 0a'. snow / sand
     facade, guts, burn = burn_effects(attacker, move)
     attack_stat = max(1, apply_modifier(attack_stat, guts))      # 0b. Guts
     move_type = get_actual_move_type(attacker, move)
@@ -373,6 +393,7 @@ def calculate_damage(
         "spread_modifier": spread,
         "crit_modifier": crit,
         "weather_modifier": weather,
+        "weather_defense_modifier": weather_defense,
         "burn_modifier": burn,
         "guts_modifier": guts,
         "attack_stage": attack_stage,

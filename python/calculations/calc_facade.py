@@ -12,7 +12,7 @@ Request:
               "hits": 3},                                   # optional: hits of a multi-hit move (damage_calc_v2)
      "type_chart": [["fire", "grass", 2.0], ...],          # pairs not listed are 1.0
      "field": {"multiple_targets": true,                    # optional: a spread move hitting more than one target
-               "weather": "sun" | "rain" | null,            # optional
+               "weather": "sun" | "rain" | "snow" | "sand" | null,   # optional
                "defender_screens": ["reflect", "light-screen", "aurora-veil"],   # optional: screens on the defender's side
                "doubles": true}}                            # optional, default true: more than one Pokémon per side
     side = {"types": ["fire"], "ability": "blaze", "base_stats": {hp, atk, def, spatk, spdef, spe},
@@ -24,7 +24,8 @@ Request:
             "item": "charcoal" | null}                      # optional held item (PokéAPI slug; see damage_calc_v2)
 Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
 HP, OHKO / 2HKO chance (% of the 16 rolls), focus_sash_chance (% of the rolls the defender's Focus Sash stops from OHKOing it,
-0 without one; ohko_chance is then 0), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1),
+0 without one; ohko_chance is then 0), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1),
+weather defence modifier (1.5 when snow / sand boosts the defender's Def / SpD, or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1),
 hits used, the move's hit range [fewest, most], the 16 rolls and the power of each hit
 (hit_rolls / hit_powers; rolls = the sum of roll i of every hit, KO chances over every combination of the hits' rolls),
 the attack / defence stages applied (0 where a critical hit ignores them), the power used (after Facade and
@@ -41,7 +42,7 @@ synergy score = (resisted + immune) - weak over that table (team_synergy). Weath
 """
 import json
 
-from python.calculations.damage_calc_v2 import SCREENS, WEATHER_MODIFIERS, calculate_damage
+from python.calculations.damage_calc_v2 import SCREENS, WEATHER_DEFENSE, WEATHER_MODIFIERS, calculate_damage
 from python.calculations.speed_calc import calculate_speed
 from python.calculations.role_label import label_role
 from python.calculations.team_synergy import analyze_role_distribution, calculate_team_synergy
@@ -50,7 +51,7 @@ from python.calculations.stats_calc import calculate_final_stats
 
 LEVEL = 50
 STATS = ("hp", "atk", "def", "spatk", "spdef", "spe")
-WEATHERS = (None, *WEATHER_MODIFIERS)
+WEATHERS = (None, *WEATHER_MODIFIERS, *WEATHER_DEFENSE)
 MAX_EV, MAX_EV_TOTAL, MAX_IV = 252, 508, 31
 STAGE_STATS, MAX_STAGE = ("atk", "def", "spatk", "spdef"), 6
 TERA_TYPES = ("normal", "fire", "water", "electric", "grass", "ice", "fighting", "poison", "ground", "flying",
@@ -150,7 +151,8 @@ def calculate(request):
             "min_percent": round(100 * r["min_damage"] / hp, 1), "max_percent": round(100 * r["max_damage"] / hp, 1),
             "ohko_chance": r["ohko_chance"], "two_hko_chance": r["two_hko_chance"], "focus_sash_chance": r["focus_sash_chance"],
             "spread_modifier": r["spread_modifier"], "crit_modifier": r["crit_modifier"],
-            "weather_modifier": r["weather_modifier"], "burn_modifier": r["burn_modifier"], "guts_modifier": r["guts_modifier"],
+            "weather_modifier": r["weather_modifier"], "weather_defense_modifier": r["weather_defense_modifier"],
+            "burn_modifier": r["burn_modifier"], "guts_modifier": r["guts_modifier"],
             "attack_stage": r["attack_stage"], "defense_stage": r["defense_stage"],
             "power": r["power"], "power_modifiers": r["power_modifiers"],
             "hits": r["hits"], "hit_range": r["hit_range"], "hit_rolls": r["hit_rolls"], "hit_powers": r["hit_powers"],
