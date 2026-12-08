@@ -14,6 +14,8 @@ import {
   movesFor,
   moveLabel,
   parseCalcMaster,
+  calcScope,
+  withoutMegaForms,
   spreadError,
   type CalcMaster,
   type CalcResult,
@@ -21,23 +23,23 @@ import {
 
 const stats = (v: number) => ({ hp: v, atk: v, def: v, spatk: v, spdef: v, spe: v });
 const MASTER: CalcMaster = {
-  schema_version: 4,
+  schema_version: 5,
   level: 50,
   regulations: [
-    { id: "gen9championsvgc2026regm-a", label: "Champions Reg M-A 2026", version_group: "champions", forms: [6, 10034] },
-    { id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [6, 10194] },
+    { id: "gen9championsvgc2026regm-a", label: "Champions Reg M-A 2026", version_group: "champions", forms: [6], mega_forms: [10034] },
+    { id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [6, 10194], mega_forms: [] },
   ],
   forms: [
     { poke_id: 6, species: "Charizard", form: "charizard", types: ["fire", "flying"], base_stats: stats(80),
-      abilities: ["blaze", "solar-power"], abilities_from: null,
+      abilities: ["blaze", "solar-power"], abilities_from: null, mega: false,
       learnsets: { "scarlet-violet": { moves: [53], version_group: "scarlet-violet", poke_id: 6 },
         champions: { moves: [53, 394], version_group: "champions", poke_id: 6 } } },
     { poke_id: 10034, species: "Charizard", form: "charizard-mega-x", types: ["fire", "dragon"], base_stats: stats(100),
-      abilities: ["tough-claws"], abilities_from: null,
+      abilities: ["tough-claws"], abilities_from: null, mega: true,
       learnsets: { "scarlet-violet": { moves: [53], version_group: "scarlet-violet", poke_id: 6 },
         champions: { moves: [394], version_group: "champions", poke_id: 10034 } } },
     { poke_id: 10194, species: "Calyrex", form: "calyrex-shadow", types: ["psychic", "ghost"], base_stats: stats(100),
-      abilities: ["unnerve"], abilities_from: 898,
+      abilities: ["unnerve"], abilities_from: 898, mega: false,
       learnsets: { "scarlet-violet": { moves: [], version_group: null, poke_id: null },
         champions: { moves: [247], version_group: "scarlet-violet", poke_id: 898 } } },
   ],
@@ -62,9 +64,22 @@ describe("parseCalcMaster", () => {
   it("refuses another schema version or a missing list", () => {
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 1 })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 3 })).toThrow(CalcDataError);   // before #103
+    expect(() => parseCalcMaster({ ...MASTER, schema_version: 4 })).toThrow(CalcDataError);   // before #97: no Mega
     expect(() => parseCalcMaster({ ...MASTER, items: undefined })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, forms: undefined })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, regulations: [] })).toThrow(/regulation/);
+  });
+});
+
+describe("Mega forms (#97)", () => {
+  it("the calculator lists a regulation's forms and its Mega forms", () => {
+    expect(calcScope(MASTER.regulations[0])).toEqual([6, 10034]);
+    expect(calcScope(MASTER.regulations[1])).toEqual([6, 10194]);
+  });
+  it("the team builder never sees a Mega form (battle-only: a team holds the base form and its Mega Stone)", () => {
+    expect(withoutMegaForms(MASTER).forms.map((f) => f.poke_id)).toEqual([6, 10194]);
+    const withMegaInUsage = { ...MASTER, regulations: [{ ...MASTER.regulations[0], forms: [6, 10034] }] };
+    expect(withoutMegaForms(withMegaInUsage).regulations).toEqual([{ ...MASTER.regulations[0], forms: [6], mega_forms: [] }]);
   });
 });
 

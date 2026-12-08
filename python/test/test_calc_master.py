@@ -32,7 +32,10 @@ def master(tmp_path):
          [(6, "charizard", 6, 78, 84, 78, 109, 85, 100), (25, "pikachu", 25, 35, 55, 40, 50, 50, 90),
           (898, "calyrex", 898, 100, 80, 80, 80, 80, 80), (10194, "calyrex-shadow", 898, 100, 85, 80, 165, 100, 150),
           (10034, "charizard-mega-x", 6, 78, 130, 111, 130, 85, 100)])
-    _csv(m, "data_type.csv", ["type_id", "type"], [(1, "normal"), (2, "fighting"), (8, "ghost"), (10, "fire"), (13, "electric")])
+    _csv(m, "data_type.csv", ["type_id", "type"], [(1, "normal"), (2, "fighting"), (3, "flying"), (8, "ghost"),
+                                                  (10, "fire"), (13, "electric"), (14, "psychic"), (16, "dragon")])
+    _csv(m, "pokemon_type_raw.csv", ["pokemon_id", "type_id", "slot"],
+         [(6, 10, 1), (6, 3, 2), (25, 13, 1), (898, 14, 1), (10194, 14, 1), (10194, 8, 2), (10034, 10, 1), (10034, 16, 2)])
     _csv(m, "type_effectiveness.csv", ["attack_type_id", "defense_type_id", "multiplier"],
          [(1, 8, 0.0), (10, 10, 0.5), (8, 8, 2.0)])
     _csv(m, "ability_raw.csv", ["ability_id", "ability_name", "effect"],
@@ -76,7 +79,7 @@ def _get(out, pid):
 
 def test_only_forms_of_the_species_dimension_are_exported(master):
     out = build(master, FORMS, REGS)
-    assert [f["poke_id"] for f in out["forms"]] == [10194, 6]                        # by species, then form
+    assert [f["poke_id"] for f in out["forms"]] == [10194, 6, 10034]       # by species, then form; #97: + Mega of a listed species
     assert {m["name"] for m in out["moves"]} == {"flamethrower", "flare-blitz", "shadow-ball", "counter", "low-kick"}   # thunderbolt: Pikachu only
     assert "static" not in json.dumps(out)
 
@@ -97,15 +100,43 @@ def test_a_form_keeps_its_own_typing_stats_and_abilities(master):
     assert {k: v for k, v in charizard.items() if k != "learnsets"} == {
         "poke_id": 6, "species": "Charizard", "form": "charizard", "types": ["fire", "flying"],
         "base_stats": {"hp": 78, "atk": 84, "def": 78, "spatk": 109, "spdef": 85, "spe": 100},
-        "abilities": ["blaze", "solar-power"], "abilities_from": None}
+        "abilities": ["blaze", "solar-power"], "abilities_from": None, "mega": False}
 
 
 def test_regulations_are_listed_newest_first_with_their_game_and_exported_forms(master):
     out = build(master, FORMS + [MEGA_X], REGS + [{"id": "gen9vgc2026regf", "label": "Reg F 2026", "poke_ids": [6, 25]}])
     assert out["regulations"] == [
-        {"id": "gen9championsvgc2026regm-a", "label": "Champions Reg M-A 2026", "version_group": CH, "forms": [6, 10034]},
-        {"id": "gen9vgc2026regf", "label": "Reg F 2026", "version_group": SV, "forms": [6]},    # Pikachu: not exported
-        {"id": "gen9vgc2025regi", "label": "Reg I 2025", "version_group": SV, "forms": [6, 10194]}]
+        {"id": "gen9championsvgc2026regm-a", "label": "Champions Reg M-A 2026", "version_group": CH, "forms": [6, 10034],
+         "mega_forms": []},                                                  # a Mega in its team usage stays in forms
+        {"id": "gen9vgc2026regf", "label": "Reg F 2026", "version_group": SV, "forms": [6], "mega_forms": []},   # Pikachu: not exported
+        {"id": "gen9vgc2025regi", "label": "Reg I 2025", "version_group": SV, "forms": [6, 10194], "mega_forms": []}]
+
+
+def test_a_mega_evolution_game_lists_the_mega_forms_of_its_species_apart(master):
+    """#97: team preview names the base form, so no Mega is in the team usage; a game with Mega Evolution (Champions)
+    lists the PokéAPI Mega forms of the species it lists in mega_forms, never in forms (team builder, recommendation)."""
+    out = build(master, FORMS, REGS)
+    champions, reg_i = out["regulations"]
+    assert (champions["forms"], champions["mega_forms"]) == ([6], [10034])
+    assert (reg_i["forms"], reg_i["mega_forms"]) == ([6, 10194], [])         # Scarlet / Violet: no Mega Evolution
+
+
+def test_a_mega_form_has_its_own_typing_stats_abilities_and_learnset(master):
+    """#97: Mega Floette's Fairy Aura was missing because the form was not exported; a Mega keeps its own data."""
+    _add(master, "ability_raw.csv", [(181, "tough-claws", "x")])
+    _add(master, "pokemon_ability.csv", [(10034, 181, False)])
+    _add(master, "pokemon_moves_champions.csv", [(10034, 394, 12, 0)])
+    mega = _get(build(master, FORMS, REGS), 10034)
+    assert {k: v for k, v in mega.items() if k != "learnsets"} == {
+        "poke_id": 10034, "species": "Charizard", "form": "charizard-mega-x", "types": ["fire", "dragon"],
+        "base_stats": {"hp": 78, "atk": 130, "def": 111, "spatk": 130, "spdef": 85, "spe": 100},
+        "abilities": ["tough-claws"], "abilities_from": None, "mega": True}
+    assert mega["learnsets"][CH] == {"moves": [394], "version_group": CH, "poke_id": 10034}
+
+
+def test_no_mega_form_is_added_without_a_mega_evolution_game(master):
+    out = build(master, FORMS, REGS[:1])
+    assert 10034 not in {f["poke_id"] for f in out["forms"]} and out["regulations"][0]["mega_forms"] == []
 
 
 def test_an_unmapped_regulation_fails_the_export(master):

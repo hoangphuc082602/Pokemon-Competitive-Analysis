@@ -2,6 +2,7 @@ import "./style.css";
 import {
   buildRequest,
   calculableMaster,
+  calcScope,
   uncalculableNote,
   displayName,
   hitsLabel,
@@ -234,7 +235,7 @@ async function main() {
   const attacker = createPokemonEditor($("attacker"), master, { ...scoped, preferred: DEFAULTS.attacker, moveSlots: 1, withItem: true });
   const defender = createPokemonEditor($("defender"), master, { ...scoped, preferred: DEFAULTS.defender, moveSlots: 0, withItem: true });
   const editors: Record<CalcSide, PokemonEditor> = { attacker, defender };
-  const scope = () => Object.values(editors).forEach((ed) => ed.setScope(reg.version_group, reg.forms));
+  const scope = () => Object.values(editors).forEach((ed) => ed.setScope(reg.version_group, calcScope(reg)));
   scope();
   regulationPicker(master, (r) => {
     reg = r;
