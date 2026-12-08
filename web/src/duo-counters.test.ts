@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadDuoCounters, memberRank, parseDuoIndex, teamCoverage, topCounters, type Duo, type DuoCounter,
+import { loadDuoCounters, memberRank, parseDuoIndex, teamCoverage, topCounters, typeMatchupText, type Duo, type DuoCounter,
   type DuoCounterFile } from "./duo-counters";
 
 const c = (species_id: number, poke_id: number | null, pool = true, score = 0): DuoCounter => ({
@@ -45,5 +45,21 @@ describe("duo counters", () => {
     await expect(loadDuoCounters(index, "r", "1500_plus", async () => file, "")).rejects.toThrow();
     expect((await loadDuoCounters(index, "r", "all", async () => file, "")).duos).toHaveLength(1);
     expect(() => parseDuoIndex({ files: [] })).toThrow();
+  });
+});
+
+describe("type-only note (#104)", () => {
+  const f = (type_value: number | null, tera_type?: string | null, type_value_tera?: number | null, tera_n?: number | null) =>
+    ({ species_id: 2, poke_id: null, label: "Bb", type_value, tera_type, tera_n, type_value_tera });
+  it("states the base value and the value with the Tera type, with its n or the game rule", () => {
+    expect(typeMatchupText(f(0.5, "grass", -0.25, 1234))).toBe("+0.50 with its base typing; −0.25 Terastallized into " +
+      "its species' most used Tera type (n = 1,234 Tera events, all players), Grass");
+    expect(typeMatchupText(f(0.5, "stellar", 0.5, null))).toBe("+0.50 with its base typing; +0.50 Terastallized into " +
+      "its only possible Tera type (game rule), Stellar (keeps its types)");
+  });
+  it("tells a missing Tera type from a file exported before #104, and says when the form has no game data", () => {
+    expect(typeMatchupText(f(-0.5, null, null, null))).toBe("−0.50 with its base typing; no Tera type with n ≥ 100");
+    expect(typeMatchupText(f(0))).toBe("+0.00 with its base typing; Tera not in this export");
+    expect(typeMatchupText(f(null))).toBe("form not in the game data");
   });
 });
