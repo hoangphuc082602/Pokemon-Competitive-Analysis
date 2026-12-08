@@ -1,7 +1,8 @@
 """Damage engine: the game's integer damage chain, one explicit modifier per step, in game-rule order.
 
     0a. stat stages           floor(stat * (2 + n) / 2), or floor(stat * 2 / (2 - n)) for a drop, on the attack and
-                              defence stats the move uses (stat_stages: n = -6..+6)
+                              defence stats the move uses (attack_stat_source, stat_stages: n = -6..+6); a critical
+                              hit, then Unaware, ignore stages
     0a'. snow / sand          the defence stat x1.5, game rounding: Snow on an Ice-type defender's Def, Sand on a
                               Rock-type defender's SpD (weather_defense_modifier)
     0b. burn exceptions       a burned attacker: Guts: the attack stat x1.5, game rounding
@@ -39,9 +40,18 @@ Aurora Veil (both): a final modifier, 2732 / 4096 when field["doubles"] (more th
 singles; Reflect / Light Screen do not stack with Aurora Veil; ignored by a critical hit. Not modelled: Infiltrator,
 Brick Break / Psychic Fangs / Raging Bull breaking them, the turns left.
 
-Stat stages: side["boosts"] = {"atk", "def", "spatk", "spdef": -6..+6} (optional, the caller's input); only the attacker's
-attack stat and the defender's defence stat for the move's category are read. Not modelled: Unaware, Foul Play / Body
-Press (other stats), stage-changing abilities and items (Simple, Contrary, Intimidate...: the caller gives the stage).
+Stat stages: side["boosts"] = {"atk", "def", "spatk", "spdef": -6..+6} (optional, the caller's input: the final stage);
+the stage of the attack stat and the defender's defence stat for the move's category are read. Stage-changing
+abilities, moves and items (Intimidate, Simple, Contrary, Clear Body, Defiant...) are not modelled: the caller gives
+the final stage.
+
+Stage-related abilities and moves (#91), as @smogon/calc 0.10.0: the attack stat is the user's Atk / SpA, the target's
+Atk for Foul Play (with the target's Atk stage), the user's Def for Body Press (with its Def stage) (attack_stat_source,
+by move["name"]); burn, Guts and the other attack-side effects stay the user's. A defender's Unaware ignores the attack
+stage (Foul Play's too), unless the attacker has Mold Breaker (Teravolt / Turboblaze, Ability Shield not modelled); an attacker's Unaware
+ignores the defender's defence stage. A critical hit decides first (ignored_by "critical-hit"). Not modelled: moves
+ignoring the defence stage (Sacred Sword, Darkest Lariat), Psyshock / Psystrike / Secret Sword (special, against Def),
+Shell Side Arm, Photon Geyser / Tera Blast picking their category, Hustle.
 
 Base-power modifiers (#66), chained 4096-based in this order: Facade x2 (burned), Technician x1.5 (listed power 60 or less)
 / Mega Launcher x1.5 (a pulse move) / Sharpness x1.5 (a slicing move) (#95),
@@ -140,6 +150,7 @@ ALWAYS_CRITICAL = {"surging-strikes"}
 WEATHER_MODIFIERS = {"sun": {"fire": 1.5, "water": 0.5}, "rain": {"water": 1.5, "fire": 0.5}}
 WEATHER_DEFENSE = {"snow": ("ice", "physical"), "sand": ("rock", "special")}   # (defender type, move category) x1.5
 WEATHER_DEFENSE_MODIFIER = 1.5
+ATTACK_STAT_SOURCE = {"foul-play": ("defender", "atk"), "body-press": ("attacker", "def")}   # #91
 
 
 def poke_round(value):
@@ -292,15 +303,47 @@ def apply_stage(stat, stage):
     return stat * (2 + stage) // 2 if stage >= 0 else stat * 2 // (2 - stage)
 
 
+def attack_stat_source(move):
+    """(side, stat) the attack stat comes from: Foul Play the target's Atk, Body Press the user's Def (by move["name"]),
+    otherwise the user's Atk / SpA for the move's category (#91)."""
+    slug = move_slug(move)
+    if slug in ATTACK_STAT_SOURCE:
+        return ATTACK_STAT_SOURCE[slug]
+    return "attacker", "atk" if move["damage_class"] == "physical" else "spatk"
+
+
+def _has_unaware(side):
+    return normalize_ability_name(side.get("ability")) == "unaware"
+
+
 def stat_stages(attacker, defender, move):
-    """(attack stage, defence stage) applied: the stats of the move's category; a critical hit ignores the attacker's
-    negative and the defender's positive stage."""
-    attack_key, defense_key = ("atk", "def") if move["damage_class"] == "physical" else ("spatk", "spdef")
-    attack = (attacker.get("boosts") or {}).get(attack_key, 0)
+    """(attack stage, defence stage, ignored stages) applied to the attack stat (attack_stat_source) and the defence
+    stat of the move's category. A stage is ignored, in @smogon/calc 0.10.0's order, by a critical hit (the attack
+    side's negative, the defender's positive stage), then by Unaware: the defender's ignores the attack stage (Foul
+    Play's too), the attacker's the defence stage. ignored: [{"side", "stat", "stage", "ignored_by"}], non-zero stages
+    only."""
+    critical = move.get("critical_hit")
+    source, attack_key = attack_stat_source(move)
+    defense_key = "def" if move["damage_class"] == "physical" else "spdef"
+    sides = {"attacker": attacker, "defender": defender}
+    attack = (sides[source].get("boosts") or {}).get(attack_key, 0)
     defense = (defender.get("boosts") or {}).get(defense_key, 0)
-    if move.get("critical_hit"):
-        attack, defense = max(attack, 0), min(defense, 0)
-    return attack, defense
+    ignored = []
+
+    def check(side, stat, stage, crit_ignores, unaware):
+        if stage == 0:
+            return 0
+        reason = "critical-hit" if crit_ignores else "unaware" if unaware else None
+        if reason is None:
+            return stage
+        ignored.append({"side": side, "stat": stat, "stage": stage, "ignored_by": reason})
+        return 0
+
+    # only the attacker's Mold Breaker breaks an ability (the defender's Unaware), as @smogon/calc
+    defender_unaware = _has_unaware(defender) and normalize_ability_name(attacker.get("ability")) != "mold-breaker"
+    attack = check(source, attack_key, attack, critical and attack < 0, defender_unaware)
+    defense = check("defender", defense_key, defense, critical and defense > 0, _has_unaware(attacker))
+    return attack, defense, ignored
 
 
 def crit_modifier(move):
@@ -360,8 +403,10 @@ def calculate_damage(
     hits = hit_count(attacker, move)
     if move_slug(move) in ALWAYS_CRITICAL:
         move = {**move, "critical_hit": True}
-    attack_stat, defense_stat = get_battle_stats(attacker, defender, move)
-    attack_stage, defense_stage = stat_stages(attacker, defender, move)
+    source, attack_key = attack_stat_source(move)                # Foul Play / Body Press (#91)
+    attack_stat = (attacker if source == "attacker" else defender)["stats"][attack_key]
+    _, defense_stat = get_battle_stats(attacker, defender, move)
+    attack_stage, defense_stage, ignored_stages = stat_stages(attacker, defender, move)
     attack_stat, defense_stat = apply_stage(attack_stat, attack_stage), apply_stage(defense_stat, defense_stage)  # 0a.
     weather_defense = weather_defense_modifier(field, defender, move)
     defense_stat = poke_round(defense_stat * weather_defense)    # 0a'. snow / sand
@@ -408,6 +453,8 @@ def calculate_damage(
         "guts_modifier": guts,
         "attack_stage": attack_stage,
         "defense_stage": defense_stage,
+        "ignored_stages": ignored_stages,
+        "attack_stat_used": {"side": source, "stat": attack_key},
         "power": hit_powers[0],
         "hits": hits,
         "hit_range": list(hit_range(move)),

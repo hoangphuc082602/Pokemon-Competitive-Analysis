@@ -1163,3 +1163,102 @@ def test_a_move_without_a_name_has_no_flags():
     for name in ("tough-claws", "mega-launcher", "sharpness"):
         out = run66(ability(RILLABOOM, name), INCINEROAR_DEF, {k: v for k, v in LEAF_BLADE.items() if k != "name"})
         assert out["power_modifiers"] == []
+
+
+# ---- Stage-related abilities and moves (#91): Unaware, Foul Play, Body Press. Reference: @smogon/calc 0.10.0
+# (computed 2026-12-08), a singles field for Earthquake (a spread move in doubles), doubles for the others. Unaware on the
+# defender ignores the attack stage (Foul Play's too), on the attacker the defence stage; Mold Breaker ignores a
+# defender's Unaware; a critical hit decides first. Foul Play uses the target's Atk and Atk stage, Body Press the
+# attacker's Def and Def stage. Intimidate / Simple / Contrary are not modelled: the visitor gives the final stage.
+EQ_VS_HEATRAN = SINGLE_TARGET[0][4]
+EQ_VS_HEATRAN_PLUS_2 = [712, 724, 732, 744, 748, 756, 768, 772, 784, 792, 796, 808, 816, 828, 832, 844]
+FOUL_PLAY = named("foul-play", "dark", 95, "physical")
+BODY_PRESS = named("body-press", "fighting", 80, "physical")
+FOUL_PLAY_VS_GARCHOMP = [93, 94, 96, 97, 97, 99, 100, 102, 102, 103, 105, 106, 106, 108, 109, 111]
+BODY_PRESS_VS_INCINEROAR = [68, 68, 68, 70, 70, 72, 72, 72, 74, 74, 76, 76, 76, 78, 78, 80]
+UNAWARE_HEATRAN = ability(HEATRAN, "unaware")
+STAGE_EFFECTS = [
+    # id, attacker, defender, move, (attack stage, defence stage) applied, ignored stages, reference rolls
+    ("unaware defender ignores +2 atk", boosted(GARCHOMP, atk=2), UNAWARE_HEATRAN, EARTHQUAKE, (0, 0),
+     [{"side": "attacker", "stat": "atk", "stage": 2, "ignored_by": "unaware"}], EQ_VS_HEATRAN),
+    ("unaware defender ignores -1 atk", boosted(GARCHOMP, atk=-1), UNAWARE_HEATRAN, EARTHQUAKE, (0, 0),
+     [{"side": "attacker", "stat": "atk", "stage": -1, "ignored_by": "unaware"}], EQ_VS_HEATRAN),
+    ("unaware defender keeps its own +2 def", GARCHOMP, boosted(UNAWARE_HEATRAN, **{"def": 2}), EARTHQUAKE, (0, 2), [],
+     [180, 180, 184, 184, 192, 192, 192, 196, 196, 196, 204, 204, 204, 208, 208, 216]),
+    ("unaware attacker ignores +2 def", ability(GARCHOMP, "Unaware"), boosted(HEATRAN, **{"def": 2}), EARTHQUAKE, (0, 0),
+     [{"side": "defender", "stat": "def", "stage": 2, "ignored_by": "unaware"}], EQ_VS_HEATRAN),
+    ("unaware attacker ignores -2 def", ability(GARCHOMP, "unaware"), boosted(HEATRAN, **{"def": -2}), EARTHQUAKE,
+     (0, 0), [{"side": "defender", "stat": "def", "stage": -2, "ignored_by": "unaware"}], EQ_VS_HEATRAN),
+    ("unaware attacker keeps its own +2 atk", boosted(ability(GARCHOMP, "unaware"), atk=2), HEATRAN, EARTHQUAKE, (2, 0),
+     [], EQ_VS_HEATRAN_PLUS_2),
+    ("unaware defender, special: ignores +2 spatk", boosted(FLUTTER, spatk=2), ability(GARCHOMP_DEF, "unaware"),
+     MOONBLAST, (0, 0), [{"side": "attacker", "stat": "spatk", "stage": 2, "ignored_by": "unaware"}],
+     SINGLE_TARGET[1][4]),
+    ("unaware attacker, special: ignores +2 spdef", ability(FLUTTER, "unaware"), boosted(GARCHOMP_DEF, spdef=2),
+     MOONBLAST, (0, 0), [{"side": "defender", "stat": "spdef", "stage": 2, "ignored_by": "unaware"}],
+     SINGLE_TARGET[1][4]),
+    ("mold breaker ignores the defender's unaware", boosted(ability(GARCHOMP, "mold-breaker"), atk=2), UNAWARE_HEATRAN,
+     EARTHQUAKE, (2, 0), [], EQ_VS_HEATRAN_PLUS_2),
+    ("a defender's mold breaker does not stop the attacker's unaware", ability(GARCHOMP, "unaware"),
+     boosted(ability(HEATRAN, "mold-breaker"), **{"def": 2}), EARTHQUAKE, (0, 0),
+     [{"side": "defender", "stat": "def", "stage": 2, "ignored_by": "unaware"}], EQ_VS_HEATRAN),
+    ("a critical hit decides before unaware", boosted(GARCHOMP, atk=-1), UNAWARE_HEATRAN, crit(EARTHQUAKE), (0, 0),
+     [{"side": "attacker", "stat": "atk", "stage": -1, "ignored_by": "critical-hit"}],
+     EQ_VS_HEATRAN_PLUS_1),
+    ("a critical hit ignores the defender's +2 def", GARCHOMP, boosted(HEATRAN, **{"def": 2}), crit(EARTHQUAKE), (0, 0),
+     [{"side": "defender", "stat": "def", "stage": 2, "ignored_by": "critical-hit"}], EQ_VS_HEATRAN_PLUS_1),
+    # Foul Play: the target's Atk and its Atk stage; the user's own Atk stage is not read
+    ("foul play uses the target's atk", INCINEROAR, GARCHOMP, FOUL_PLAY, (0, 0), [], FOUL_PLAY_VS_GARCHOMP),
+    ("foul play ignores the user's +2 atk", boosted(INCINEROAR, atk=2), GARCHOMP, FOUL_PLAY, (0, 0), [],
+     FOUL_PLAY_VS_GARCHOMP),
+    ("foul play uses the target's +2 atk", INCINEROAR, boosted(GARCHOMP, atk=2), FOUL_PLAY, (2, 0), [],
+     [186, 189, 190, 193, 195, 198, 199, 202, 204, 207, 208, 211, 213, 216, 217, 220]),
+    ("foul play uses the target's -1 atk", INCINEROAR, boosted(GARCHOMP, atk=-1), FOUL_PLAY, (-1, 0), [],
+     [63, 64, 64, 66, 66, 67, 67, 69, 69, 70, 70, 72, 72, 73, 73, 75]),
+    ("foul play crit ignores the target's -1 atk", INCINEROAR, boosted(GARCHOMP, atk=-1), crit(FOUL_PLAY), (0, 0),
+     [{"side": "defender", "stat": "atk", "stage": -1, "ignored_by": "critical-hit"}],
+     [141, 142, 144, 145, 147, 148, 151, 153, 154, 156, 157, 159, 160, 162, 163, 166]),
+    ("foul play: an unaware target ignores its own +2 atk", INCINEROAR, boosted(ability(GARCHOMP, "unaware"), atk=2),
+     FOUL_PLAY, (0, 0), [{"side": "defender", "stat": "atk", "stage": 2, "ignored_by": "unaware"}],
+     FOUL_PLAY_VS_GARCHOMP),
+    ("foul play: a burned user is halved", burned(INCINEROAR), GARCHOMP, FOUL_PLAY, (0, 0), [],
+     [46, 47, 48, 48, 48, 49, 50, 51, 51, 51, 52, 53, 53, 54, 54, 55]),
+    # Body Press: the user's Def and its Def stage; its Atk stage is not read
+    ("body press uses the user's def", AMOONGUSS, INCINEROAR_DEF, BODY_PRESS, (0, 0), [], BODY_PRESS_VS_INCINEROAR),
+    ("body press uses the user's +1 def", boosted(AMOONGUSS, **{"def": 1}), INCINEROAR_DEF, BODY_PRESS, (1, 0), [],
+     [100, 100, 102, 102, 104, 106, 106, 108, 108, 110, 112, 112, 114, 114, 116, 118]),
+    ("body press ignores the user's +2 atk", boosted(AMOONGUSS, atk=2), INCINEROAR_DEF, BODY_PRESS, (0, 0), [],
+     BODY_PRESS_VS_INCINEROAR),
+    ("body press: an unaware target ignores the user's +1 def", boosted(AMOONGUSS, **{"def": 1}),
+     ability(INCINEROAR_DEF, "unaware"), BODY_PRESS, (0, 0),
+     [{"side": "attacker", "stat": "def", "stage": 1, "ignored_by": "unaware"}], BODY_PRESS_VS_INCINEROAR),
+    ("body press crit ignores the user's -1 def", boosted(AMOONGUSS, **{"def": -1}), INCINEROAR_DEF, crit(BODY_PRESS),
+     (0, 0), [{"side": "attacker", "stat": "def", "stage": -1, "ignored_by": "critical-hit"}],
+     [102, 102, 104, 104, 106, 108, 108, 110, 110, 112, 114, 114, 116, 116, 118, 120]),
+    ("body press keeps the target's +1 def", AMOONGUSS, boosted(INCINEROAR_DEF, **{"def": 1}), BODY_PRESS, (0, 1), [],
+     [44, 46, 46, 46, 48, 48, 48, 48, 50, 50, 50, 50, 52, 52, 52, 54]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,stages,ignored,rolls", [c[1:] for c in STAGE_EFFECTS],
+                         ids=[c[0] for c in STAGE_EFFECTS])
+def test_stage_effects_match_the_reference(attacker, defender, move, stages, ignored, rolls):
+    out = run(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["attack_stage"], out["defense_stage"]) == stages
+    assert out["ignored_stages"] == ignored
+
+
+@pytest.mark.parametrize("attacker,defender,move,used", [
+    (GARCHOMP, HEATRAN, EARTHQUAKE, {"side": "attacker", "stat": "atk"}),
+    (FLUTTER, GARCHOMP_DEF, MOONBLAST, {"side": "attacker", "stat": "spatk"}),
+    (INCINEROAR, GARCHOMP, FOUL_PLAY, {"side": "defender", "stat": "atk"}),
+    (AMOONGUSS, INCINEROAR_DEF, BODY_PRESS, {"side": "attacker", "stat": "def"}),
+])
+def test_the_attack_stat_used_is_returned(attacker, defender, move, used):
+    assert run(attacker, defender, move)["attack_stat_used"] == used
+
+
+def test_foul_play_body_press_without_a_name_use_the_attackers_atk():
+    out = run(INCINEROAR, GARCHOMP, {k: v for k, v in FOUL_PLAY.items() if k != "name"})
+    assert out["attack_stat_used"] == {"side": "attacker", "stat": "atk"}

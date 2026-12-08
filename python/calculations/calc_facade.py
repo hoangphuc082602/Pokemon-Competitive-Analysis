@@ -28,7 +28,9 @@ HP, OHKO / 2HKO chance (% of the 16 rolls), focus_sash_chance (% of the rolls th
 weather defence modifier (1.5 when snow / sand boosts the defender's Def / SpD, or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1),
 hits used, the move's hit range [fewest, most], the 16 rolls and the power of each hit
 (hit_rolls / hit_powers; rolls = the sum of roll i of every hit, KO chances over every combination of the hits' rolls),
-the attack / defence stages applied (0 where a critical hit ignores them), the power used (after Facade and
+the attack / defence stages applied (0 where a critical hit or Unaware ignores them), the stages ignored
+(ignored_stages: [{"side", "stat", "stage", "ignored_by": "critical-hit" | "unaware"}]), the attack stat used
+(attack_stat_used: {"side": "attacker" | "defender", "stat"}: Foul Play the target's Atk, Body Press the user's Def), the power used (after Facade and
 the base-power modifiers), the items / abilities that changed the power (power_modifiers) and the screen / items /
 abilities that changed the final damage (final_modifiers), type modifier, STAB (Tera / Adaptability: 1, 1.5, 2 or 2.25), category. Only the
 mechanics the engine models (see damage_calc_v2).
@@ -154,6 +156,7 @@ def calculate(request):
             "weather_modifier": r["weather_modifier"], "weather_defense_modifier": r["weather_defense_modifier"],
             "burn_modifier": r["burn_modifier"], "guts_modifier": r["guts_modifier"],
             "attack_stage": r["attack_stage"], "defense_stage": r["defense_stage"],
+            "ignored_stages": r["ignored_stages"], "attack_stat_used": r["attack_stat_used"],
             "power": r["power"], "power_modifiers": r["power_modifiers"],
             "hits": r["hits"], "hit_range": r["hit_range"], "hit_rolls": r["hit_rolls"], "hit_powers": r["hit_powers"],
             "final_modifiers": r["final_modifiers"],
