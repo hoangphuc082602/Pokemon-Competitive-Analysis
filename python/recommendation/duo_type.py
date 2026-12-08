@@ -28,8 +28,19 @@ Tera (#104, opt-in: duo_type_matchup(..., tera=True)): the candidate is Terastal
 locked to one Tera type, Ogerpon's masks and Terapagos, gets that type, FIXED_TERA): it defends with that type alone
 (Stellar keeps its types) and keeps its ability; its moves' type multipliers do not change (Tera STAB raises damage, not
 a type multiplier). The duo never Terastallizes. Without tera=True the base typing is used.
-Limits: items, weather, terrain, spread moves and variable-type moves (Weather Ball, Tera Blast...: their listed
-type) are not modelled (items, weather, terrain and variable-type moves: #104); a duo member of unknown form
+Variable-type moves (#118, opt-in: duo_type_matchup(..., move_types=True); without it every move has its listed type),
+move_type():
+    modelled      Tera Blast: the candidate's Tera type when Terastallized (tera=True and known; Stellar: x1 on any
+                  type, no type chart row), else Normal (the duo never Terastallizes)
+                  Ivy Cudgel: the type of Ogerpon's mask; Raging Bull: the type of Tauros-Paldea's breed (FORM_MOVE_TYPES;
+                  any other form: listed type)
+                  Revelation Dance: the user's first type, its Tera type when Terastallized (Stellar keeps its types)
+                  Normalize / -ate change neither Tera Blast of a Terastallized user nor NO_TYPE_CHANGE moves
+                  (Showdown noModifyType: Revelation Dance, Judgment, Weather Ball...)
+    listed type   Judgment / Multi-Attack / Techno Blast / Natural Gift (need the held item: Arceus, Silvally and
+                  Genesect type forms are not in calc_master), Weather Ball / Terrain Pulse (weather, terrain: #104),
+                  any other move whose type depends on battle state
+Limits: items, weather, terrain and spread moves are not modelled (items, weather, terrain: #104); a duo member of unknown form
 (species only, e.g. masked) falls back to the species' default form. A heuristic from
 the mechanics, not a measured effect: it uses no Showdown statistic (no `n`).
 """
