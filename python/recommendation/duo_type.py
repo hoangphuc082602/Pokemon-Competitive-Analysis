@@ -47,6 +47,13 @@ STELLAR = "stellar"
 FIXED_TERA = {"ogerpon": "grass", "ogerpon-wellspring-mask": "water", "ogerpon-hearthflame-mask": "fire",
               "ogerpon-cornerstone-mask": "rock", "terapagos": STELLAR, "terapagos-terastal": STELLAR,
               "terapagos-stellar": STELLAR}
+# moves whose type the user's form fixes (game rule, #118); another form keeps the listed type
+FORM_MOVE_TYPES = {
+    "ivy-cudgel": {"ogerpon-wellspring-mask": "water", "ogerpon-hearthflame-mask": "fire",
+                   "ogerpon-cornerstone-mask": "rock"},
+    "raging-bull": {"tauros-paldea-combat-breed": "fighting", "tauros-paldea-blaze-breed": "fire",
+                    "tauros-paldea-aqua-breed": "water"},
+}
 
 
 @dataclass(frozen=True)
@@ -133,13 +140,16 @@ def fighter_from_set(mechanics: Mechanics, species_id: int, poke_id: int | None,
     return Fighter(int(species_id), None if poke_id is None else int(poke_id), ability, moves, tera, tera_n)
 
 
-def move_type(move: dict, tera_type: str | None = None) -> dict:
+def move_type(move: dict, form: dict, tera_type: str | None = None) -> dict:
     """The type a variable-type move has, where it is known without battle state (#118), as a type_calc move:
-    {type, type_locked}; type_locked: Normalize / -ate do not change it. tera_type: the user's Tera type when it is
-    Terastallized, else None."""
+    {type, type_locked}; type_locked: Normalize / -ate do not change it. form: the user's calc_master form;
+    tera_type: the user's Tera type when it is Terastallized, else None."""
     name = move["name"]
     if name == "tera-blast" and tera_type:
         return {"type": tera_type, "type_locked": True}         # Stellar: no type chart row, x1 on any untera type
+    by_form = FORM_MOVE_TYPES.get(name, {}).get(str(form.get("form", "")))
+    if by_form:
+        return {"type": by_form, "type_locked": False}
     return {"type": move["type"], "type_locked": False}
 
 
@@ -148,7 +158,7 @@ def _attacks(mechanics: Mechanics, f: Fighter, form: dict, move_types: bool = Fa
     """(name, move) of the fighter's damaging moves; its own types as STAB moves when it has none."""
     moves = [mechanics.moves[m] for m in f.moves if m in mechanics.moves]
     if moves:
-        return [(m["name"], {**(move_type(m, tera_type) if move_types else {"type": m["type"]}),
+        return [(m["name"], {**(move_type(m, form, tera_type) if move_types else {"type": m["type"]}),
                              "fixed_damage": bool(m.get("fixed_damage"))}) for m in moves]
     return [(t, {"type": t, "fixed_damage": False}) for t in form["types"] if t]
 
