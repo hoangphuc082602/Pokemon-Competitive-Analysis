@@ -253,3 +253,27 @@ def test_raging_bull_takes_the_type_of_tauros_paldeas_breed_also_as_a_threat():
     tauros = duo_type_matchup(FORMS, fighter(128, None, "", [873]), [fighter(5, None), fighter(2, None)],
                               move_types=True)
     assert tauros.hits[0].multiplier == 0.0                            # Kantonian Tauros: Normal, on Ghost
+
+
+RD = Mechanics({"forms": [_form(2, ["fire"]), _form(3, ["grass"]), _form(5, ["ghost"]),
+                          {**_form(741, ["fire", "flying"]), "form": "oricorio-baile"},
+                          {**_form(10125, ["ghost", "flying"]), "form": "oricorio-sensu"}],
+                "moves": MOVES + [{"id": 686, "name": "revelation-dance", "type": "normal", "power": 90,
+                                  "damage_class": "special"}],
+                "type_chart": CHART, "regulations": []})
+
+
+def test_revelation_dance_takes_the_users_first_type_or_its_tera_type():
+    duo = [fighter(3, None), fighter(2, None)]                         # Grass, Fire
+    baile = fighter(741, None, "Dancer", [686], tera="Water")
+    assert [h.multiplier for h in duo_type_matchup(RD, baile, duo, move_types=True).hits] == [2.0, 0.5]   # Fire
+    tera = duo_type_matchup(RD, baile, duo, tera=True, move_types=True)
+    assert [h.multiplier for h in tera.hits] == [0.5, 2.0]            # Tera Water
+    stellar = fighter(741, None, "Dancer", [686], tera="Stellar")
+    assert [h.multiplier for h in duo_type_matchup(RD, stellar, duo, tera=True, move_types=True).hits] == [2.0, 0.5]
+    assert [h.multiplier for h in duo_type_matchup(RD, baile, duo).hits] == [1.0, 1.0]   # opt-in: Normal
+
+
+def test_a_duo_members_revelation_dance_is_its_first_type():
+    r = duo_type_matchup(RD, fighter(5, None), [fighter(741, 10125, "Dancer", [686]), fighter(2, None)], move_types=True)
+    assert r.threats[0].multiplier == 2.0                              # Sensu: Ghost on Ghost

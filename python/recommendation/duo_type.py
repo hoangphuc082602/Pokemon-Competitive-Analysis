@@ -147,6 +147,9 @@ def move_type(move: dict, form: dict, tera_type: str | None = None) -> dict:
     name = move["name"]
     if name == "tera-blast" and tera_type:
         return {"type": tera_type, "type_locked": True}         # Stellar: no type chart row, x1 on any untera type
+    if name == "revelation-dance":                           # the user's first type; a Tera type (not Stellar) replaces it
+        own = tera_type if tera_type and tera_type != STELLAR else next((t for t in form["types"] if t), move["type"])
+        return {"type": own, "type_locked": True}
     by_form = FORM_MOVE_TYPES.get(name, {}).get(str(form.get("form", "")))
     if by_form:
         return {"type": by_form, "type_locked": False}
