@@ -137,3 +137,51 @@ def test_a_fixed_damage_move_is_neutral_unless_the_target_is_immune():
     """Night Shade deals the user's level whatever the typing: x1 on Ghost (not x2), x0 on Normal."""
     r = duo_type_matchup(MECH, fighter(1, None, "", [6]), [fighter(5, None), fighter(6, None)])
     assert [(h.move, h.multiplier) for h in r.hits] == [("night-shade", 1.0), ("night-shade", 0.0)]
+
+
+# --- Tera (#104) ----------------------------------------------------------------------------------------------------
+def test_fighter_from_set_takes_the_most_used_tera_type():
+    s = {"tera_types": [{"name": "Grass", "n": 600, "share": 0.6}, {"name": "Fire", "n": 400, "share": 0.4}]}
+    assert fighter_from_set(MECH, 1, None, s).tera == "grass"
+    assert fighter_from_set(MECH, 1, None, {}).tera == "" and fighter(1, None).tera == ""
+
+
+def test_with_tera_the_candidate_defends_with_its_tera_type_only():
+    c = fighter(1, None, "", [2], tera="Grass")                       # water, Surf, Tera Grass
+    duo = [fighter(2, None, "", [3]), fighter(2, None, "", [3])]       # fire, Flamethrower
+    base, tera = duo_type_matchup(MECH, c, duo), duo_type_matchup(MECH, c, duo, tera=True)
+    assert base.tera is None and base.value == pytest.approx(0.5)      # opt-in: the Tera type is ignored by default
+    assert tera.tera == "grass"
+    assert [t.multiplier for t in tera.threats] == [2.0, 2.0]          # Flamethrower x2 on Grass, no longer x0.5 on Water
+    assert tera.offense == pytest.approx(0.5)                          # Surf x2: Tera does not change a type multiplier
+    assert tera.defense == pytest.approx(-0.5) and tera.value == pytest.approx(0.0)
+
+
+def test_tera_keeps_the_ability_and_stellar_keeps_the_base_types():
+    duo = [fighter(2, None, "", [3]), fighter(1, None, "", [2])]       # Flamethrower, Surf
+    ff = duo_type_matchup(MECH, fighter(7, None, "Flash Fire", [3], tera="Water"), duo, tera=True)
+    assert [t.multiplier for t in ff.threats] == [0.0, 0.5]            # Flash Fire still blocks Fire; Surf x0.5 on Tera Water
+    c = fighter(1, None, "", [2], tera="Stellar")
+    stellar, base = duo_type_matchup(MECH, c, duo, tera=True), duo_type_matchup(MECH, c, duo)
+    assert stellar.tera == "stellar" and stellar.value == base.value
+
+
+def test_tera_without_a_tera_type_is_the_base_value_and_the_duo_never_terastallizes():
+    duo = [fighter(3, None, "", [3], tera="Water"), fighter(2, None, "", [3], tera="Grass")]
+    c = fighter(1, None, "", [2])
+    r, base = duo_type_matchup(MECH, c, duo, tera=True), duo_type_matchup(MECH, c, duo)
+    assert r.tera is None and r.value == base.value
+    assert [h.multiplier for h in r.hits] == [0.5, 2.0]                # Surf on base Grass and base Fire
+
+
+def test_a_form_with_a_fixed_tera_type_ignores_the_species_common_set():
+    """Ogerpon's masks Terastallize only into their own type, Terapagos only into Stellar: a game rule, so no n."""
+    mech = Mechanics({"forms": [{**_form(10273, ["grass", "water"]), "form": "ogerpon-wellspring-mask"},
+                                {**_form(1024, ["normal"]), "form": "terapagos"}],
+                      "moves": MOVES, "type_chart": CHART, "regulations": []})
+    s = {"tera_types": [{"name": "Grass", "n": 900, "share": 0.9}]}
+    w = fighter_from_set(mech, 1017, 10273, s)
+    assert (w.tera, w.tera_n) == ("water", None)
+    assert fighter_from_set(mech, 1024, None, {}).tera == "stellar"
+    other = fighter_from_set(MECH, 1, None, s)
+    assert (other.tera, other.tera_n) == ("grass", 900)                # observed: the Tera events behind the type

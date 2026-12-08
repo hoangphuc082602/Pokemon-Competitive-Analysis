@@ -15,10 +15,15 @@ Writes
                                                          others are listed for the team page (a saved member is a
                                                          candidate too) and never shown in the top list
                                               type_only  the best pool forms without Showdown data, by type value alone,
-                                                         enough to fill the top TOP_K (flagged on the page, never 0)
+                                                         enough to fill the top TOP_K (flagged on the page, never 0),
+                                                         with the form's Tera type (its species' most used, all
+                                                         players, tera_n events; or the one the game fixes, tera_n
+                                                         null) and the type value with it (#104; null without one:
+                                                         shown, never ranked)
     duo_counters/index.json                 the files, weights version and the evaluation verdict
 Inputs: duo_matchup_stats.parquet (duo_stats --matchups, every battle; ~30k rows, read whole), pokemon_usage_stats
-(candidates, read in batches), pokemon_set_stats (common sets for the type term, band 'all').
+(candidates, read in batches), pokemon_set_stats and pokemon_tera_summary / pokemon_tera_types (common sets
+and Tera types for the type term, band 'all').
 Business rules: rows with n < 100 are not in duo_matchup_stats (BR-10); bands are never summed (BR-08); forms are
 never merged (BR-05). An association from observed battles plus a mechanics heuristic: not proof of a counter. The
 evaluation on the test split (documents/duo_counter_evaluation.md) loses to popularity and the hybrid, so the page
@@ -50,7 +55,7 @@ DUO_COLUMNS = ["a", "b", "duo_battles", "counters", "type_only"]
 FORM_COLUMNS = ["species_id", "poke_id", "label"]
 COUNTER_COLUMNS = FORM_COLUMNS + ["pool", "band", "n", "win_rate", "expected_win_rate", "win_rate_vs_expected", "score",
                                   "type_value"]
-TYPE_ONLY_COLUMNS = FORM_COLUMNS + ["type_value"]
+TYPE_ONLY_COLUMNS = FORM_COLUMNS + ["type_value", "tera_type", "tera_n", "type_value_tera"]
 VERDICT = ("Evaluated on held-out weeks (Hit@5 / MRR, documents/duo_counter_evaluation.md): below the popularity and "
            "hybrid baselines in every regulation. Information, not a validated recommendation.")
 MIN_N = 100
@@ -107,9 +112,13 @@ def matchup_labels(t: pd.DataFrame) -> tuple[dict, dict]:
 
 
 def duo_payload(band: str, duo: tuple, duo_battles: int, rows: Mapping, detail: Mapping,
-                pool: Sequence, types: Mapping, weights: Mapping, labels: Mapping, k: int = TOP_K) -> dict:
+                pool: Sequence, types: Mapping, weights: Mapping, labels: Mapping, k: int = TOP_K,
+                teras: Mapping | None = None) -> dict:
     """One duo of a file. rows: band -> member -> (battles, deviation) of this duo (duo_rows); detail: (band, member)
-    -> (win_rate, expected_win_rate); pool: the band's candidates in usage order; types: member -> type value."""
+    -> (win_rate, expected_win_rate); pool: the band's candidates in usage order; types: member -> type value; teras:
+    member -> (Tera type, type value with the candidate Terastallized, Tera events n or None when the game fixes the
+    type) (#104, shown beside the base value, never ranked)."""
+    teras = teras or {}
     in_pool = set(pool)
     extra = sorted({m for b in rows.values() for m in b} - in_pool, key=lambda m: (m[0], m[1] is None, m[1] or 0))
     form = lambda m: {"species_id": m[0], "poke_id": m[1], "label": labels.get(m, f"#{m[0]}")}
@@ -123,7 +132,9 @@ def duo_payload(band: str, duo: tuple, duo_battles: int, rows: Mapping, detail: 
                              "win_rate_vs_expected": rnd(c.showdown.deviation), "score": rnd(c.score),
                              "type_value": rnd(c.type_value)})
         elif c.member in in_pool and len(type_only) < max(0, k - sum(x["pool"] for x in counters)):
-            type_only.append({**form(c.member), "type_value": rnd(c.type_value)})
+            tera_type, tera_value, tera_n = teras.get(c.member, (None, None, None))
+            type_only.append({**form(c.member), "type_value": rnd(c.type_value), "tera_type": tera_type,
+                              "tera_n": tera_n, "type_value_tera": rnd(tera_value)})
     out = {"a": form(duo[0]), "b": form(duo[1]), "duo_battles": int(duo_battles), "counters": counters,
            "type_only": type_only}
     if list(out) != DUO_COLUMNS or any(list(r) != COUNTER_COLUMNS for r in counters) or \
@@ -172,8 +183,9 @@ def export(agg: Path, out: Path, calc_master: Path | None, weights_path: Path | 
             r = rows.get((reg, *duo), {})
             members = list(cands) + sorted({m for b in r.values() for m in b} - set(cands), key=str)
             tv = {} if types is None else types.of(reg, duo, members)
+            tera = {} if types is None else types.tera(reg, duo, cands)
             payload_duos.append(duo_payload(band, duo, battles[(reg, band, *duo)], r, detail.get((reg, *duo), {}),
-                                            cands, tv, weights, labels))
+                                            cands, tv, weights, labels, teras=tera))
         used = {m["species_id"] for d in payload_duos for m in [d["a"], d["b"], *d["counters"], *d["type_only"]]}
         payload = {"regulation": reg, "rating_band": band, "min_n": MIN_N, "top_k": TOP_K, "weights": weights,
                    "weights_version": version, "species": {n: i for n, i in sorted(species.items()) if i in used},

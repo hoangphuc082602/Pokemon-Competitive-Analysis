@@ -23,8 +23,13 @@ Damaging moves without a base power (#103) count by their type: weight-based one
 move; fixed-damage ones (calc_master fixed_damage: Seismic Toss, Night Shade, Super Fang, one-hit KOs, and Counter /
 Mirror Coat / Metal Burst, whose real damage depends on the hit taken) score x1, or x0 against an immunity, since the
 type chart does not scale their damage.
-Limits: Tera, items, weather, terrain, spread moves and variable-type moves (Weather Ball, Tera Blast...: their listed
-type) are not modelled (Tera, items, weather and terrain: #104); a duo member of unknown form
+Tera (#104, opt-in: duo_type_matchup(..., tera=True)): the candidate is Terastallized into its Fighter's Tera type
+(fighter_from_set: the most used Tera type of its species' common set, species level, so applied to each form; a form
+locked to one Tera type, Ogerpon's masks and Terapagos, gets that type, FIXED_TERA): it defends with that type alone
+(Stellar keeps its types) and keeps its ability; its moves' type multipliers do not change (Tera STAB raises damage, not
+a type multiplier). The duo never Terastallizes. Without tera=True the base typing is used.
+Limits: items, weather, terrain, spread moves and variable-type moves (Weather Ball, Tera Blast...: their listed
+type) are not modelled (items, weather, terrain and variable-type moves: #104); a duo member of unknown form
 (species only, e.g. masked) falls back to the species' default form. A heuristic from
 the mechanics, not a measured effect: it uses no Showdown statistic (no `n`).
 """
@@ -37,6 +42,11 @@ from python.calculations.type_calc import calculate_type_multiplier, normalize_a
 from python.recommendation.team_gaps import Mechanics
 
 MAX_LOG2 = 2.0
+STELLAR = "stellar"
+# forms that can Terastallize into one type only (game rule): their species' common set is not used
+FIXED_TERA = {"ogerpon": "grass", "ogerpon-wellspring-mask": "water", "ogerpon-hearthflame-mask": "fire",
+              "ogerpon-cornerstone-mask": "rock", "terapagos": STELLAR, "terapagos-terastal": STELLAR,
+              "terapagos-stellar": STELLAR}
 
 
 @dataclass(frozen=True)
@@ -45,6 +55,8 @@ class Fighter:
     poke_id: int | None              # None: the species' default form (poke_id = species_id)
     ability: str = ""                # slug, "" when unknown
     moves: tuple = ()                # calc_master move ids
+    tera: str = ""                   # Tera type, lowercase ("stellar" included); "" when unknown (#104)
+    tera_n: int | None = None        # Tera events behind an observed Tera type; None when given or fixed by the game
 
 
 @dataclass(frozen=True)
@@ -63,6 +75,7 @@ class DuoTypeMatchup:
     threats: list = field(default_factory=list)    # Hit of a's and b's best move on c (target = c)
     stab_only: list = field(default_factory=list)  # species_id of the fighters without a known damaging move
     unknown: list = field(default_factory=list)    # species_id of the fighters without master data
+    tera: str | None = None          # the candidate's Tera type used (tera=True and it has one), else None: base typing
 
 
 def move_slug(name: str) -> str:
@@ -82,10 +95,10 @@ def score_of(multiplier: float) -> float:
     return max(-MAX_LOG2, min(MAX_LOG2, math.log2(multiplier))) / MAX_LOG2
 
 
-def fighter(species_id: int, poke_id: int | None, ability: str = "", moves=()) -> Fighter:
-    """A saved team member: its ability (any spelling) and its move ids."""
+def fighter(species_id: int, poke_id: int | None, ability: str = "", moves=(), tera: str = "") -> Fighter:
+    """A saved team member: its ability (any spelling), its move ids and its Tera type (any case)."""
     return Fighter(int(species_id), None if poke_id is None else int(poke_id), normalize_ability_name(ability),
-                   tuple(int(m) for m in moves))
+                   tuple(int(m) for m in moves), str(tera or "").strip().lower())
 
 
 def fighter_from_set(mechanics: Mechanics, species_id: int, poke_id: int | None, common_set: dict | None,
@@ -109,7 +122,15 @@ def fighter_from_set(mechanics: Mechanics, species_id: int, poke_id: int | None,
     by_slug = {m["name"]: i for i, m in mechanics.moves.items()}
     moves = tuple(i for i in (by_slug.get(move_slug(m["name"])) for m in s.get("moves", ()))
                   if i is not None and (learnable is None or i in learnable))
-    return Fighter(int(species_id), None if poke_id is None else int(poke_id), ability, moves)
+    fixed = FIXED_TERA.get(str((form or {}).get("form", "")))
+    top = next(iter(s.get("tera_types", ())), None)
+    if fixed:
+        tera, tera_n = fixed, None
+    elif top is not None:
+        tera, tera_n = str(top["name"]).strip().lower(), int(top["n"]) if top.get("n") is not None else None
+    else:
+        tera, tera_n = "", None
+    return Fighter(int(species_id), None if poke_id is None else int(poke_id), ability, moves, tera, tera_n)
 
 
 def _attacks(mechanics: Mechanics, f: Fighter, form: dict) -> list:
@@ -133,8 +154,9 @@ def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fight
     return best or Hit(defender.species_id, None, 1.0)
 
 
-def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo) -> DuoTypeMatchup:
-    """Type matchup of `candidate` against the two Fighters of `duo` (see the module docstring)."""
+def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo, *, tera: bool = False) -> DuoTypeMatchup:
+    """Type matchup of `candidate` against the two Fighters of `duo` (see the module docstring). tera=True: the
+    candidate is Terastallized into its Tera type, if it has one (the duo never is)."""
     fighters = [candidate, *duo]
     if len(fighters) != 3:
         raise ValueError("a duo is two fighters")
@@ -145,7 +167,9 @@ def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo) -> DuoTypeMa
         return DuoTypeMatchup(None, None, None, [], [], stab_only, unknown)
     (c, c_form), pairs = (candidate, forms[0]), list(zip(duo, forms[1:]))
     hits = [_best(mechanics, c, c_form, d, d_form) for d, d_form in pairs]
-    threats = [_best(mechanics, d, d_form, c, c_form) for d, d_form in pairs]
+    tera_type = c.tera if tera and c.tera else None
+    c_defends = {**c_form, "types": [tera_type]} if tera_type and tera_type != STELLAR else c_form   # Stellar keeps its types
+    threats = [_best(mechanics, d, d_form, c, c_defends) for d, d_form in pairs]
     offense = sum(score_of(h.multiplier) for h in hits) / 2
     defense = -sum(score_of(h.multiplier) for h in threats) / 2
-    return DuoTypeMatchup(0.5 * offense + 0.5 * defense, offense, defense, hits, threats, stab_only, [])
+    return DuoTypeMatchup(0.5 * offense + 0.5 * defense, offense, defense, hits, threats, stab_only, [], tera_type)

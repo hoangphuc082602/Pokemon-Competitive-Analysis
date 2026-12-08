@@ -15,7 +15,7 @@ import {
   type TeraFile,
   type TeraRow,
 } from "./data";
-import { duoLabel, loadDuoCounters, loadDuoIndex, topCounters, type Duo, type DuoCounterFile, type DuoIndex } from "./duo-counters";
+import { duoLabel, loadDuoCounters, loadDuoIndex, topCounters, typeMatchupText, type Duo, type DuoCounterFile, type DuoIndex } from "./duo-counters";
 import {
   aboveBaselineByHalf,
   bandShift,
@@ -403,10 +403,9 @@ function duoTable(file: DuoCounterFile, duo: Duo): HTMLTableElement {
     .map((h) => el("th", "", h)));
   const rows = topCounters(duo, file.top_k).map((t, i) => {
     if (t.kind === "type") {
-      const v = t.form.type_value;
       return el("tr", "muted", el("td", "", String(i + 1)), el("td", "", t.form.label),
         Object.assign(el("td", "", `no Showdown data against this duo (n < ${file.min_n} in every band read); ranked by type matchup ` +
-          `only (${v === null ? "form not in the game data" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`}, a heuristic)`), { colSpan: 5 }));
+          `only, base typing (${typeMatchupText(t.form)}; a heuristic)`), { colSpan: 5 }));
     }
     const c = t.counter;
     return el("tr", "", el("td", "", String(i + 1)), el("td", "", c.label), el("td", "", pct(c.win_rate)),
@@ -448,7 +447,9 @@ function duoSection(index: DuoIndex, file: DuoCounterFile, manifest: Manifest, p
     el("p", "note", el("strong", "", "How to read: "), "open a duo to see its five best-scoring counters: the win rate " +
       "of a Pokémon in the player-battles where it faced that duo, against what its own win rate and the duo's would " +
       "predict (log5). Ranked by that gap times n, shrunk towards 0 for small n, so a large n with a modest gap can " +
-      "rank above a small n with a large gap."),
+      "rank above a small n with a large gap. A Pokémon without Showdown data is ranked by type matchup with its base " +
+      "typing; the value when it Terastallizes into its species' most used Tera type (all players, with its n; or the " +
+      "only type the game allows, e.g. Ogerpon's masks) is shown beside it, not ranked."),
     block("Calculation.", `score = (win rate − expected) × n ÷ (n + ${file.weights.shrink_n ?? "?"}) ` +
       `+ ${file.weights.type ?? "?"} × type matchup; weights chosen on held-out weeks (version ${file.weights_version}).`),
     el("p", "part caution", el("strong", "part-label", "Caution."), " ", index.verdict, " A Pokémon that faced a duo " +

@@ -256,7 +256,7 @@ export function formMaster(index: Map<number, FormMaster>, r: UsageRow): FormMas
   return r.poke_id === null ? undefined : index.get(r.poke_id);
 }
 
-const title = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+export const title = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** "Fighting / Water", "Electric", or null when the typing is unknown. */
 export function typeLabel(f: FormMaster | undefined): string | null {

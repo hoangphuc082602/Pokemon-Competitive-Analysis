@@ -72,3 +72,16 @@ def test_rows_below_100_are_refused(tmp_path):
     agg = _write(tmp_path, _matchups([("all", A, 99, 0.1, 2000)]))
     with pytest.raises(ExportError):
         export(agg, tmp_path / "web", calc_master=None, weights_path=None)
+
+
+def test_type_only_rows_carry_the_tera_type_and_its_value():
+    """#104: ranked by the base type value; the Tera type (most used, species level) and the value with it are shown."""
+    from python.analytics.export_duo_counters import TYPE_ONLY_COLUMNS, duo_payload
+    from python.recommendation.duo_scorer import WEIGHTS
+    pool = [(1, 1), (2, None), (3, 30)]
+    duo = duo_payload("all", ((4, 4), (5, 5)), 2000, {}, {}, pool, {(1, 1): 0.25, (2, None): 0.5, (3, 30): -0.5},
+                      WEIGHTS, {}, teras={(1, 1): ("grass", -0.25, 400), (3, 30): ("stellar", -0.5, None)})
+    t = duo["type_only"]
+    assert TYPE_ONLY_COLUMNS[-3:] == ["tera_type", "tera_n", "type_value_tera"] and all(list(r) == TYPE_ONLY_COLUMNS for r in t)
+    assert [(r["species_id"], r["type_value"], r["tera_type"], r["tera_n"], r["type_value_tera"]) for r in t] == \
+        [(2, 0.5, None, None, None), (1, 0.25, "grass", 400, -0.25), (3, -0.5, "stellar", None, -0.5)]
