@@ -54,6 +54,10 @@ FORM_MOVE_TYPES = {
     "raging-bull": {"tauros-paldea-combat-breed": "fighting", "tauros-paldea-blaze-breed": "fire",
                     "tauros-paldea-aqua-breed": "water"},
 }
+# moves whose type Normalize / -ate never change (Showdown data/abilities.ts noModifyType); those that need a held item
+# (Judgment, Multi-Attack, Techno Blast, Natural Gift) or battle state (Weather Ball, Terrain Pulse) keep the listed type
+NO_TYPE_CHANGE = frozenset({"hidden-power", "judgment", "multi-attack", "natural-gift", "revelation-dance", "struggle",
+                            "techno-blast", "terrain-pulse", "weather-ball"})
 
 
 @dataclass(frozen=True)
@@ -153,7 +157,7 @@ def move_type(move: dict, form: dict, tera_type: str | None = None) -> dict:
     by_form = FORM_MOVE_TYPES.get(name, {}).get(str(form.get("form", "")))
     if by_form:
         return {"type": by_form, "type_locked": False}
-    return {"type": move["type"], "type_locked": False}
+    return {"type": move["type"], "type_locked": name in NO_TYPE_CHANGE}
 
 
 def _attacks(mechanics: Mechanics, f: Fighter, form: dict, move_types: bool = False,

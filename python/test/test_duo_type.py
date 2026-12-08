@@ -277,3 +277,21 @@ def test_revelation_dance_takes_the_users_first_type_or_its_tera_type():
 def test_a_duo_members_revelation_dance_is_its_first_type():
     r = duo_type_matchup(RD, fighter(5, None), [fighter(741, 10125, "Dancer", [686]), fighter(2, None)], move_types=True)
     assert r.threats[0].multiplier == 2.0                              # Sensu: Ghost on Ghost
+
+
+def test_item_and_weather_dependent_moves_keep_their_listed_type_and_ignore_ate():
+    """Judgment / Multi-Attack / Techno Blast need the held item, Weather Ball the weather: listed type, and Showdown's
+    noModifyType keeps -ate / Normalize off them."""
+    mech = Mechanics({"forms": [_form(8, ["fighting"]), _form(5, ["ghost"]), _form(9, ["fairy"], ["pixilate"]),
+                                {**_form(493, ["normal"]), "form": "arceus"}],
+                      "moves": MOVES + [{"id": 311, "name": "weather-ball", "type": "normal", "power": 50,
+                                         "damage_class": "special"},
+                                        {"id": 449, "name": "judgment", "type": "normal", "power": 100,
+                                         "damage_class": "special"}],
+                      "type_chart": VT_CHART, "regulations": []})
+    duo = [fighter(8, None), fighter(5, None)]                         # Fighting, Ghost
+    wb = duo_type_matchup(mech, fighter(9, None, "Pixilate", [311]), duo, move_types=True)
+    assert [h.multiplier for h in wb.hits] == [1.0, 0.0]              # Normal, not Fairy
+    assert [h.multiplier for h in duo_type_matchup(mech, fighter(9, None, "Pixilate", [311]), duo).hits] == [2.0, 1.0]
+    judgment = duo_type_matchup(mech, fighter(493, None, "Multitype", [449]), duo, move_types=True)
+    assert [h.multiplier for h in judgment.hits] == [1.0, 0.0]        # no plate known: Normal
