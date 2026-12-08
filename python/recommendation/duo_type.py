@@ -133,20 +133,34 @@ def fighter_from_set(mechanics: Mechanics, species_id: int, poke_id: int | None,
     return Fighter(int(species_id), None if poke_id is None else int(poke_id), ability, moves, tera, tera_n)
 
 
-def _attacks(mechanics: Mechanics, f: Fighter, form: dict) -> list:
+def move_type(move: dict, tera_type: str | None = None) -> dict:
+    """The type a variable-type move has, where it is known without battle state (#118), as a type_calc move:
+    {type, type_locked}; type_locked: Normalize / -ate do not change it. tera_type: the user's Tera type when it is
+    Terastallized, else None."""
+    name = move["name"]
+    if name == "tera-blast" and tera_type:
+        return {"type": tera_type, "type_locked": True}         # Stellar: no type chart row, x1 on any untera type
+    return {"type": move["type"], "type_locked": False}
+
+
+def _attacks(mechanics: Mechanics, f: Fighter, form: dict, move_types: bool = False,
+             tera_type: str | None = None) -> list:
     """(name, move) of the fighter's damaging moves; its own types as STAB moves when it has none."""
     moves = [mechanics.moves[m] for m in f.moves if m in mechanics.moves]
     if moves:
-        return [(m["name"], {"type": m["type"], "fixed_damage": bool(m.get("fixed_damage"))}) for m in moves]
+        return [(m["name"], {**(move_type(m, tera_type) if move_types else {"type": m["type"]}),
+                             "fixed_damage": bool(m.get("fixed_damage"))}) for m in moves]
     return [(t, {"type": t, "fixed_damage": False}) for t in form["types"] if t]
 
 
-def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fighter, d_form: dict) -> Hit:
+def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fighter, d_form: dict,
+          move_types: bool = False, tera_type: str | None = None) -> Hit:
     att = {"ability": attacker.ability}
     dfd = {"types": d_form["types"], "ability": defender.ability}
     best = None
-    for name, move in _attacks(mechanics, attacker, a_form):
-        m = calculate_type_multiplier(mechanics.chart, att, dfd, {"type": move["type"]})
+    for name, move in _attacks(mechanics, attacker, a_form, move_types, tera_type):
+        m = calculate_type_multiplier(mechanics.chart, att, dfd,
+                                      {"type": move["type"], "type_locked": move.get("type_locked", False)})
         if move["fixed_damage"]:
             m = 0.0 if m == 0 else 1.0
         if best is None or m > best.multiplier or (m == best.multiplier and name < best.move):
@@ -154,9 +168,11 @@ def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fight
     return best or Hit(defender.species_id, None, 1.0)
 
 
-def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo, *, tera: bool = False) -> DuoTypeMatchup:
+def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo, *, tera: bool = False,
+                     move_types: bool = False) -> DuoTypeMatchup:
     """Type matchup of `candidate` against the two Fighters of `duo` (see the module docstring). tera=True: the
-    candidate is Terastallized into its Tera type, if it has one (the duo never is)."""
+    candidate is Terastallized into its Tera type, if it has one (the duo never is). move_types=True: variable-type
+    moves take the type they have (move_type()), else their listed type."""
     fighters = [candidate, *duo]
     if len(fighters) != 3:
         raise ValueError("a duo is two fighters")
@@ -166,10 +182,10 @@ def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo, *, tera: boo
     if unknown:
         return DuoTypeMatchup(None, None, None, [], [], stab_only, unknown)
     (c, c_form), pairs = (candidate, forms[0]), list(zip(duo, forms[1:]))
-    hits = [_best(mechanics, c, c_form, d, d_form) for d, d_form in pairs]
     tera_type = c.tera if tera and c.tera else None
+    hits = [_best(mechanics, c, c_form, d, d_form, move_types, tera_type) for d, d_form in pairs]
     c_defends = {**c_form, "types": [tera_type]} if tera_type and tera_type != STELLAR else c_form   # Stellar keeps its types
-    threats = [_best(mechanics, d, d_form, c, c_defends) for d, d_form in pairs]
+    threats = [_best(mechanics, d, d_form, c, c_defends, move_types) for d, d_form in pairs]
     offense = sum(score_of(h.multiplier) for h in hits) / 2
     defense = -sum(score_of(h.multiplier) for h in threats) / 2
     return DuoTypeMatchup(0.5 * offense + 0.5 * defense, offense, defense, hits, threats, stab_only, [], tera_type)

@@ -185,3 +185,37 @@ def test_a_form_with_a_fixed_tera_type_ignores_the_species_common_set():
     assert fighter_from_set(mech, 1024, None, {}).tera == "stellar"
     other = fighter_from_set(MECH, 1, None, s)
     assert (other.tera, other.tera_n) == ("grass", 900)                # observed: the Tera events behind the type
+
+
+# ---------- Variable-type moves (#118, opt-in: move_types=True) ----------
+VT_MOVES = MOVES + [{"id": 851, "name": "tera-blast", "type": "normal", "power": 80, "damage_class": "special"}]
+VT_CHART = CHART + [["fairy", "fighting", 2.0], ["fairy", "fire", 0.5]]
+VT = Mechanics({"forms": [_form(1, ["water"]), _form(2, ["fire"]), _form(5, ["ghost"]),
+                          _form(8, ["fighting"]), _form(9, ["fairy"], ["pixilate"])],
+                "moves": VT_MOVES, "type_chart": VT_CHART, "regulations": []})
+
+
+def test_tera_blast_takes_the_candidates_tera_type_only_when_terastallized():
+    c = fighter(1, None, "", [851], tera="Water")
+    duo = [fighter(2, None), fighter(5, None)]                         # Fire, Ghost
+    tb = duo_type_matchup(VT, c, duo, tera=True, move_types=True)
+    assert [(h.move, h.multiplier) for h in tb.hits] == [("tera-blast", 2.0), ("tera-blast", 1.0)]
+    listed = duo_type_matchup(VT, c, duo, tera=True)                  # opt-in: listed Normal by default
+    assert [h.multiplier for h in listed.hits] == [1.0, 0.0]
+    no_tera = duo_type_matchup(VT, c, duo, move_types=True)           # not Terastallized: Normal
+    assert [h.multiplier for h in no_tera.hits] == [1.0, 0.0]
+
+
+def test_stellar_tera_blast_hits_every_untera_type_neutrally():
+    c = fighter(1, None, "", [851], tera="Stellar")
+    r = duo_type_matchup(VT, c, [fighter(5, None), fighter(2, None)], tera=True, move_types=True)
+    assert [h.multiplier for h in r.hits] == [1.0, 1.0]               # the Ghost no longer immune
+
+
+def test_pixilate_changes_tera_blast_only_while_it_is_normal():
+    duo = [fighter(8, None), fighter(5, None)]                         # Fighting, Ghost
+    c = fighter(9, None, "Pixilate", [851], tera="Normal")
+    base = duo_type_matchup(VT, c, duo, tera=False, move_types=True)
+    assert [h.multiplier for h in base.hits] == [2.0, 1.0]            # Normal -> Fairy
+    tera = duo_type_matchup(VT, c, duo, tera=True, move_types=True)
+    assert [h.multiplier for h in tera.hits] == [1.0, 0.0]            # Tera Normal stays Normal: Pixilate no longer applies

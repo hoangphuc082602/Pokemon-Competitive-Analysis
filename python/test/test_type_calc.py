@@ -114,3 +114,8 @@ def test_wind_rider_does_not_block_all_flying_moves(type_chart, battler):
 def test_ability_name_formats_are_normalised(type_chart, battler, name):
     defender = battler(["grass"], ability=name)
     assert calc(type_chart, battler(["fire"]), defender, "fire") == 0.0
+
+def test_a_type_locked_move_keeps_its_type_under_normalize_and_ate(type_chart, battler):
+    # #118: Showdown noModifyType / a Terastallized user's Tera Blast: Normalize and -ate do not change it
+    assert get_actual_move_type(battler(["normal"], ability="pixilate"), {"type": "normal", "type_locked": True}) == "normal"
+    assert get_actual_move_type(battler(["normal"], ability="normalize"), {"type": "fire", "type_locked": True}) == "fire"

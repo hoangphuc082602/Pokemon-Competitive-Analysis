@@ -88,6 +88,10 @@ def get_actual_move_type(attacker,move):
     )
     ability = normalize_ability_name(attacker["ability"])
 
+    # #118: a type-locked move (Showdown noModifyType, a Terastallized user's Tera Blast) keeps its type
+    if move.get("type_locked"):
+        return move_type
+
     # Normalize đổi MỌI move thành Normal
     if ability == "normalize":
         return "normal"
