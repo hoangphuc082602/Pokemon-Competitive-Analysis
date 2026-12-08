@@ -10,14 +10,14 @@ const form = (poke_id: number, species: string, slug: string): CalcForm => ({
   poke_id, species, form: slug, types: ["normal"], base_stats: stats(100), abilities: [], abilities_from: null, learnsets: {},
 });
 const MASTER: CalcMaster = {
-  schema_version: 3, level: 50, regulations: [{ id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [] }], skipped: [], natures: [], type_chart: [], items: [],
+  schema_version: 4, level: 50, regulations: [{ id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [] }], skipped: [], natures: [], type_chart: [], items: [],
   forms: [form(987, "Flutter Mane", "flutter-mane"), form(892, "Urshifu", "urshifu-rapid-strike"),
     form(645, "Landorus", "landorus-incarnate")],
   moves: [
-    { id: 585, name: "moonblast", type: "fairy", power: 95, damage_class: "special" },
-    { id: 247, name: "shadow-ball", type: "ghost", power: 80, damage_class: "special" },
-    { id: 369, name: "u-turn", type: "bug", power: 70, damage_class: "physical" },
-    { id: 503, name: "surging-strikes", type: "water", power: 25, damage_class: "physical" },
+    { id: 585, name: "moonblast", type: "fairy", power: 95, damage_class: "special", fixed_damage: false },
+    { id: 247, name: "shadow-ball", type: "ghost", power: 80, damage_class: "special", fixed_damage: false },
+    { id: 369, name: "u-turn", type: "bug", power: 70, damage_class: "physical", fixed_damage: false },
+    { id: 503, name: "surging-strikes", type: "water", power: 25, damage_class: "physical", fixed_damage: false },
   ],
 };
 
@@ -71,7 +71,7 @@ Hardy Nature
     expect(name("", "zero-to-hero")).toBe("Landorus | Ability: Zero to Hero");
     expect(name("", "dragons-maw")).toBe("Landorus | Ability: Dragon's Maw");
     const vise = { ...TEAM.members[2], moves: [11] };
-    expect(showdownPaste({ ...MASTER, moves: [{ id: 11, name: "vice-grip", type: "normal", power: 55, damage_class: "physical" }] },
+    expect(showdownPaste({ ...MASTER, moves: [{ id: 11, name: "vice-grip", type: "normal", power: 55, damage_class: "physical", fixed_damage: false }] },
       { name: "", members: [vise] })).toMatch(/^- Vise Grip$/m);
   });
 
