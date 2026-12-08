@@ -1,7 +1,7 @@
 // Pure logic of the Damage Calculator page (#16, ADR-014): master data parsing, the request sent to the Python
 // façade (python/calculations/calc_facade.py) and result labels. No DOM, no Pyodide: tested with Vitest.
 
-export const CALC_SCHEMA_VERSION = 3;   // calc_master.json, python/analytics/calc_master.py (3: learnsets per game, #37; 2: items, #17)
+export const CALC_SCHEMA_VERSION = 4;   // calc_master.json, python/analytics/calc_master.py (4: moves without a base power, #103; 3: learnsets per game, #37; 2: items, #17)
 export const STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"] as const;
 export type Stat = (typeof STATS)[number];
 export type Stats = Record<Stat, number>;
@@ -38,8 +38,12 @@ export interface CalcMove {
   id: number;
   name: string;
   type: string;
-  power: number;
+  /** null: no fixed base power (weight-, HP- or level-based: Low Kick, Super Fang, Seismic Toss..., #103); the damage
+   * engine refuses these, the team builder lists them. */
+  power: number | null;
   damage_class: "physical" | "special";
+  /** Damage the type chart does not scale beyond an immunity (Seismic Toss, Night Shade, Counter...). */
+  fixed_damage: boolean;
 }
 
 /** A holdable battle item (team builder and calculator; the damage engine models a few: see calc_facade, #66). */
@@ -90,12 +94,21 @@ export interface CalcResult {
   spread_modifier: number;
   crit_modifier: number;
   weather_modifier: number;
+  /** Snow / sand (#96): ×1.5 on the defender's Def (snow, an Ice type, physical move) or SpD (sand, a Rock type,
+   * special move); 1 otherwise. */
+  weather_defense_modifier: number;
   burn_modifier: number;
   /** Guts on a burned attacker's physical move: Atk ×1.5 (1 otherwise). */
   guts_modifier: number;
-  /** Stat stages applied to the attack / defence stat the move uses (0 where a critical hit ignores them, #65). */
+  /** Stat stages applied to the attack / defence stat the move uses (0 where a critical hit or Unaware ignores them,
+   * #65, #91). The attack stage is the stage of `attack_stat_used`. */
   attack_stage: number;
   defense_stage: number;
+  /** Non-zero stages the engine did not apply, and why (#91). */
+  ignored_stages: { side: "attacker" | "defender"; stat: StageStat; stage: number; ignored_by: "critical-hit" | "unaware" }[];
+  /** Whose stat the attack uses (#91): the attacker's Atk / SpA, the defender's Atk for Foul Play, the attacker's Def for
+   * Body Press. */
+  attack_stat_used: { side: "attacker" | "defender"; stat: StageStat };
   /** The power the engine used (after Facade and the base-power modifiers; the first hit's for a multi-hit move). */
   power: number;
   /** Multi-hit moves (#94): hits used, the move's [fewest, most], each hit's 16 rolls and power. `rolls` is the sum of
@@ -152,6 +165,33 @@ export function movesFor(master: CalcMaster, form: CalcForm, versionGroup: strin
   return { moves: master.moves.filter((mv) => ids.has(mv.id)).sort(byName), fromLearnset: true };
 }
 
+/** "Low-Kick (Fighting, variable power, physical)": a move as the move pickers list it. */
+export function moveLabel(m: CalcMove): string {
+  return `${displayName(m.name)} (${displayName(m.type)}, ${m.power ?? "variable power"}, ${m.damage_class})`;
+}
+
+/** The master data without the moves that have no base power (#103), from `moves` and every learnset: the damage
+ * calculator's move list (the engine refuses them). */
+export function calculableMaster(master: CalcMaster): CalcMaster {
+  const keep = new Set(master.moves.filter((m) => m.power !== null).map((m) => m.id));
+  return {
+    ...master,
+    moves: master.moves.filter((m) => keep.has(m.id)),
+    forms: master.forms.map((f) => ({
+      ...f,
+      learnsets: Object.fromEntries(Object.entries(f.learnsets).map(([g, ls]) => [g, { ...ls, moves: ls.moves.filter((id) => keep.has(id)) }])),
+    })),
+  };
+}
+
+/** The note for a team member brought to the calculator with moves that have no base power (`master`: the full
+ * data, before calculableMaster); "" when it has none. */
+export function uncalculableNote(master: CalcMaster, moveIds: number[]): string {
+  const ids = new Set(moveIds);
+  const names = master.moves.filter((m) => m.power === null && ids.has(m.id)).map((m) => displayName(m.name));
+  return names.length ? `${names.join(", ")}: no fixed base power, not computed by the calculator: left out.` : "";
+}
+
 /** Where the moves listed for `form` in `versionGroup` come from, when not from its own learnset in that game (BR-05:
  * a borrowed or fallback learnset is never shown silently); "" when they do. */
 export function learnsetNote(master: CalcMaster, form: CalcForm, versionGroup: string): string {
@@ -190,10 +230,11 @@ export function facadeSide(master: CalcMaster, s: SideInput) {
 }
 
 /** Battle conditions the page asks for: `multiple_targets`, a spread move hitting more than one target (×0.75, #60);
- * `critical_hit`, the hit is critical (×1.5, #61; sent with the move); `weather`, sun or rain (#62);
+ * `critical_hit`, the hit is critical (×1.5, #61; sent with the move); `weather`, sun or rain (#62), snow or sand (#96);
  * `attacker_burned`, the attacker is burned (#63; sent with the attacker); `attacker_tera`, the attacker's Tera type
  * (#64; STAB only, sent with the attacker; null: not Terastallized); `attacker_stages` / `defender_stages`, stat stages
- * -6..+6 on the attacker's Atk / SpA and the defender's Def / SpD (#65; the move's category picks which one is used);
+ * -6..+6 on the attacker's Atk / SpA / Def and the defender's Def / SpD / Atk (#65; the move's category picks which one
+ * is used; Body Press uses the attacker's Def, Foul Play the defender's Atk, #91);
  * `defender_screens`, Reflect / Light Screen / Aurora Veil on the defender's side (#86); `doubles`, more than one Pokémon
  * per side (screens ×0.67, ×0.5 in singles). */
 export interface CalcField {
@@ -202,8 +243,8 @@ export interface CalcField {
   weather: CalcWeather;
   attacker_burned: boolean;
   attacker_tera: CalcTeraType | null;
-  attacker_stages: { atk: number; spatk: number };
-  defender_stages: { def: number; spdef: number };
+  attacker_stages: { atk: number; spatk: number; def: number };
+  defender_stages: { def: number; spdef: number; atk: number };
   defender_screens: CalcScreen[];
   doubles: boolean;
   /** Hits of a multi-hit move (#94; sent with the move); null / missing: the engine's default for the move. */
@@ -217,19 +258,51 @@ export type CalcScreen = (typeof CALC_SCREENS)[number];
 /** Stat stages the page offers: -6..+6. */
 export const CALC_STAGES = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6] as const;
 
+/** The stats a stage acts on in the damage engine. */
+export type StageStat = "atk" | "def" | "spatk" | "spdef";
+const STAGE_STAT_LABEL: Record<StageStat, string> = { atk: "Atk", def: "Def", spatk: "SpA", spdef: "SpD" };
+
+/** A stage as shown: "+2", "0", "-1". */
+export const stageLabel = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+/** The result's stage line (#65, #91): the stat the attack uses when it is not the attacker's own Atk / SpA (Foul Play,
+ * Body Press), the stages applied, then each stage a critical hit or Unaware ignored, with the reason. */
+export function stagesLabel(r: Pick<CalcResult, "attack_stage" | "defense_stage" | "ignored_stages" | "attack_stat_used" | "category">): string {
+  const physical = r.category === "physical";
+  const used = r.attack_stat_used;
+  const parts: string[] = [];
+  if (used.side !== "attacker" || used.stat !== (physical ? "atk" : "spatk")) {
+    parts.push(`uses the ${used.side}'s ${STAGE_STAT_LABEL[used.stat]}`);
+  }
+  if (r.attack_stage !== 0) parts.push(`${used.side} ${STAGE_STAT_LABEL[used.stat]} ${stageLabel(r.attack_stage)}`);
+  if (r.defense_stage !== 0) parts.push(`defender ${physical ? "Def" : "SpD"} ${stageLabel(r.defense_stage)}`);
+  for (const s of r.ignored_stages) {
+    parts.push(`${s.side} ${STAGE_STAT_LABEL[s.stat]} ${stageLabel(s.stage)} ignored (${s.ignored_by === "unaware" ? "Unaware" : "critical hit"})`);
+  }
+  return parts.map((p) => ` · ${p}`).join("");
+}
+
 /** Tera types the damage façade accepts: the 18 types (Stellar is not modelled in damage). */
 export const CALC_TERA_TYPES = ["bug", "dark", "dragon", "electric", "fairy", "fighting", "fire", "flying", "ghost",
   "grass", "ground", "ice", "normal", "poison", "psychic", "rock", "steel", "water"] as const;
 export type CalcTeraType = (typeof CALC_TERA_TYPES)[number];
 
-/** Weather the façade models: sun / rain change Fire and Water moves (×1.5 / ×0.5); null is none. */
-export type CalcWeather = "sun" | "rain" | null;
+/** Weather the façade models: sun / rain change Fire and Water moves (×1.5 / ×0.5); snow / sand boost an Ice-type
+ * defender's Def / a Rock-type defender's SpD (×1.5, #96); null is none. */
+export type CalcWeather = "sun" | "rain" | "snow" | "sand" | null;
+
+/** The weather's defence boost of a result (#96, snow / sand): " · weather: defender Def ×1.5" (the stat the move's
+ * category uses), "" when it did not act. */
+export function weatherDefenseLabel(r: Pick<CalcResult, "weather_defense_modifier" | "category">): string {
+  if (r.weather_defense_modifier === 1) return "";
+  return ` · weather: defender ${r.category === "physical" ? "Def" : "SpD"} ×${r.weather_defense_modifier}`;
+}
 
 /** The JSON request of calc_facade.calculate. `items`: each side's held item ("" = none; the engine acts on the
  * items it models only, #66). */
 export function buildRequest(master: CalcMaster, attacker: SideInput, defender: SideInput, move: CalcMove,
   field: CalcField = { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null,
-    attacker_stages: { atk: 0, spatk: 0 }, defender_stages: { def: 0, spdef: 0 }, defender_screens: [], doubles: true },
+    attacker_stages: { atk: 0, spatk: 0, def: 0 }, defender_stages: { def: 0, spdef: 0, atk: 0 }, defender_screens: [], doubles: true },
   items: { attacker: string; defender: string } = { attacker: "", defender: "" }) {
   return { attacker: { ...facadeSide(master, attacker), burned: field.attacker_burned,
     tera_type: field.attacker_tera, boosts: { ...field.attacker_stages }, item: items.attacker },

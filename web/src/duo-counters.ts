@@ -1,6 +1,6 @@
 // Duo counters (#69): the pre-computed dataset of python.analytics.export_duo_counters. The ranking is done by the
 // export (python.recommendation.duo_scorer, frozen weights); the page only selects, displays and tallies.
-import { isObject, DataError, type FetchJson } from "./data";
+import { isObject, DataError, title, type FetchJson } from "./data";
 
 export interface DuoForm { species_id: number; poke_id: number | null; label: string }
 export interface DuoCounter extends DuoForm {
@@ -13,7 +13,13 @@ export interface DuoCounter extends DuoForm {
   score: number;
   type_value: number | null;
 }
-export interface TypeOnly extends DuoForm { type_value: number | null }
+export interface TypeOnly extends DuoForm {
+  type_value: number | null;          // duo type matchup with the base typing (the ranking value)
+  tera_type?: string | null;          // #104: its species' most used Tera type (all players, n >= 100), or the one the game
+                                      // fixes (Ogerpon's masks, Terapagos); absent in files exported before #104
+  tera_n?: number | null;             // Tera events behind tera_type; null when the game fixes it
+  type_value_tera?: number | null;    // the type matchup with the candidate Terastallized into it (shown, never ranked)
+}
 export interface Duo { a: DuoForm; b: DuoForm; duo_battles: number; counters: DuoCounter[]; type_only: TypeOnly[] }
 export interface DuoCounterFile {
   regulation: string;
@@ -54,6 +60,21 @@ export async function loadDuoCounters(index: DuoIndex, regulation: string, band:
     throw new DataError("invalid", `${entry.path} is not the duo counter file of ${regulation} / ${band}`);
   }
   return data as unknown as DuoCounterFile;
+}
+
+const signed2 = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`;
+/** The type matchup of a type-only form: the base value it is ranked by, then the value with its Tera type (#104). */
+export function typeMatchupText(form: TypeOnly): string {
+  if (form.type_value === null) return "form not in the game data";
+  const base = `${signed2(form.type_value)} with its base typing`;
+  if (form.tera_type === undefined) return `${base}; Tera not in this export`;
+  if (!form.tera_type || form.type_value_tera === null || form.type_value_tera === undefined) {
+    return `${base}; no Tera type with n ≥ 100`;
+  }
+  const source = form.tera_n === null || form.tera_n === undefined ? "its only possible Tera type (game rule)"
+    : `its species' most used Tera type (n = ${form.tera_n.toLocaleString("en-US")} Tera events, all players)`;
+  return `${base}; ${signed2(form.type_value_tera)} Terastallized into ${source}, ${title(form.tera_type)}` +
+    (form.tera_type === "stellar" ? " (keeps its types)" : "");
 }
 
 export type TopEntry = { kind: "showdown"; counter: DuoCounter } | { kind: "type"; form: TypeOnly };

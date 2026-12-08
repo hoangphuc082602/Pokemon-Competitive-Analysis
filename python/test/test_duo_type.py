@@ -7,12 +7,15 @@ from python.recommendation.team_gaps import Mechanics
 CHART = [["fire", "grass", 2.0], ["fire", "water", 0.5], ["fire", "fire", 0.5],
          ["water", "fire", 2.0], ["water", "water", 0.5], ["water", "grass", 0.5],
          ["grass", "water", 2.0], ["grass", "grass", 0.5], ["grass", "fire", 0.5],
-         ["electric", "water", 2.0], ["electric", "ground", 0.0], ["normal", "ghost", 0.0]]
+         ["electric", "water", 2.0], ["electric", "ground", 0.0], ["normal", "ghost", 0.0],
+         ["ghost", "ghost", 2.0], ["ghost", "normal", 0.0], ["fighting", "normal", 2.0]]
 MOVES = [{"id": 1, "name": "tackle", "type": "normal", "power": 40, "damage_class": "physical"},
          {"id": 2, "name": "surf", "type": "water", "power": 90, "damage_class": "special"},
          {"id": 3, "name": "flamethrower", "type": "fire", "power": 90, "damage_class": "special"},
          {"id": 4, "name": "u-turn", "type": "bug", "power": 70, "damage_class": "physical"},
-         {"id": 5, "name": "thunderbolt", "type": "electric", "power": 90, "damage_class": "special"}]
+         {"id": 5, "name": "thunderbolt", "type": "electric", "power": 90, "damage_class": "special"},
+         {"id": 6, "name": "night-shade", "type": "ghost", "power": None, "damage_class": "special", "fixed_damage": True},
+         {"id": 7, "name": "low-kick", "type": "fighting", "power": None, "damage_class": "physical", "fixed_damage": False}]
 
 
 def _form(pid, types, abilities=()):
@@ -116,3 +119,69 @@ def test_ability_slug():
 def test_move_slug():
     assert [move_slug(n) for n in ("U-turn", "Sludge Bomb", "King's Shield", "Mr. Move")] == \
         ["u-turn", "sludge-bomb", "kings-shield", "mr-move"]
+
+
+def test_moves_without_a_base_power_are_mapped_from_the_common_set():
+    """#103: Low Kick (weight-based power) and Night Shade (level-based damage) are in calc_master with power null."""
+    f = fighter_from_set(MECH, 6, None, {"moves": [{"name": "Low Kick"}, {"name": "Night Shade"}]})
+    assert f.moves == (7, 6)
+
+
+def test_a_variable_power_move_keeps_its_type_effectiveness():
+    r = duo_type_matchup(MECH, fighter(1, None, "", [7]), [fighter(6, None), fighter(2, None)])
+    assert r.hits[0].multiplier == 2.0                         # Low Kick x2 on Normal
+    assert r.stab_only == [6, 2]
+
+
+def test_a_fixed_damage_move_is_neutral_unless_the_target_is_immune():
+    """Night Shade deals the user's level whatever the typing: x1 on Ghost (not x2), x0 on Normal."""
+    r = duo_type_matchup(MECH, fighter(1, None, "", [6]), [fighter(5, None), fighter(6, None)])
+    assert [(h.move, h.multiplier) for h in r.hits] == [("night-shade", 1.0), ("night-shade", 0.0)]
+
+
+# --- Tera (#104) ----------------------------------------------------------------------------------------------------
+def test_fighter_from_set_takes_the_most_used_tera_type():
+    s = {"tera_types": [{"name": "Grass", "n": 600, "share": 0.6}, {"name": "Fire", "n": 400, "share": 0.4}]}
+    assert fighter_from_set(MECH, 1, None, s).tera == "grass"
+    assert fighter_from_set(MECH, 1, None, {}).tera == "" and fighter(1, None).tera == ""
+
+
+def test_with_tera_the_candidate_defends_with_its_tera_type_only():
+    c = fighter(1, None, "", [2], tera="Grass")                       # water, Surf, Tera Grass
+    duo = [fighter(2, None, "", [3]), fighter(2, None, "", [3])]       # fire, Flamethrower
+    base, tera = duo_type_matchup(MECH, c, duo), duo_type_matchup(MECH, c, duo, tera=True)
+    assert base.tera is None and base.value == pytest.approx(0.5)      # opt-in: the Tera type is ignored by default
+    assert tera.tera == "grass"
+    assert [t.multiplier for t in tera.threats] == [2.0, 2.0]          # Flamethrower x2 on Grass, no longer x0.5 on Water
+    assert tera.offense == pytest.approx(0.5)                          # Surf x2: Tera does not change a type multiplier
+    assert tera.defense == pytest.approx(-0.5) and tera.value == pytest.approx(0.0)
+
+
+def test_tera_keeps_the_ability_and_stellar_keeps_the_base_types():
+    duo = [fighter(2, None, "", [3]), fighter(1, None, "", [2])]       # Flamethrower, Surf
+    ff = duo_type_matchup(MECH, fighter(7, None, "Flash Fire", [3], tera="Water"), duo, tera=True)
+    assert [t.multiplier for t in ff.threats] == [0.0, 0.5]            # Flash Fire still blocks Fire; Surf x0.5 on Tera Water
+    c = fighter(1, None, "", [2], tera="Stellar")
+    stellar, base = duo_type_matchup(MECH, c, duo, tera=True), duo_type_matchup(MECH, c, duo)
+    assert stellar.tera == "stellar" and stellar.value == base.value
+
+
+def test_tera_without_a_tera_type_is_the_base_value_and_the_duo_never_terastallizes():
+    duo = [fighter(3, None, "", [3], tera="Water"), fighter(2, None, "", [3], tera="Grass")]
+    c = fighter(1, None, "", [2])
+    r, base = duo_type_matchup(MECH, c, duo, tera=True), duo_type_matchup(MECH, c, duo)
+    assert r.tera is None and r.value == base.value
+    assert [h.multiplier for h in r.hits] == [0.5, 2.0]                # Surf on base Grass and base Fire
+
+
+def test_a_form_with_a_fixed_tera_type_ignores_the_species_common_set():
+    """Ogerpon's masks Terastallize only into their own type, Terapagos only into Stellar: a game rule, so no n."""
+    mech = Mechanics({"forms": [{**_form(10273, ["grass", "water"]), "form": "ogerpon-wellspring-mask"},
+                                {**_form(1024, ["normal"]), "form": "terapagos"}],
+                      "moves": MOVES, "type_chart": CHART, "regulations": []})
+    s = {"tera_types": [{"name": "Grass", "n": 900, "share": 0.9}]}
+    w = fighter_from_set(mech, 1017, 10273, s)
+    assert (w.tera, w.tera_n) == ("water", None)
+    assert fighter_from_set(mech, 1024, None, {}).tera == "stellar"
+    other = fighter_from_set(MECH, 1, None, s)
+    assert (other.tera, other.tera_n) == ("grass", 900)                # observed: the Tera events behind the type

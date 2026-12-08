@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   buildRequest,
+  calculableMaster,
+  uncalculableNote,
   CalcDataError,
   defaultSide,
   displayName,
   hitsLabel,
+  weatherDefenseLabel,
+  stagesLabel,
   koLabel,
   learnsetNote,
   movesFor,
+  moveLabel,
   parseCalcMaster,
   spreadError,
   type CalcMaster,
@@ -16,7 +21,7 @@ import {
 
 const stats = (v: number) => ({ hp: v, atk: v, def: v, spatk: v, spdef: v, spe: v });
 const MASTER: CalcMaster = {
-  schema_version: 3,
+  schema_version: 4,
   level: 50,
   regulations: [
     { id: "gen9championsvgc2026regm-a", label: "Champions Reg M-A 2026", version_group: "champions", forms: [6, 10034] },
@@ -38,9 +43,9 @@ const MASTER: CalcMaster = {
   ],
   skipped: [],
   moves: [
-    { id: 247, name: "shadow-ball", type: "ghost", power: 80, damage_class: "special" },
-    { id: 53, name: "flamethrower", type: "fire", power: 90, damage_class: "special" },
-    { id: 394, name: "flare-blitz", type: "fire", power: 120, damage_class: "physical" },
+    { id: 247, name: "shadow-ball", type: "ghost", power: 80, damage_class: "special", fixed_damage: false },
+    { id: 53, name: "flamethrower", type: "fire", power: 90, damage_class: "special", fixed_damage: false },
+    { id: 394, name: "flare-blitz", type: "fire", power: 120, damage_class: "physical", fixed_damage: false },
   ],
   natures: [
     { name: "hardy", increased: null, decreased: null },
@@ -56,6 +61,7 @@ describe("parseCalcMaster", () => {
   });
   it("refuses another schema version or a missing list", () => {
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 1 })).toThrow(CalcDataError);
+    expect(() => parseCalcMaster({ ...MASTER, schema_version: 3 })).toThrow(CalcDataError);   // before #103
     expect(() => parseCalcMaster({ ...MASTER, items: undefined })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, forms: undefined })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, regulations: [] })).toThrow(/regulation/);
@@ -85,6 +91,33 @@ describe("movesFor", () => {
   });
   it("treats a game missing from the form's learnsets as no learnset", () => {
     expect(movesFor(MASTER, charizard, "sword-shield").fromLearnset).toBe(false);
+  });
+});
+
+describe("moves without a base power (#103)", () => {
+  const lowKick = { id: 67, name: "low-kick", type: "fighting", power: null, damage_class: "physical", fixed_damage: false } as const;
+  const nightShade = { id: 101, name: "night-shade", type: "ghost", power: null, damage_class: "special", fixed_damage: true } as const;
+  const withThem: CalcMaster = {
+    ...MASTER, moves: [...MASTER.moves, lowKick, nightShade],
+    forms: MASTER.forms.map((f) => f.poke_id !== 6 ? f : {
+      ...f, learnsets: { ...f.learnsets, "scarlet-violet": { ...f.learnsets["scarlet-violet"], moves: [53, 67, 101] } } }),
+  };
+  it("are listed for the team builder with their type", () => {
+    expect(names(movesFor(withThem, withThem.forms[0], "scarlet-violet"))).toEqual(["flamethrower", "low-kick", "night-shade"]);
+    expect(moveLabel(lowKick)).toBe("Low-Kick (Fighting, variable power, physical)");
+    expect(moveLabel(MASTER.moves[1])).toBe("Flamethrower (Fire, 90, special)");
+  });
+  it("are left out of the calculator's moves and learnsets, which the engine cannot compute", () => {
+    const calc = calculableMaster(withThem);
+    expect(calc.moves.map((m) => m.name)).toEqual(["shadow-ball", "flamethrower", "flare-blitz"]);
+    expect(calc.forms[0].learnsets["scarlet-violet"].moves).toEqual([53]);
+    expect(calc.forms[0].learnsets.champions).toEqual(withThem.forms[0].learnsets.champions);
+    expect(withThem.forms[0].learnsets["scarlet-violet"].moves).toEqual([53, 67, 101]);   // input unchanged
+  });
+  it("are named when a team member brought to the calculator holds them", () => {
+    expect(uncalculableNote(withThem, [53, 67, 101])).toBe(
+      "Low-Kick, Night-Shade: no fixed base power, not computed by the calculator: left out.");
+    expect(uncalculableNote(withThem, [53, 999])).toBe("");
   });
 });
 
@@ -127,7 +160,7 @@ describe("spreadError", () => {
   });
 });
 
-const NO_STAGES = { attacker_stages: { atk: 0, spatk: 0 }, defender_stages: { def: 0, spdef: 0 } };
+const NO_STAGES = { attacker_stages: { atk: 0, spatk: 0, def: 0 }, defender_stages: { def: 0, spdef: 0, atk: 0 } };
 const NO_SCREENS = { defender_screens: [], doubles: true };
 
 describe("buildRequest", () => {
@@ -137,9 +170,9 @@ describe("buildRequest", () => {
     expect(req).toEqual({
       attacker: { types: ["fire", "flying"], ability: "blaze", base_stats: stats(80),
         nature: { increased: "spatk", decreased: "atk" }, evs: { ...stats(0), spatk: 252 }, ivs: stats(31), burned: false,
-        tera_type: null, boosts: { atk: 0, spatk: 0 }, item: "" },
+        tera_type: null, boosts: { atk: 0, spatk: 0, def: 0 }, item: "" },
       defender: { types: ["psychic", "ghost"], ability: "unnerve", base_stats: stats(100),
-        nature: { increased: null, decreased: null }, evs: stats(0), ivs: stats(31), boosts: { def: 0, spdef: 0 }, item: "" },
+        nature: { increased: null, decreased: null }, evs: stats(0), ivs: stats(31), boosts: { def: 0, spdef: 0, atk: 0 }, item: "" },
       move: { name: "flamethrower", type: "fire", power: 90, damage_class: "special", critical_hit: false },
       type_chart: [["fire", "grass", 2]],
       field: { multiple_targets: false, weather: null, defender_screens: [], doubles: true },
@@ -159,8 +192,8 @@ describe("buildRequest", () => {
     expect(req.field).toEqual({ multiple_targets: false, weather: null, defender_screens: [], doubles: true });
   });
 
-  it("sends the weather picked (#62)", () => {
-    for (const weather of ["sun", "rain"] as const) {
+  it("sends the weather picked (#62, #96)", () => {
+    for (const weather of ["sun", "rain", "snow", "sand"] as const) {
       const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
         { multiple_targets: false, critical_hit: false, weather, attacker_burned: false, attacker_tera: null, ...NO_STAGES, ...NO_SCREENS });
       expect(req.field).toEqual({ multiple_targets: false, weather, defender_screens: [], doubles: true });
@@ -183,12 +216,12 @@ describe("buildRequest", () => {
     expect(req.defender).not.toHaveProperty("tera_type");
   });
 
-  it("sends the attacker's Atk / SpA and the defender's Def / SpD stages (#65)", () => {
+  it("sends the attacker's Atk / SpA / Def and the defender's Def / SpD / Atk stages (#65, #91: Body Press, Foul Play)", () => {
     const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
       { multiple_targets: false, critical_hit: false, weather: null, attacker_burned: false, attacker_tera: null,
-        attacker_stages: { atk: -1, spatk: 2 }, defender_stages: { def: 6, spdef: -6 }, ...NO_SCREENS });
-    expect(req.attacker.boosts).toEqual({ atk: -1, spatk: 2 });
-    expect(req.defender.boosts).toEqual({ def: 6, spdef: -6 });
+        attacker_stages: { atk: -1, spatk: 2, def: 3 }, defender_stages: { def: 6, spdef: -6, atk: -2 }, ...NO_SCREENS });
+    expect(req.attacker.boosts).toEqual({ atk: -1, spatk: 2, def: 3 });
+    expect(req.defender.boosts).toEqual({ def: 6, spdef: -6, atk: -2 });
   });
 
   it("sends the screens on the defender's side and the battle format (#86)", () => {
@@ -229,11 +262,43 @@ describe("hitsLabel", () => {
   });
 });
 
+describe("weatherDefenseLabel", () => {
+  it("names the defence stat the weather boosted, nothing when it did not act (#96)", () => {
+    expect(weatherDefenseLabel({ weather_defense_modifier: 1.5, category: "physical" })).toBe(" · weather: defender Def ×1.5");
+    expect(weatherDefenseLabel({ weather_defense_modifier: 1.5, category: "special" })).toBe(" · weather: defender SpD ×1.5");
+    expect(weatherDefenseLabel({ weather_defense_modifier: 1, category: "physical" })).toBe("");
+    expect(weatherDefenseLabel({ weather_defense_modifier: 1, category: "special" })).toBe("");
+  });
+});
+
+describe("stagesLabel", () => {
+  const r = (over: Partial<Parameters<typeof stagesLabel>[0]> = {}): Parameters<typeof stagesLabel>[0] => ({
+    attack_stage: 0, defense_stage: 0, ignored_stages: [], attack_stat_used: { side: "attacker", stat: "atk" },
+    category: "physical", ...over });
+  it("names the stages applied with the stat of the move's category (#65)", () => {
+    expect(stagesLabel(r())).toBe("");
+    expect(stagesLabel(r({ attack_stage: 2, defense_stage: -1 }))).toBe(" · attacker Atk +2 · defender Def -1");
+    expect(stagesLabel(r({ category: "special", attack_stage: -1, defense_stage: 1,
+      attack_stat_used: { side: "attacker", stat: "spatk" } }))).toBe(" · attacker SpA -1 · defender SpD +1");
+  });
+  it("says which stat Foul Play / Body Press use and whose stage it is (#91)", () => {
+    expect(stagesLabel(r({ attack_stat_used: { side: "defender", stat: "atk" }, attack_stage: 2 })))
+      .toBe(" · uses the defender's Atk · defender Atk +2");
+    expect(stagesLabel(r({ attack_stat_used: { side: "attacker", stat: "def" } }))).toBe(" · uses the attacker's Def");
+  });
+  it("names a stage a critical hit or Unaware ignored, never hides it (#91)", () => {
+    expect(stagesLabel(r({ ignored_stages: [{ side: "attacker", stat: "atk", stage: -1, ignored_by: "critical-hit" }] })))
+      .toBe(" · attacker Atk -1 ignored (critical hit)");
+    expect(stagesLabel(r({ defense_stage: -1, ignored_stages: [{ side: "attacker", stat: "atk", stage: 2, ignored_by: "unaware" }] })))
+      .toBe(" · defender Def -1 · attacker Atk +2 ignored (Unaware)");
+  });
+});
+
 describe("koLabel", () => {
   const r = (ohko: number, two: number, max = 100, sash = 0): CalcResult => ({
     hits: 1, hit_range: [1, 1], hit_rolls: [], hit_powers: [90],
     attacker_stats: stats(1), defender_stats: stats(1), min_damage: 85, max_damage: max, rolls: [], min_percent: 0,
-    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, focus_sash_chance: sash, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, burn_modifier: 1, guts_modifier: 1, attack_stage: 0, defense_stage: 0, power: 90, power_modifiers: [], final_modifiers: [], type_modifier: 1, stab: 1, category: "special",
+    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, focus_sash_chance: sash, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, weather_defense_modifier: 1, burn_modifier: 1, guts_modifier: 1, attack_stage: 0, defense_stage: 0, ignored_stages: [], attack_stat_used: { side: "attacker", stat: "spatk" }, power: 90, power_modifiers: [], final_modifiers: [], type_modifier: 1, stab: 1, category: "special",
   });
   it("names the best KO the 16 rolls reach", () => {
     expect(koLabel(r(100, 100))).toBe("Guaranteed OHKO");

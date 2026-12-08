@@ -133,6 +133,19 @@ class TypeValues:
             out[m] = self._values[key]
         return out
 
+    def tera(self, reg: str, duo: tuple, candidates: Sequence) -> dict:
+        """member -> (Tera type, duo_type value with the candidate Terastallized, Tera events behind the type or None
+        when the game fixes it), for the candidates with a Tera type (#104); the ranking keeps the base values (of)."""
+        out = {}
+        pair = [self.fighter(reg, duo[0]), self.fighter(reg, duo[1])]
+        for m in candidates:
+            f = self.fighter(reg, m)
+            if f.tera:
+                r = duo_type_matchup(self.mechanics, f, pair, tera=True)
+                if r.tera is not None and r.value is not None:
+                    out[m] = (r.tera, r.value, f.tera_n)
+        return out
+
 
 # --- queries --------------------------------------------------------------------------------------------------------
 def build_queries(events: pd.DataFrame, teams: pd.DataFrame, won: pd.Series, top: Mapping, split: str) -> pd.DataFrame:
@@ -338,16 +351,22 @@ def load_duo_weights(path: Path) -> dict:
 
 # --- end to end -----------------------------------------------------------------------------------------------------
 def common_sets(agg: Path, regulations: Sequence[str]) -> dict:
-    """regulation -> species_id -> common set (#58, band 'all'); {} when pokemon_set_stats was not built."""
-    from python.analytics.export_web import set_info, set_table
+    """regulation -> species_id -> common set (#58, band 'all', Tera types included: #104); {} when pokemon_set_stats
+    was not built."""
+    from python.analytics.export_web import set_info, set_table, tera_tables
     sets = set_table(agg)
     if sets is None:
         print(f"note: no pokemon_set_stats in {agg}: every Pokémon uses its types as STAB moves")
         return {}
+    tera = tera_tables(agg)
+    if tera is None:
+        print(f"note: no pokemon_tera_summary in {agg}: no Tera type in the type matchup")
     out = {}
     for reg in regulations:
-        ids = sets.loc[sets["regulation"] == reg, "species_id"].unique()
-        out[reg] = {int(s): v for s, v in set_info(sets, None, reg, "all", ids).items()}
+        ids = set(sets.loc[sets["regulation"] == reg, "species_id"])
+        if tera is not None:
+            ids |= set(tera[0].loc[tera[0]["regulation"] == reg, "species_id"])
+        out[reg] = {int(s): v for s, v in set_info(sets, tera, reg, "all", ids).items()}
     return out
 
 

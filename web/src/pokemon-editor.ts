@@ -2,7 +2,7 @@
 // (calc-page.ts: attacker with one move, defender with none) and the team builder (team-panel.ts: four moves, item).
 // DOM only; the rules (spread limits, learnsets) are in calc.ts.
 import {
-  defaultSide, defaultVersionGroup, displayName, learnsetNote, movesFor, STATS, type CalcForm, type CalcMaster, type SideInput,
+  defaultSide, defaultVersionGroup, displayName, learnsetNote, moveLabel, movesFor, STATS, type CalcForm, type CalcMaster, type SideInput,
   type Stats,
 } from "./calc";
 
@@ -104,8 +104,7 @@ export function createPokemonEditor(root: HTMLElement, master: CalcMaster, opts:
       : `Abilities: ${from ? displayName(from.form) : f.species}'s (the game data has none for this form).`;
     if (opts.moveSlots === 0) return;
     const { moves } = movesFor(master, f, versionGroup);
-    const items: [string, string][] = moves.map((m) =>
-      [String(m.id), `${displayName(m.name)} (${displayName(m.type)}, ${m.power}, ${m.damage_class})`]);
+    const items: [string, string][] = moves.map((m) => [String(m.id), moveLabel(m)]);
     for (const sel of moveSelects) options(sel, optional ? [["", "—"], ...items] : items, sel.value);
     moveNote.textContent = learnsetNote(master, f, versionGroup);
   };

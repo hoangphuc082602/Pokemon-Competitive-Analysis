@@ -19,7 +19,10 @@ BASE = {"garchomp": (["dragon", "ground"], [108, 130, 95, 80, 85, 102]),
         "amoonguss": (["grass", "poison"], [114, 85, 70, 85, 80, 30]),
         "pelipper": (["water", "flying"], [60, 50, 100, 95, 70, 65]),
         "conkeldurr": (["fighting"], [105, 140, 95, 55, 65, 45]),
-        "porygon-z": (["normal"], [85, 80, 70, 135, 75, 90])}
+        "porygon-z": (["normal"], [85, 80, 70, 135, 75, 90]),
+        "tyranitar": (["rock", "dark"], [100, 134, 110, 95, 100, 61]),
+        "baxcalibur": (["dragon", "ice"], [115, 145, 92, 75, 86, 87]),
+        "abomasnow": (["grass", "ice"], [90, 92, 75, 92, 85, 60])}
 TYPE_CHART = [["ground", "fire", 2.0], ["ground", "steel", 2.0], ["fairy", "dragon", 2.0], ["grass", "fire", 0.5],
               ["rock", "fire", 2.0], ["fire", "grass", 2.0], ["water", "fire", 2.0], ["fighting", "dark", 2.0]]
 
@@ -239,7 +242,7 @@ def test_a_critical_spread_move_in_sun_matches_the_reference():
     assert (out["spread_modifier"], out["weather_modifier"], out["crit_modifier"]) == (0.75, 1.5, 1.5)
 
 
-@pytest.mark.parametrize("value", ["Sun", "sand", "harsh-sunlight", 1, True])
+@pytest.mark.parametrize("value", ["Sun", "Sand", "hail", "harsh-sunlight", 1, True])
 def test_an_unknown_weather_is_refused(value):
     with pytest.raises(ValueError, match="weather"):
         run(INCINEROAR, AMOONGUSS, FLARE_BLITZ, field={"weather": value})
@@ -1008,3 +1011,254 @@ def test_a_non_integer_hit_count_is_refused(hits):
 
 def test_the_hit_count_one_is_accepted_for_a_single_hit_move():
     assert run94(GARCHOMP, HEATRAN, {**EARTHQUAKE, "hits": 1})["rolls"] == SINGLE_TARGET[0][4]
+
+
+# ---- Snow / sand (#96): Snow gives an Ice-type defender Def x1.5 (physical moves), Sand a Rock-type defender SpD x1.5
+# (special moves), on the defence stat after its stage, game rounding (an exact half rounds down); a critical hit keeps it.
+# Snow Warning / Sand Stream are not read: the weather is the caller's choice, as for Drought / Drizzle.
+# Reference: @smogon/calc 0.10.0, mechanics/gen789.ts calculateDefenseSMSSSV (pokeRound(defense * 3 / 2) after the
+# boost), Field({gameType: "Singles", weather: "Snow" | "Sand"}), the abilities of the sides not changing damage
+# (Tyranitar Unnerve, Baxcalibur Ice Body, Abomasnow Soundproof; computed 2026-12-08).
+CHART_96 = CHART_66 + [["fairy", "dark", 2.0], ["fire", "rock", 0.5], ["ground", "rock", 2.0], ["fire", "ice", 2.0]]
+TYRANITAR = side("tyranitar", "careful", hp=252, spdef=252)   # SpD 167 -> 250.5 -> 250 in sand
+BAXCALIBUR = side("baxcalibur", "hardy", hp=252)               # Def 112 -> 168 in snow
+ABOMASNOW = side("abomasnow", "hardy", hp=252)                 # Def 95 -> 142.5 -> 142 in snow
+
+
+def run96(attacker, defender, move, weather=None):
+    return run(attacker, defender, move, type_chart=CHART_96, field={"weather": weather})
+
+
+EQ_VS_BAX_SNOW = [67, 69, 69, 70, 72, 72, 73, 73, 75, 75, 76, 76, 78, 78, 79, 81]
+CRIT_EQ_VS_BAX_SNOW = [102, 103, 105, 106, 108, 108, 109, 111, 112, 114, 114, 115, 117, 118, 120, 121]
+SNOW_SAND = [
+    # id, attacker, defender, move, weather, weather defence modifier, reference rolls
+    ("sand: moonblast vs tyranitar", FLUTTER, TYRANITAR, MOONBLAST, "sand", 1.5,
+     [90, 90, 92, 92, 96, 96, 96, 98, 98, 98, 102, 102, 102, 104, 104, 108]),
+    ("sand: heat wave vs tyranitar", HEATRAN_ATK, TYRANITAR, HEAT_WAVE, "sand", 1.5,
+     [21, 22, 22, 22, 23, 23, 23, 24, 24, 24, 24, 24, 24, 25, 25, 26]),
+    ("sand: moonblast vs tyranitar +1 spdef", FLUTTER, boosted(TYRANITAR, spdef=1), MOONBLAST, "sand", 1.5,
+     [60, 60, 60, 62, 62, 62, 62, 66, 66, 66, 66, 68, 68, 68, 68, 72]),
+    ("snow: earthquake vs baxcalibur", GARCHOMP, BAXCALIBUR, EARTHQUAKE, "snow", 1.5, EQ_VS_BAX_SNOW),
+    ("snow: flare blitz vs abomasnow", INCINEROAR, ABOMASNOW, FLARE_BLITZ, "snow", 1.5,
+     [264, 264, 268, 268, 276, 276, 280, 280, 288, 288, 292, 292, 300, 300, 304, 312]),
+    # Def 109 -> 163.5 -> 163; rounding the half up (164) would give other rolls
+    ("snow: flare blitz vs abomasnow 108 def evs, 163.5 rounds down", INCINEROAR,
+     side("abomasnow", "hardy", hp=252, **{"def": 108}), FLARE_BLITZ, "snow", 1.5,
+     [232, 232, 240, 240, 240, 244, 244, 252, 252, 256, 256, 264, 264, 268, 268, 276]),
+    # stage first: Def 113 -> +2 226 -> snow 339; snow first would give 169 -> +2 338 (the rolls differ)
+    ("snow: after the stage, baxcalibur 4 def evs +2 def", GARCHOMP,
+     boosted(side("baxcalibur", "hardy", hp=252, **{"def": 4}), **{"def": 2}), EARTHQUAKE, "snow", 1.5,
+     [33, 34, 34, 34, 36, 36, 36, 36, 37, 37, 37, 37, 39, 39, 39, 40]),
+    ("snow: earthquake vs baxcalibur +1 def", GARCHOMP, boosted(BAXCALIBUR, **{"def": 1}), EARTHQUAKE, "snow", 1.5,
+     [45, 45, 46, 46, 48, 48, 48, 49, 49, 49, 51, 51, 51, 52, 52, 54]),
+    ("snow: a crit ignores +2 def, keeps snow", GARCHOMP, boosted(BAXCALIBUR, **{"def": 2}), crit(EARTHQUAKE), "snow",
+     1.5, CRIT_EQ_VS_BAX_SNOW),
+    ("snow: a crit keeps snow", GARCHOMP, BAXCALIBUR, crit(EARTHQUAKE), "snow", 1.5, CRIT_EQ_VS_BAX_SNOW),
+    # the other category, or a defender without the type: the same rolls as without weather (reference)
+    ("sand: a physical move vs tyranitar", GARCHOMP, TYRANITAR, EARTHQUAKE, "sand", 1,
+     [174, 176, 180, 180, 182, 186, 186, 188, 192, 192, 194, 198, 198, 200, 204, 206]),
+    ("sand: a special move vs garchomp", FLUTTER, GARCHOMP_DEF, MOONBLAST, "sand", 1, SINGLE_TARGET[1][4]),
+    ("snow: a special move vs baxcalibur", FLUTTER, BAXCALIBUR, MOONBLAST, "snow", 1,
+     [206, 210, 212, 216, 216, 218, 222, 224, 228, 230, 230, 234, 236, 240, 242, 246]),
+    ("snow: a physical move vs heatran", GARCHOMP, HEATRAN, EARTHQUAKE, "snow", 1, SINGLE_TARGET[0][4]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,weather,modifier,rolls", [c[1:] for c in SNOW_SAND],
+                         ids=[c[0] for c in SNOW_SAND])
+def test_snow_and_sand_defence_boosts_match_the_reference(attacker, defender, move, weather, modifier, rolls):
+    out = run96(attacker, defender, move, weather)
+    assert out["rolls"] == rolls
+    assert out["weather_defense_modifier"] == modifier
+    assert out["weather_modifier"] == 1          # snow / sand do not change the damage of any move type
+
+
+def test_without_weather_the_defence_is_not_boosted():
+    # reference: the same matchups without weather
+    cases = [(FLUTTER, TYRANITAR, MOONBLAST, [134, 134, 138, 138, 140, 140, 144, 144, 146, 146, 150, 150, 152, 152, 156, 158]),
+             (GARCHOMP, BAXCALIBUR, EARTHQUAKE, [102, 102, 103, 105, 106, 108, 108, 109, 111, 112, 114, 114, 115, 117, 118, 120]),
+             (INCINEROAR, ABOMASNOW, FLARE_BLITZ, [388, 396, 396, 400, 408, 412, 420, 420, 424, 432, 436, 436, 444, 448, 456, 460])]
+    for attacker, defender, move, rolls in cases:
+        for weather in (None, "sun", "rain"):
+            out = run96(attacker, defender, move, weather)
+            assert out["weather_defense_modifier"] == 1
+            if weather is None:
+                assert out["rolls"] == rolls
+
+
+def test_snow_is_the_plus_one_def_stage_for_an_even_def():
+    # Baxcalibur Def 112: snow 168 = +1 Def 168, the reference gives the same rolls
+    assert run96(GARCHOMP, boosted(BAXCALIBUR, **{"def": 1}), EARTHQUAKE)["rolls"] == EQ_VS_BAX_SNOW
+
+
+# ---- Move-flag abilities (#95): Tough Claws (contact x1.3, 5325 / 4096), Mega Launcher (pulse x1.5), Sharpness
+# (slicing x1.5, 6144 / 4096). Reference: @smogon/calc 0.10.0, doubles field, the same calculator's Gen 9 move data for
+# the flags (computed 2026-12-08). Its order: Technician / Mega Launcher / Sharpness, Fairy Aura, Tough Claws, -ate,
+# type-boosting item. The engine reads the flags from move["name"] (python/calculations/move_flags.py).
+GARCHOMP_SPECIAL = side("garchomp", "modest", spatk=252, spe=252)
+FLUTTER_DEF4 = side("flutter-mane", "hardy", hp=4)
+
+
+def ability(side_, name):
+    return {**side_, "ability": name}
+
+
+def named(name, type_, power, category):
+    return {"name": name, "type": type_, "power": power, "damage_class": category}
+
+
+DRAGON_CLAW_N = named("dragon-claw", "dragon", 80, "physical")
+LEAF_BLADE = named("leaf-blade", "grass", 90, "physical")
+WATER_PULSE = named("water-pulse", "water", 60, "special")
+MOVE_FLAG_ABILITIES = [
+    # id, attacker, defender, move, power, power modifiers, reference rolls
+    ("garchomp tough claws dragon claw vs garchomp", ability(GARCHOMP, "tough-claws"), GARCHOMP_DEF, DRAGON_CLAW_N, 104,
+     ["tough-claws"], [204, 206, 210, 212, 216, 216, 218, 222, 224, 228, 228, 230, 234, 236, 240, 242]),
+    ("garchomp tough claws earthquake vs heatran: no contact", ability(GARCHOMP, "tough-claws"), HEATRAN,
+     named("earthquake", "ground", 100, "physical"), 100, [], SINGLE_TARGET[0][4]),
+    ("garchomp tough claws dragon fang dragon claw vs garchomp: chained", holding(ability(GARCHOMP, "tough-claws"), "dragon-fang"),
+     GARCHOMP_DEF, DRAGON_CLAW_N, 125, ["tough-claws", "dragon-fang"],
+     [246, 248, 252, 254, 258, 260, 264, 266, 270, 272, 276, 278, 282, 284, 288, 290]),
+    ("flutter mane tough claws play rough vs xerneas: fairy aura before tough claws", ability(FLUTTER, "tough-claws"),
+     XERNEAS_DEF, named("play-rough", "fairy", 90, "physical"), 156, ["fairy-aura", "tough-claws"],
+     [51, 52, 52, 54, 54, 54, 55, 55, 57, 57, 57, 58, 58, 60, 60, 61]),
+    ("rillaboom tough claws leaf blade vs incineroar: contact and slicing", ability(RILLABOOM, "tough-claws"),
+     INCINEROAR_DEF, LEAF_BLADE, 117, ["tough-claws"], [52, 53, 54, 54, 54, 55, 56, 57, 57, 58, 58, 59, 60, 60, 61, 62]),
+    ("pelipper mega launcher water pulse vs heatran", ability(PELIPPER, "mega-launcher"), HEATRAN, WATER_PULSE, 90,
+     ["mega-launcher"], [96, 96, 98, 98, 98, 102, 102, 102, 104, 104, 108, 108, 108, 110, 110, 114]),
+    ("pelipper mega launcher hydro pump vs heatran: no pulse", ability(PELIPPER, "mega-launcher"), HEATRAN,
+     {**HYDRO_PUMP, "name": "hydro-pump"}, 110, [],
+     [116, 120, 120, 122, 122, 126, 126, 128, 128, 132, 132, 134, 134, 138, 138, 140]),
+    ("pelipper mega launcher mystic water water pulse vs heatran: chained", holding(ability(PELIPPER, "mega-launcher"), "mystic-water"),
+     HEATRAN, WATER_PULSE, 108, ["mega-launcher", "mystic-water"],
+     [116, 116, 120, 120, 120, 122, 122, 126, 126, 128, 128, 132, 132, 134, 134, 138]),
+    ("garchomp mega launcher dragon pulse vs garchomp", ability(GARCHOMP, "mega-launcher"), GARCHOMP_DEF,
+     named("dragon-pulse", "dragon", 85, "special"), 127, ["mega-launcher"],
+     [122, 126, 126, 128, 128, 132, 132, 134, 134, 138, 138, 140, 140, 144, 144, 146]),
+    ("rillaboom sharpness leaf blade vs incineroar", ability(RILLABOOM, "sharpness"), INCINEROAR_DEF, LEAF_BLADE, 135,
+     ["sharpness"], [60, 60, 61, 62, 63, 63, 64, 65, 66, 66, 67, 68, 69, 69, 70, 71]),
+    ("rillaboom sharpness wood hammer vs incineroar: no slicing", ability(RILLABOOM, "sharpness"), INCINEROAR_DEF,
+     {**WOOD_HAMMER, "name": "wood-hammer"}, 120, [], SINGLE_TARGET[2][4]),
+    ("garchomp sharpness tachyon cutter vs flutter mane: every hit, 2 hits", ability(GARCHOMP_SPECIAL, "sharpness"),
+     FLUTTER_DEF4, named("tachyon-cutter", "steel", 50, "special"), 75, ["sharpness"],
+     [108, 108, 108, 112, 112, 112, 116, 116, 116, 120, 120, 120, 124, 124, 124, 128]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,power,mods,rolls", [c[1:] for c in MOVE_FLAG_ABILITIES],
+                         ids=[c[0] for c in MOVE_FLAG_ABILITIES])
+def test_move_flag_abilities_match_the_reference(attacker, defender, move, power, mods, rolls):
+    out = run66(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["power"], out["power_modifiers"]) == (power, mods)
+
+
+def test_move_flags_are_read_from_the_display_name_too():
+    out = run66(ability(GARCHOMP, "tough-claws"), GARCHOMP_DEF, {**DRAGON_CLAW_N, "name": "Dragon Claw"})
+    assert out["power_modifiers"] == ["tough-claws"]
+
+
+def test_a_move_without_a_name_has_no_flags():
+    for name in ("tough-claws", "mega-launcher", "sharpness"):
+        out = run66(ability(RILLABOOM, name), INCINEROAR_DEF, {k: v for k, v in LEAF_BLADE.items() if k != "name"})
+        assert out["power_modifiers"] == []
+
+
+# ---- Stage-related abilities and moves (#91): Unaware, Foul Play, Body Press. Reference: @smogon/calc 0.10.0
+# (computed 2026-12-08), a singles field for Earthquake (a spread move in doubles), doubles for the others. Unaware on the
+# defender ignores the attack stage (Foul Play's too), on the attacker the defence stage; Mold Breaker ignores a
+# defender's Unaware; a critical hit decides first. Foul Play uses the target's Atk and Atk stage, Body Press the
+# attacker's Def and Def stage. Intimidate / Simple / Contrary are not modelled: the visitor gives the final stage.
+EQ_VS_HEATRAN = SINGLE_TARGET[0][4]
+EQ_VS_HEATRAN_PLUS_2 = [712, 724, 732, 744, 748, 756, 768, 772, 784, 792, 796, 808, 816, 828, 832, 844]
+FOUL_PLAY = named("foul-play", "dark", 95, "physical")
+BODY_PRESS = named("body-press", "fighting", 80, "physical")
+FOUL_PLAY_VS_GARCHOMP = [93, 94, 96, 97, 97, 99, 100, 102, 102, 103, 105, 106, 106, 108, 109, 111]
+BODY_PRESS_VS_INCINEROAR = [68, 68, 68, 70, 70, 72, 72, 72, 74, 74, 76, 76, 76, 78, 78, 80]
+UNAWARE_HEATRAN = ability(HEATRAN, "unaware")
+STAGE_EFFECTS = [
+    # id, attacker, defender, move, (attack stage, defence stage) applied, ignored stages, reference rolls
+    ("unaware defender ignores +2 atk", boosted(GARCHOMP, atk=2), UNAWARE_HEATRAN, EARTHQUAKE, (0, 0),
+     [{"side": "attacker", "stat": "atk", "stage": 2, "ignored_by": "unaware"}], EQ_VS_HEATRAN),
+    ("unaware defender ignores -1 atk", boosted(GARCHOMP, atk=-1), UNAWARE_HEATRAN, EARTHQUAKE, (0, 0),
+     [{"side": "attacker", "stat": "atk", "stage": -1, "ignored_by": "unaware"}], EQ_VS_HEATRAN),
+    ("unaware defender keeps its own +2 def", GARCHOMP, boosted(UNAWARE_HEATRAN, **{"def": 2}), EARTHQUAKE, (0, 2), [],
+     [180, 180, 184, 184, 192, 192, 192, 196, 196, 196, 204, 204, 204, 208, 208, 216]),
+    ("unaware attacker ignores +2 def", ability(GARCHOMP, "Unaware"), boosted(HEATRAN, **{"def": 2}), EARTHQUAKE, (0, 0),
+     [{"side": "defender", "stat": "def", "stage": 2, "ignored_by": "unaware"}], EQ_VS_HEATRAN),
+    ("unaware attacker ignores -2 def", ability(GARCHOMP, "unaware"), boosted(HEATRAN, **{"def": -2}), EARTHQUAKE,
+     (0, 0), [{"side": "defender", "stat": "def", "stage": -2, "ignored_by": "unaware"}], EQ_VS_HEATRAN),
+    ("unaware attacker keeps its own +2 atk", boosted(ability(GARCHOMP, "unaware"), atk=2), HEATRAN, EARTHQUAKE, (2, 0),
+     [], EQ_VS_HEATRAN_PLUS_2),
+    ("unaware defender, special: ignores +2 spatk", boosted(FLUTTER, spatk=2), ability(GARCHOMP_DEF, "unaware"),
+     MOONBLAST, (0, 0), [{"side": "attacker", "stat": "spatk", "stage": 2, "ignored_by": "unaware"}],
+     SINGLE_TARGET[1][4]),
+    ("unaware attacker, special: ignores +2 spdef", ability(FLUTTER, "unaware"), boosted(GARCHOMP_DEF, spdef=2),
+     MOONBLAST, (0, 0), [{"side": "defender", "stat": "spdef", "stage": 2, "ignored_by": "unaware"}],
+     SINGLE_TARGET[1][4]),
+    ("mold breaker ignores the defender's unaware", boosted(ability(GARCHOMP, "mold-breaker"), atk=2), UNAWARE_HEATRAN,
+     EARTHQUAKE, (2, 0), [], EQ_VS_HEATRAN_PLUS_2),
+    ("a defender's mold breaker does not stop the attacker's unaware", ability(GARCHOMP, "unaware"),
+     boosted(ability(HEATRAN, "mold-breaker"), **{"def": 2}), EARTHQUAKE, (0, 0),
+     [{"side": "defender", "stat": "def", "stage": 2, "ignored_by": "unaware"}], EQ_VS_HEATRAN),
+    ("a critical hit decides before unaware", boosted(GARCHOMP, atk=-1), UNAWARE_HEATRAN, crit(EARTHQUAKE), (0, 0),
+     [{"side": "attacker", "stat": "atk", "stage": -1, "ignored_by": "critical-hit"}],
+     EQ_VS_HEATRAN_PLUS_1),
+    ("a critical hit ignores the defender's +2 def", GARCHOMP, boosted(HEATRAN, **{"def": 2}), crit(EARTHQUAKE), (0, 0),
+     [{"side": "defender", "stat": "def", "stage": 2, "ignored_by": "critical-hit"}], EQ_VS_HEATRAN_PLUS_1),
+    # Foul Play: the target's Atk and its Atk stage; the user's own Atk stage is not read
+    ("foul play uses the target's atk", INCINEROAR, GARCHOMP, FOUL_PLAY, (0, 0), [], FOUL_PLAY_VS_GARCHOMP),
+    ("foul play ignores the user's +2 atk", boosted(INCINEROAR, atk=2), GARCHOMP, FOUL_PLAY, (0, 0), [],
+     FOUL_PLAY_VS_GARCHOMP),
+    ("foul play uses the target's +2 atk", INCINEROAR, boosted(GARCHOMP, atk=2), FOUL_PLAY, (2, 0), [],
+     [186, 189, 190, 193, 195, 198, 199, 202, 204, 207, 208, 211, 213, 216, 217, 220]),
+    ("foul play uses the target's -1 atk", INCINEROAR, boosted(GARCHOMP, atk=-1), FOUL_PLAY, (-1, 0), [],
+     [63, 64, 64, 66, 66, 67, 67, 69, 69, 70, 70, 72, 72, 73, 73, 75]),
+    ("foul play crit ignores the target's -1 atk", INCINEROAR, boosted(GARCHOMP, atk=-1), crit(FOUL_PLAY), (0, 0),
+     [{"side": "defender", "stat": "atk", "stage": -1, "ignored_by": "critical-hit"}],
+     [141, 142, 144, 145, 147, 148, 151, 153, 154, 156, 157, 159, 160, 162, 163, 166]),
+    ("foul play: an unaware target ignores its own +2 atk", INCINEROAR, boosted(ability(GARCHOMP, "unaware"), atk=2),
+     FOUL_PLAY, (0, 0), [{"side": "defender", "stat": "atk", "stage": 2, "ignored_by": "unaware"}],
+     FOUL_PLAY_VS_GARCHOMP),
+    ("foul play: a burned user is halved", burned(INCINEROAR), GARCHOMP, FOUL_PLAY, (0, 0), [],
+     [46, 47, 48, 48, 48, 49, 50, 51, 51, 51, 52, 53, 53, 54, 54, 55]),
+    # Body Press: the user's Def and its Def stage; its Atk stage is not read
+    ("body press uses the user's def", AMOONGUSS, INCINEROAR_DEF, BODY_PRESS, (0, 0), [], BODY_PRESS_VS_INCINEROAR),
+    ("body press uses the user's +1 def", boosted(AMOONGUSS, **{"def": 1}), INCINEROAR_DEF, BODY_PRESS, (1, 0), [],
+     [100, 100, 102, 102, 104, 106, 106, 108, 108, 110, 112, 112, 114, 114, 116, 118]),
+    ("body press ignores the user's +2 atk", boosted(AMOONGUSS, atk=2), INCINEROAR_DEF, BODY_PRESS, (0, 0), [],
+     BODY_PRESS_VS_INCINEROAR),
+    ("body press: an unaware target ignores the user's +1 def", boosted(AMOONGUSS, **{"def": 1}),
+     ability(INCINEROAR_DEF, "unaware"), BODY_PRESS, (0, 0),
+     [{"side": "attacker", "stat": "def", "stage": 1, "ignored_by": "unaware"}], BODY_PRESS_VS_INCINEROAR),
+    ("body press crit ignores the user's -1 def", boosted(AMOONGUSS, **{"def": -1}), INCINEROAR_DEF, crit(BODY_PRESS),
+     (0, 0), [{"side": "attacker", "stat": "def", "stage": -1, "ignored_by": "critical-hit"}],
+     [102, 102, 104, 104, 106, 108, 108, 110, 110, 112, 114, 114, 116, 116, 118, 120]),
+    ("body press keeps the target's +1 def", AMOONGUSS, boosted(INCINEROAR_DEF, **{"def": 1}), BODY_PRESS, (0, 1), [],
+     [44, 46, 46, 46, 48, 48, 48, 48, 50, 50, 50, 50, 52, 52, 52, 54]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,stages,ignored,rolls", [c[1:] for c in STAGE_EFFECTS],
+                         ids=[c[0] for c in STAGE_EFFECTS])
+def test_stage_effects_match_the_reference(attacker, defender, move, stages, ignored, rolls):
+    out = run(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["attack_stage"], out["defense_stage"]) == stages
+    assert out["ignored_stages"] == ignored
+
+
+@pytest.mark.parametrize("attacker,defender,move,used", [
+    (GARCHOMP, HEATRAN, EARTHQUAKE, {"side": "attacker", "stat": "atk"}),
+    (FLUTTER, GARCHOMP_DEF, MOONBLAST, {"side": "attacker", "stat": "spatk"}),
+    (INCINEROAR, GARCHOMP, FOUL_PLAY, {"side": "defender", "stat": "atk"}),
+    (AMOONGUSS, INCINEROAR_DEF, BODY_PRESS, {"side": "attacker", "stat": "def"}),
+])
+def test_the_attack_stat_used_is_returned(attacker, defender, move, used):
+    assert run(attacker, defender, move)["attack_stat_used"] == used
+
+
+def test_foul_play_body_press_without_a_name_use_the_attackers_atk():
+    out = run(INCINEROAR, GARCHOMP, {k: v for k, v in FOUL_PLAY.items() if k != "name"})
+    assert out["attack_stat_used"] == {"side": "attacker", "stat": "atk"}

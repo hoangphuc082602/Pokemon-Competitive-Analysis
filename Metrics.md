@@ -80,7 +80,8 @@ Showdown statistic (no `n`): 0.5 x role part + 0.5 x type part, in [0, 1]. Role 
 `role_label` role (level-50 stats, 31 IVs, neutral nature, the legal 252 / 252 spread of each role: Atk + Spe, SpA +
 Spe, HP + Def or SpD; the role a form can be built for; `balanced` is not a role) is one no
 team member has. Type part = (1 per uncovered team weakness the candidate resists or is immune to + 0.5 per one it
-hits super effectively with a damaging move of its learnset) / uncovered weaknesses (0 with none); an uncovered
+hits super effectively with a damaging move of its learnset; a move without a base power counts by its type, except
+fixed-damage ones such as Seismic Toss, never super effective, #103) / uncovered weaknesses (0 with none); an uncovered
 weakness is an attacking type a member is weak to and no member resists (`type_calc`; the ability counts only when
 it is the form's only one). The learnset is the regulation's version group's own (a borrowed one is not used). A
 heuristic, not a measured effect; the web panel's dataset carries no mechanics yet, so there its contribution is 0.
@@ -139,8 +140,15 @@ Notes:
   revealed ability), kept only where the form has it (its abilities; its own learnset of the regulation's version group), else
   its types as STAB (flagged). With s(m) = clip(log2 m, -2, 2) / 2: offense = mean over the duo of s(c's best move on the
   member), defense = mean over the duo of -s(the member's best move on c), value = 0.5 x offense + 0.5 x defense in [-1, 1].
-  Not modelled: Tera, items, weather, terrain, variable-type moves (#104), damaging moves without a fixed power (#103). A heuristic, not a
-  measured effect.
+  A move without a base power (#103) counts by its type (Low Kick, Heavy Slam...), except fixed-damage moves (calc_master
+  `fixed_damage`: Seismic Toss, Night Shade, Super Fang...), which score x1, or x0 against an immunity.
+  Tera (#104, opt-in, shown not ranked): the same value with the candidate Terastallized into its most used Tera type
+  (the common set's `tera_types`, band `all` whatever the band shown, species level: the most used type of the species is
+  applied to each of its forms; Tera type n >= 100 events of a species with >= 100 Tera events, shown with its n), except
+  the forms the game locks to one Tera type (Ogerpon's masks: their mask's type; Terapagos: Stellar; no n): it defends with that type alone (Stellar keeps its
+  types), its ability still applies, its moves' type multipliers are unchanged (Tera STAB raises damage, not a type
+  multiplier); the duo never Terastallizes. The ranking and the #69 evaluation keep the base typing.
+  Not modelled: items, weather, terrain, variable-type moves (#104). A heuristic, not a measured effect.
 - **Duo counter score** (#69, `python.recommendation.duo_scorer`): candidates = the forms of the usage component of the
   regulation x band (n >= 100) plus the saved team's members. Showdown term = the duo matchup row of the first band with one in
   the chain chosen band -> `1400_plus` (high bands only) -> `all` (never summed), its `win_rate_vs_expected` shrunk towards 0 as
