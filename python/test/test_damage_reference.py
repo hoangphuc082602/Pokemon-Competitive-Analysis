@@ -19,7 +19,10 @@ BASE = {"garchomp": (["dragon", "ground"], [108, 130, 95, 80, 85, 102]),
         "amoonguss": (["grass", "poison"], [114, 85, 70, 85, 80, 30]),
         "pelipper": (["water", "flying"], [60, 50, 100, 95, 70, 65]),
         "conkeldurr": (["fighting"], [105, 140, 95, 55, 65, 45]),
-        "porygon-z": (["normal"], [85, 80, 70, 135, 75, 90])}
+        "porygon-z": (["normal"], [85, 80, 70, 135, 75, 90]),
+        "tyranitar": (["rock", "dark"], [100, 134, 110, 95, 100, 61]),
+        "baxcalibur": (["dragon", "ice"], [115, 145, 92, 75, 86, 87]),
+        "abomasnow": (["grass", "ice"], [90, 92, 75, 92, 85, 60])}
 TYPE_CHART = [["ground", "fire", 2.0], ["ground", "steel", 2.0], ["fairy", "dragon", 2.0], ["grass", "fire", 0.5],
               ["rock", "fire", 2.0], ["fire", "grass", 2.0], ["water", "fire", 2.0], ["fighting", "dark", 2.0]]
 
@@ -239,7 +242,7 @@ def test_a_critical_spread_move_in_sun_matches_the_reference():
     assert (out["spread_modifier"], out["weather_modifier"], out["crit_modifier"]) == (0.75, 1.5, 1.5)
 
 
-@pytest.mark.parametrize("value", ["Sun", "sand", "harsh-sunlight", 1, True])
+@pytest.mark.parametrize("value", ["Sun", "Sand", "hail", "harsh-sunlight", 1, True])
 def test_an_unknown_weather_is_refused(value):
     with pytest.raises(ValueError, match="weather"):
         run(INCINEROAR, AMOONGUSS, FLARE_BLITZ, field={"weather": value})
@@ -1008,3 +1011,82 @@ def test_a_non_integer_hit_count_is_refused(hits):
 
 def test_the_hit_count_one_is_accepted_for_a_single_hit_move():
     assert run94(GARCHOMP, HEATRAN, {**EARTHQUAKE, "hits": 1})["rolls"] == SINGLE_TARGET[0][4]
+
+
+# ---- Snow / sand (#96): Snow gives an Ice-type defender Def x1.5 (physical moves), Sand a Rock-type defender SpD x1.5
+# (special moves), on the defence stat after its stage, game rounding (an exact half rounds down); a critical hit keeps it.
+# Snow Warning / Sand Stream are not read: the weather is the caller's choice, as for Drought / Drizzle.
+# Reference: @smogon/calc 0.10.0, mechanics/gen789.ts calculateDefenseSMSSSV (pokeRound(defense * 3 / 2) after the
+# boost), Field({gameType: "Singles", weather: "Snow" | "Sand"}), the abilities of the sides not changing damage
+# (Tyranitar Unnerve, Baxcalibur Ice Body, Abomasnow Soundproof; computed 2026-12-08).
+CHART_96 = CHART_66 + [["fairy", "dark", 2.0], ["fire", "rock", 0.5], ["ground", "rock", 2.0], ["fire", "ice", 2.0]]
+TYRANITAR = side("tyranitar", "careful", hp=252, spdef=252)   # SpD 167 -> 250.5 -> 250 in sand
+BAXCALIBUR = side("baxcalibur", "hardy", hp=252)               # Def 112 -> 168 in snow
+ABOMASNOW = side("abomasnow", "hardy", hp=252)                 # Def 95 -> 142.5 -> 142 in snow
+
+
+def run96(attacker, defender, move, weather=None):
+    return run(attacker, defender, move, type_chart=CHART_96, field={"weather": weather})
+
+
+EQ_VS_BAX_SNOW = [67, 69, 69, 70, 72, 72, 73, 73, 75, 75, 76, 76, 78, 78, 79, 81]
+CRIT_EQ_VS_BAX_SNOW = [102, 103, 105, 106, 108, 108, 109, 111, 112, 114, 114, 115, 117, 118, 120, 121]
+SNOW_SAND = [
+    # id, attacker, defender, move, weather, weather defence modifier, reference rolls
+    ("sand: moonblast vs tyranitar", FLUTTER, TYRANITAR, MOONBLAST, "sand", 1.5,
+     [90, 90, 92, 92, 96, 96, 96, 98, 98, 98, 102, 102, 102, 104, 104, 108]),
+    ("sand: heat wave vs tyranitar", HEATRAN_ATK, TYRANITAR, HEAT_WAVE, "sand", 1.5,
+     [21, 22, 22, 22, 23, 23, 23, 24, 24, 24, 24, 24, 24, 25, 25, 26]),
+    ("sand: moonblast vs tyranitar +1 spdef", FLUTTER, boosted(TYRANITAR, spdef=1), MOONBLAST, "sand", 1.5,
+     [60, 60, 60, 62, 62, 62, 62, 66, 66, 66, 66, 68, 68, 68, 68, 72]),
+    ("snow: earthquake vs baxcalibur", GARCHOMP, BAXCALIBUR, EARTHQUAKE, "snow", 1.5, EQ_VS_BAX_SNOW),
+    ("snow: flare blitz vs abomasnow", INCINEROAR, ABOMASNOW, FLARE_BLITZ, "snow", 1.5,
+     [264, 264, 268, 268, 276, 276, 280, 280, 288, 288, 292, 292, 300, 300, 304, 312]),
+    # Def 109 -> 163.5 -> 163; rounding the half up (164) would give other rolls
+    ("snow: flare blitz vs abomasnow 108 def evs, 163.5 rounds down", INCINEROAR,
+     side("abomasnow", "hardy", hp=252, **{"def": 108}), FLARE_BLITZ, "snow", 1.5,
+     [232, 232, 240, 240, 240, 244, 244, 252, 252, 256, 256, 264, 264, 268, 268, 276]),
+    # stage first: Def 113 -> +2 226 -> snow 339; snow first would give 169 -> +2 338 (the rolls differ)
+    ("snow: after the stage, baxcalibur 4 def evs +2 def", GARCHOMP,
+     boosted(side("baxcalibur", "hardy", hp=252, **{"def": 4}), **{"def": 2}), EARTHQUAKE, "snow", 1.5,
+     [33, 34, 34, 34, 36, 36, 36, 36, 37, 37, 37, 37, 39, 39, 39, 40]),
+    ("snow: earthquake vs baxcalibur +1 def", GARCHOMP, boosted(BAXCALIBUR, **{"def": 1}), EARTHQUAKE, "snow", 1.5,
+     [45, 45, 46, 46, 48, 48, 48, 49, 49, 49, 51, 51, 51, 52, 52, 54]),
+    ("snow: a crit ignores +2 def, keeps snow", GARCHOMP, boosted(BAXCALIBUR, **{"def": 2}), crit(EARTHQUAKE), "snow",
+     1.5, CRIT_EQ_VS_BAX_SNOW),
+    ("snow: a crit keeps snow", GARCHOMP, BAXCALIBUR, crit(EARTHQUAKE), "snow", 1.5, CRIT_EQ_VS_BAX_SNOW),
+    # the other category, or a defender without the type: the same rolls as without weather (reference)
+    ("sand: a physical move vs tyranitar", GARCHOMP, TYRANITAR, EARTHQUAKE, "sand", 1,
+     [174, 176, 180, 180, 182, 186, 186, 188, 192, 192, 194, 198, 198, 200, 204, 206]),
+    ("sand: a special move vs garchomp", FLUTTER, GARCHOMP_DEF, MOONBLAST, "sand", 1, SINGLE_TARGET[1][4]),
+    ("snow: a special move vs baxcalibur", FLUTTER, BAXCALIBUR, MOONBLAST, "snow", 1,
+     [206, 210, 212, 216, 216, 218, 222, 224, 228, 230, 230, 234, 236, 240, 242, 246]),
+    ("snow: a physical move vs heatran", GARCHOMP, HEATRAN, EARTHQUAKE, "snow", 1, SINGLE_TARGET[0][4]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,weather,modifier,rolls", [c[1:] for c in SNOW_SAND],
+                         ids=[c[0] for c in SNOW_SAND])
+def test_snow_and_sand_defence_boosts_match_the_reference(attacker, defender, move, weather, modifier, rolls):
+    out = run96(attacker, defender, move, weather)
+    assert out["rolls"] == rolls
+    assert out["weather_defense_modifier"] == modifier
+    assert out["weather_modifier"] == 1          # snow / sand do not change the damage of any move type
+
+
+def test_without_weather_the_defence_is_not_boosted():
+    # reference: the same matchups without weather
+    cases = [(FLUTTER, TYRANITAR, MOONBLAST, [134, 134, 138, 138, 140, 140, 144, 144, 146, 146, 150, 150, 152, 152, 156, 158]),
+             (GARCHOMP, BAXCALIBUR, EARTHQUAKE, [102, 102, 103, 105, 106, 108, 108, 109, 111, 112, 114, 114, 115, 117, 118, 120]),
+             (INCINEROAR, ABOMASNOW, FLARE_BLITZ, [388, 396, 396, 400, 408, 412, 420, 420, 424, 432, 436, 436, 444, 448, 456, 460])]
+    for attacker, defender, move, rolls in cases:
+        for weather in (None, "sun", "rain"):
+            out = run96(attacker, defender, move, weather)
+            assert out["weather_defense_modifier"] == 1
+            if weather is None:
+                assert out["rolls"] == rolls
+
+
+def test_snow_is_the_plus_one_def_stage_for_an_even_def():
+    # Baxcalibur Def 112: snow 168 = +1 Def 168, the reference gives the same rolls
+    assert run96(GARCHOMP, boosted(BAXCALIBUR, **{"def": 1}), EARTHQUAKE)["rolls"] == EQ_VS_BAX_SNOW

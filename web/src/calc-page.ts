@@ -3,6 +3,7 @@ import {
   buildRequest,
   displayName,
   hitsLabel,
+  weatherDefenseLabel,
   koLabel,
   parseCalcMaster,
   spreadError,
@@ -53,7 +54,7 @@ function render(r: CalcResult, a: SideInput, d: SideInput, mv: CalcMove) {
   $("result-detail").textContent = `${displayName(a.form.form)} ${displayName(mv.name)} (${displayName(mv.type)}, ` +
     `power ${r.power}, ${r.category})${hitsLabel(r) ? ` · ${hitsLabel(r)}` : ""}${modifierList("power", r.power_modifiers)}` +
     `${modifierList("final", r.final_modifiers)}${r.spread_modifier !== 1 ? ` · spread ×${r.spread_modifier}` : ""}` +
-    `${r.weather_modifier !== 1 ? ` · weather ×${r.weather_modifier}` : ""}` +
+    `${r.weather_modifier !== 1 ? ` · weather ×${r.weather_modifier}` : ""}${weatherDefenseLabel(r)}` +
     `${r.crit_modifier !== 1 ? ` · critical hit ×${r.crit_modifier}` : ""}` +
     `${r.burn_modifier !== 1 ? ` · burn ×${r.burn_modifier}` : ""}` +
     `${r.guts_modifier !== 1 ? ` · Guts Atk ×${r.guts_modifier}` : ""}` +
@@ -117,7 +118,7 @@ function savedTeamPicker(root: HTMLElement, master: CalcMaster, editor: PokemonE
 const notInData = (reg: CalcRegulation) =>
   `This Pokémon is not in the calculator data for ${reg.label} (not seen in its team usage): pick another regulation.`;
 
-/** Battle conditions under the sides (spread move #60, critical hit #61, weather #62, burn #63, Tera #64, stat stages #65,
+/** Battle conditions under the sides (spread move #60, critical hit #61, weather #62 / #96, burn #63, Tera #64, stat stages #65,
  * screens #86, hits of a multi-hit move #94);
  * `onChange` recalculates. */
 function fieldInputs(onChange: () => void): () => CalcField {
@@ -132,7 +133,7 @@ function fieldInputs(onChange: () => void): () => CalcField {
   const spread = box(), crit = box(), burn = box(), singles = box();
   const screens = CALC_SCREENS.map((name) => [name, box()] as const);
   const weather = watch(el("select"));
-  options(weather, [["", "None"], ["sun", "Sun"], ["rain", "Rain"]], "");
+  options(weather, [["", "None"], ["sun", "Sun"], ["rain", "Rain"], ["snow", "Snow"], ["sand", "Sand"]], "");
   const tera = watch(el("select"));
   options(tera, [["", "Not Terastallized"], ...CALC_TERA_TYPES.map((t) => [t, displayName(t)] as [string, string])], "");
   const stage = (label: string) => {
@@ -156,7 +157,7 @@ function fieldInputs(onChange: () => void): () => CalcField {
       el("span", { className: "muted", textContent: "multi-hit moves only (e.g. Bullet Seed 2–5, Triple Axel 1–3, Population Bomb 1–10). Auto: the fixed count, 3 for 2–5 hits (5 with Skill Link), the most for a move that checks accuracy each hit. Each hit rolls on its own; Multiscale and resist berries act on the first hit only. Loaded Dice and Parental Bond are not modelled." })),
     el("div", { className: "filters calc-field" },
       el("label", {}, "Weather ", weather),
-      el("span", { className: "muted", textContent: "sun: Fire ×1.5, Water ×0.5; rain: Water ×1.5, Fire ×0.5. Cloud Nine / Air Lock, Utility Umbrella and weather abilities are not checked." })),
+      el("span", { className: "muted", textContent: "sun: Fire ×1.5, Water ×0.5; rain: Water ×1.5, Fire ×0.5; snow: an Ice-type defender's Def ×1.5; sand: a Rock-type defender's SpD ×1.5. Pick it yourself for Drought, Drizzle, Snow Warning or Sand Stream: abilities do not set it. Cloud Nine / Air Lock, Utility Umbrella, the defender's Tera type and other weather abilities are not checked." })),
     el("div", { className: "filters calc-field" },
       el("label", {}, burn, " Attacker burned (physical ×0.5)"),
       el("span", { className: "muted", textContent: "Guts is not halved and gets Atk ×1.5; Facade is not halved and gets power ×2." })),

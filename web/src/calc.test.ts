@@ -5,6 +5,7 @@ import {
   defaultSide,
   displayName,
   hitsLabel,
+  weatherDefenseLabel,
   koLabel,
   learnsetNote,
   movesFor,
@@ -159,8 +160,8 @@ describe("buildRequest", () => {
     expect(req.field).toEqual({ multiple_targets: false, weather: null, defender_screens: [], doubles: true });
   });
 
-  it("sends the weather picked (#62)", () => {
-    for (const weather of ["sun", "rain"] as const) {
+  it("sends the weather picked (#62, #96)", () => {
+    for (const weather of ["sun", "rain", "snow", "sand"] as const) {
       const req = buildRequest(MASTER, defaultSide(charizard), defaultSide(shadow), MASTER.moves[1],
         { multiple_targets: false, critical_hit: false, weather, attacker_burned: false, attacker_tera: null, ...NO_STAGES, ...NO_SCREENS });
       expect(req.field).toEqual({ multiple_targets: false, weather, defender_screens: [], doubles: true });
@@ -229,11 +230,20 @@ describe("hitsLabel", () => {
   });
 });
 
+describe("weatherDefenseLabel", () => {
+  it("names the defence stat the weather boosted, nothing when it did not act (#96)", () => {
+    expect(weatherDefenseLabel({ weather_defense_modifier: 1.5, category: "physical" })).toBe(" · weather: defender Def ×1.5");
+    expect(weatherDefenseLabel({ weather_defense_modifier: 1.5, category: "special" })).toBe(" · weather: defender SpD ×1.5");
+    expect(weatherDefenseLabel({ weather_defense_modifier: 1, category: "physical" })).toBe("");
+    expect(weatherDefenseLabel({ weather_defense_modifier: 1, category: "special" })).toBe("");
+  });
+});
+
 describe("koLabel", () => {
   const r = (ohko: number, two: number, max = 100, sash = 0): CalcResult => ({
     hits: 1, hit_range: [1, 1], hit_rolls: [], hit_powers: [90],
     attacker_stats: stats(1), defender_stats: stats(1), min_damage: 85, max_damage: max, rolls: [], min_percent: 0,
-    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, focus_sash_chance: sash, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, burn_modifier: 1, guts_modifier: 1, attack_stage: 0, defense_stage: 0, power: 90, power_modifiers: [], final_modifiers: [], type_modifier: 1, stab: 1, category: "special",
+    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, focus_sash_chance: sash, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, weather_defense_modifier: 1, burn_modifier: 1, guts_modifier: 1, attack_stage: 0, defense_stage: 0, power: 90, power_modifiers: [], final_modifiers: [], type_modifier: 1, stab: 1, category: "special",
   });
   it("names the best KO the 16 rolls reach", () => {
     expect(koLabel(r(100, 100))).toBe("Guaranteed OHKO");

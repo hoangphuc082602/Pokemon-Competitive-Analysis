@@ -90,6 +90,9 @@ export interface CalcResult {
   spread_modifier: number;
   crit_modifier: number;
   weather_modifier: number;
+  /** Snow / sand (#96): ×1.5 on the defender's Def (snow, an Ice type, physical move) or SpD (sand, a Rock type,
+   * special move); 1 otherwise. */
+  weather_defense_modifier: number;
   burn_modifier: number;
   /** Guts on a burned attacker's physical move: Atk ×1.5 (1 otherwise). */
   guts_modifier: number;
@@ -190,7 +193,7 @@ export function facadeSide(master: CalcMaster, s: SideInput) {
 }
 
 /** Battle conditions the page asks for: `multiple_targets`, a spread move hitting more than one target (×0.75, #60);
- * `critical_hit`, the hit is critical (×1.5, #61; sent with the move); `weather`, sun or rain (#62);
+ * `critical_hit`, the hit is critical (×1.5, #61; sent with the move); `weather`, sun or rain (#62), snow or sand (#96);
  * `attacker_burned`, the attacker is burned (#63; sent with the attacker); `attacker_tera`, the attacker's Tera type
  * (#64; STAB only, sent with the attacker; null: not Terastallized); `attacker_stages` / `defender_stages`, stat stages
  * -6..+6 on the attacker's Atk / SpA and the defender's Def / SpD (#65; the move's category picks which one is used);
@@ -222,8 +225,16 @@ export const CALC_TERA_TYPES = ["bug", "dark", "dragon", "electric", "fairy", "f
   "grass", "ground", "ice", "normal", "poison", "psychic", "rock", "steel", "water"] as const;
 export type CalcTeraType = (typeof CALC_TERA_TYPES)[number];
 
-/** Weather the façade models: sun / rain change Fire and Water moves (×1.5 / ×0.5); null is none. */
-export type CalcWeather = "sun" | "rain" | null;
+/** Weather the façade models: sun / rain change Fire and Water moves (×1.5 / ×0.5); snow / sand boost an Ice-type
+ * defender's Def / a Rock-type defender's SpD (×1.5, #96); null is none. */
+export type CalcWeather = "sun" | "rain" | "snow" | "sand" | null;
+
+/** The weather's defence boost of a result (#96, snow / sand): " · weather: defender Def ×1.5" (the stat the move's
+ * category uses), "" when it did not act. */
+export function weatherDefenseLabel(r: Pick<CalcResult, "weather_defense_modifier" | "category">): string {
+  if (r.weather_defense_modifier === 1) return "";
+  return ` · weather: defender ${r.category === "physical" ? "Def" : "SpD"} ×${r.weather_defense_modifier}`;
+}
 
 /** The JSON request of calc_facade.calculate. `items`: each side's held item ("" = none; the engine acts on the
  * items it models only, #66). */
