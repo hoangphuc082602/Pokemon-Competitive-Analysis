@@ -7,12 +7,15 @@ from python.recommendation.team_gaps import Mechanics
 CHART = [["fire", "grass", 2.0], ["fire", "water", 0.5], ["fire", "fire", 0.5],
          ["water", "fire", 2.0], ["water", "water", 0.5], ["water", "grass", 0.5],
          ["grass", "water", 2.0], ["grass", "grass", 0.5], ["grass", "fire", 0.5],
-         ["electric", "water", 2.0], ["electric", "ground", 0.0], ["normal", "ghost", 0.0]]
+         ["electric", "water", 2.0], ["electric", "ground", 0.0], ["normal", "ghost", 0.0],
+         ["ghost", "ghost", 2.0], ["ghost", "normal", 0.0], ["fighting", "normal", 2.0]]
 MOVES = [{"id": 1, "name": "tackle", "type": "normal", "power": 40, "damage_class": "physical"},
          {"id": 2, "name": "surf", "type": "water", "power": 90, "damage_class": "special"},
          {"id": 3, "name": "flamethrower", "type": "fire", "power": 90, "damage_class": "special"},
          {"id": 4, "name": "u-turn", "type": "bug", "power": 70, "damage_class": "physical"},
-         {"id": 5, "name": "thunderbolt", "type": "electric", "power": 90, "damage_class": "special"}]
+         {"id": 5, "name": "thunderbolt", "type": "electric", "power": 90, "damage_class": "special"},
+         {"id": 6, "name": "night-shade", "type": "ghost", "power": None, "damage_class": "special", "fixed_damage": True},
+         {"id": 7, "name": "low-kick", "type": "fighting", "power": None, "damage_class": "physical", "fixed_damage": False}]
 
 
 def _form(pid, types, abilities=()):
@@ -116,3 +119,21 @@ def test_ability_slug():
 def test_move_slug():
     assert [move_slug(n) for n in ("U-turn", "Sludge Bomb", "King's Shield", "Mr. Move")] == \
         ["u-turn", "sludge-bomb", "kings-shield", "mr-move"]
+
+
+def test_moves_without_a_base_power_are_mapped_from_the_common_set():
+    """#103: Low Kick (weight-based power) and Night Shade (level-based damage) are in calc_master with power null."""
+    f = fighter_from_set(MECH, 6, None, {"moves": [{"name": "Low Kick"}, {"name": "Night Shade"}]})
+    assert f.moves == (7, 6)
+
+
+def test_a_variable_power_move_keeps_its_type_effectiveness():
+    r = duo_type_matchup(MECH, fighter(1, None, "", [7]), [fighter(6, None), fighter(2, None)])
+    assert r.hits[0].multiplier == 2.0                         # Low Kick x2 on Normal
+    assert r.stab_only == [6, 2]
+
+
+def test_a_fixed_damage_move_is_neutral_unless_the_target_is_immune():
+    """Night Shade deals the user's level whatever the typing: x1 on Ghost (not x2), x0 on Normal."""
+    r = duo_type_matchup(MECH, fighter(1, None, "", [6]), [fighter(5, None), fighter(6, None)])
+    assert [(h.move, h.multiplier) for h in r.hits] == [("night-shade", 1.0), ("night-shade", 0.0)]

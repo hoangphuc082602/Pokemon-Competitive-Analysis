@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildRequest,
+  calculableMaster,
+  uncalculableNote,
   CalcDataError,
   defaultSide,
   displayName,
@@ -9,6 +11,7 @@ import {
   koLabel,
   learnsetNote,
   movesFor,
+  moveLabel,
   parseCalcMaster,
   spreadError,
   type CalcMaster,
@@ -17,7 +20,7 @@ import {
 
 const stats = (v: number) => ({ hp: v, atk: v, def: v, spatk: v, spdef: v, spe: v });
 const MASTER: CalcMaster = {
-  schema_version: 3,
+  schema_version: 4,
   level: 50,
   regulations: [
     { id: "gen9championsvgc2026regm-a", label: "Champions Reg M-A 2026", version_group: "champions", forms: [6, 10034] },
@@ -39,9 +42,9 @@ const MASTER: CalcMaster = {
   ],
   skipped: [],
   moves: [
-    { id: 247, name: "shadow-ball", type: "ghost", power: 80, damage_class: "special" },
-    { id: 53, name: "flamethrower", type: "fire", power: 90, damage_class: "special" },
-    { id: 394, name: "flare-blitz", type: "fire", power: 120, damage_class: "physical" },
+    { id: 247, name: "shadow-ball", type: "ghost", power: 80, damage_class: "special", fixed_damage: false },
+    { id: 53, name: "flamethrower", type: "fire", power: 90, damage_class: "special", fixed_damage: false },
+    { id: 394, name: "flare-blitz", type: "fire", power: 120, damage_class: "physical", fixed_damage: false },
   ],
   natures: [
     { name: "hardy", increased: null, decreased: null },
@@ -57,6 +60,7 @@ describe("parseCalcMaster", () => {
   });
   it("refuses another schema version or a missing list", () => {
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 1 })).toThrow(CalcDataError);
+    expect(() => parseCalcMaster({ ...MASTER, schema_version: 3 })).toThrow(CalcDataError);   // before #103
     expect(() => parseCalcMaster({ ...MASTER, items: undefined })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, forms: undefined })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, regulations: [] })).toThrow(/regulation/);
@@ -86,6 +90,33 @@ describe("movesFor", () => {
   });
   it("treats a game missing from the form's learnsets as no learnset", () => {
     expect(movesFor(MASTER, charizard, "sword-shield").fromLearnset).toBe(false);
+  });
+});
+
+describe("moves without a base power (#103)", () => {
+  const lowKick = { id: 67, name: "low-kick", type: "fighting", power: null, damage_class: "physical", fixed_damage: false } as const;
+  const nightShade = { id: 101, name: "night-shade", type: "ghost", power: null, damage_class: "special", fixed_damage: true } as const;
+  const withThem: CalcMaster = {
+    ...MASTER, moves: [...MASTER.moves, lowKick, nightShade],
+    forms: MASTER.forms.map((f) => f.poke_id !== 6 ? f : {
+      ...f, learnsets: { ...f.learnsets, "scarlet-violet": { ...f.learnsets["scarlet-violet"], moves: [53, 67, 101] } } }),
+  };
+  it("are listed for the team builder with their type", () => {
+    expect(names(movesFor(withThem, withThem.forms[0], "scarlet-violet"))).toEqual(["flamethrower", "low-kick", "night-shade"]);
+    expect(moveLabel(lowKick)).toBe("Low-Kick (Fighting, variable power, physical)");
+    expect(moveLabel(MASTER.moves[1])).toBe("Flamethrower (Fire, 90, special)");
+  });
+  it("are left out of the calculator's moves and learnsets, which the engine cannot compute", () => {
+    const calc = calculableMaster(withThem);
+    expect(calc.moves.map((m) => m.name)).toEqual(["shadow-ball", "flamethrower", "flare-blitz"]);
+    expect(calc.forms[0].learnsets["scarlet-violet"].moves).toEqual([53]);
+    expect(calc.forms[0].learnsets.champions).toEqual(withThem.forms[0].learnsets.champions);
+    expect(withThem.forms[0].learnsets["scarlet-violet"].moves).toEqual([53, 67, 101]);   // input unchanged
+  });
+  it("are named when a team member brought to the calculator holds them", () => {
+    expect(uncalculableNote(withThem, [53, 67, 101])).toBe(
+      "Low-Kick, Night-Shade: no fixed base power, not computed by the calculator: left out.");
+    expect(uncalculableNote(withThem, [53, 999])).toBe("");
   });
 });
 

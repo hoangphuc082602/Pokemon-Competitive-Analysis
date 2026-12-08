@@ -32,7 +32,7 @@ def master(tmp_path):
          [(6, "charizard", 6, 78, 84, 78, 109, 85, 100), (25, "pikachu", 25, 35, 55, 40, 50, 50, 90),
           (898, "calyrex", 898, 100, 80, 80, 80, 80, 80), (10194, "calyrex-shadow", 898, 100, 85, 80, 165, 100, 150),
           (10034, "charizard-mega-x", 6, 78, 130, 111, 130, 85, 100)])
-    _csv(m, "data_type.csv", ["type_id", "type"], [(1, "normal"), (8, "ghost"), (10, "fire"), (13, "electric")])
+    _csv(m, "data_type.csv", ["type_id", "type"], [(1, "normal"), (2, "fighting"), (8, "ghost"), (10, "fire"), (13, "electric")])
     _csv(m, "type_effectiveness.csv", ["attack_type_id", "defense_type_id", "multiplier"],
          [(1, 8, 0.0), (10, 10, 0.5), (8, 8, 2.0)])
     _csv(m, "ability_raw.csv", ["ability_id", "ability_name", "effect"],
@@ -43,9 +43,10 @@ def master(tmp_path):
     _csv(m, "move_raw.csv", ["move_id", "move_name", "type_id", "damage_class_id", "accuracy", "pp", "power", "priority", "effect"],
          [(53, "flamethrower", 10, 3, 100.0, 15, 90.0, 0, "x"), (14, "swords-dance", 1, 1, None, 20, None, 0, "x"),
           (85, "thunderbolt", 13, 3, 100.0, 15, 90.0, 0, "x"), (247, "shadow-ball", 8, 3, 100.0, 15, 80.0, 0, "x"),
-          (68, "counter", 2, 2, 100.0, 20, None, -5, "x"), (394, "flare-blitz", 10, 2, 100.0, 15, 120.0, 0, "x")])
+          (68, "counter", 2, 2, 100.0, 20, None, -5, "x"), (394, "flare-blitz", 10, 2, 100.0, 15, 120.0, 0, "x"),
+          (67, "low-kick", 2, 2, 100.0, 20, None, 0, "x")])
     _csv(m, "pokemon_moves.csv", MOVE_COLUMNS,
-         [(6, 53, 1, 1), (6, 53, 4, 0), (6, 14, 4, 0), (6, 68, 4, 0), (25, 85, 1, 1), (898, 247, 4, 0)])
+         [(6, 53, 1, 1), (6, 53, 4, 0), (6, 14, 4, 0), (6, 68, 4, 0), (6, 67, 4, 0), (25, 85, 1, 1), (898, 247, 4, 0)])
     _csv(m, "pokemon_moves_champions.csv", MOVE_COLUMNS, [(6, 53, 12, 0), (6, 394, 12, 0), (25, 85, 12, 0)])
     _csv(m, "pokemon_nature_info.csv", ["nature_id", "nature_name", "decreased_stat", "increased_stat"],
          [(1, "hardy", None, None), (4, "adamant", 4.0, 2.0), (16, "modest", 2.0, 4.0)])
@@ -76,13 +77,13 @@ def _get(out, pid):
 def test_only_forms_of_the_species_dimension_are_exported(master):
     out = build(master, FORMS, REGS)
     assert [f["poke_id"] for f in out["forms"]] == [10194, 6]                        # by species, then form
-    assert {m["name"] for m in out["moves"]} == {"flamethrower", "flare-blitz", "shadow-ball"}   # thunderbolt: Pikachu only
+    assert {m["name"] for m in out["moves"]} == {"flamethrower", "flare-blitz", "shadow-ball", "counter", "low-kick"}   # thunderbolt: Pikachu only
     assert "static" not in json.dumps(out)
 
 
 def test_a_form_has_a_learnset_per_game_of_the_exported_regulations(master):
     charizard = _get(build(master, FORMS, REGS), 6)
-    assert charizard["learnsets"] == {SV: {"moves": [53], "version_group": SV, "poke_id": 6},
+    assert charizard["learnsets"] == {SV: {"moves": [53, 67, 68], "version_group": SV, "poke_id": 6},
                                       CH: {"moves": [53, 394], "version_group": CH, "poke_id": 6}}
 
 
@@ -123,7 +124,7 @@ def test_an_alternate_form_without_rows_borrows_the_default_form_of_the_same_gam
     _add(master, "pokemon_moves_champions.csv", [(10034, 394, 12, 0)])
     _add(master, "pokemon_ability.csv", [(10034, 94, False)])
     mega = _get(build(master, FORMS + [MEGA_X], REGS), 10034)
-    assert mega["learnsets"] == {SV: {"moves": [53], "version_group": SV, "poke_id": 6},
+    assert mega["learnsets"] == {SV: {"moves": [53, 67, 68], "version_group": SV, "poke_id": 6},
                                  CH: {"moves": [394], "version_group": CH, "poke_id": 10034}}
     assert mega["abilities"] == ["solar-power"] and mega["abilities_from"] is None
 
@@ -157,14 +158,33 @@ def test_a_form_whose_learnset_has_only_status_moves_keeps_it_and_borrows_nothin
     assert shadow["learnsets"][SV] == {"moves": [], "version_group": SV, "poke_id": 10194}
 
 
-def test_status_and_powerless_moves_are_left_out(master):
-    names = {m["name"] for m in build(master, FORMS, REGS)["moves"]}
-    assert not names & {"swords-dance", "counter"}
+def test_status_moves_are_left_out(master):
+    assert "swords-dance" not in {m["name"] for m in build(master, FORMS, REGS)["moves"]}
 
+
+def test_damaging_moves_without_a_base_power_are_kept_with_power_null_and_fixed_damage_flagged(master):
+    """#103: type-only consumers (duo type matchup, team gaps) use them; the damage calculator refuses power null.
+    Counter deals damage the type chart does not scale (only an immunity applies), Low Kick a weight-based power."""
+    moves = {m["name"]: m for m in build(master, FORMS, REGS)["moves"]}
+    assert moves["counter"] == {"id": 68, "name": "counter", "type": "fighting", "power": None,
+                                "damage_class": "physical", "fixed_damage": True}
+    assert moves["low-kick"] == {"id": 67, "name": "low-kick", "type": "fighting", "power": None,
+                                 "damage_class": "physical", "fixed_damage": False}
+
+
+
+def test_a_placeholder_power_of_0_or_1_counts_as_no_base_power(master):
+    """PokéAPI lists Ruination / Comeuppance with power 1 and Hard Press with 0: no move has such a base power (#103)."""
+    _add(master, "move_raw.csv", [(877, "ruination", 8, 3, 90.0, 10, 1.0, 0, "x"), (912, "hard-press", 1, 2, 100.0, 10, 0.0, 0, "x")])
+    _add(master, "pokemon_moves.csv", [(6, 877, 4, 0), (6, 912, 4, 0)])
+    moves = {m["name"]: m for m in build(master, FORMS, REGS)["moves"]}
+    assert (moves["ruination"]["power"], moves["ruination"]["fixed_damage"]) == (None, True)
+    assert (moves["hard-press"]["power"], moves["hard-press"]["fixed_damage"]) == (None, False)
 
 def test_moves_natures_and_type_chart_use_names_not_ids(master):
     out = build(master, FORMS, REGS)
-    assert {"id": 53, "name": "flamethrower", "type": "fire", "power": 90, "damage_class": "special"} in out["moves"]
+    assert {"id": 53, "name": "flamethrower", "type": "fire", "power": 90, "damage_class": "special",
+            "fixed_damage": False} in out["moves"]
     assert {"name": "adamant", "increased": "atk", "decreased": "spatk"} in out["natures"]
     assert {"name": "hardy", "increased": None, "decreased": None} in out["natures"]
     assert sorted(out["type_chart"]) == [["fire", "fire", 0.5], ["ghost", "ghost", 2.0], ["normal", "ghost", 0.0]]

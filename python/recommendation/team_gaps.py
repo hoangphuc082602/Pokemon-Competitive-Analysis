@@ -114,8 +114,10 @@ class Mechanics:
         ls = f.get("learnsets", {}).get(group)
         own = ls is not None and ls.get("version_group") == group
         hits: dict = {}
-        moves = sorted((self.moves[m] for m in (ls["moves"] if own else ()) if m in self.moves),
-                       key=lambda m: (-m["power"], m["name"]))
+        # fixed-damage moves are never super effective; moves without a base power (#103) come after the others
+        moves = sorted((self.moves[m] for m in (ls["moves"] if own else ())
+                        if m in self.moves and not self.moves[m].get("fixed_damage")),
+                       key=lambda m: (m["power"] is None, -(m["power"] or 0), m["name"]))
         for t in self.types:
             for m in moves:
                 if get_type_multiplier(self.chart, m["type"], t) > 1:

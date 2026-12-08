@@ -1,6 +1,8 @@
 import "./style.css";
 import {
   buildRequest,
+  calculableMaster,
+  uncalculableNote,
   displayName,
   hitsLabel,
   weatherDefenseLabel,
@@ -40,6 +42,7 @@ const DEFAULTS = { attacker: "flutter-mane", defender: "incineroar" };   // fall
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $<HTMLParagraphElement>("engine-status");
 const teamNote = $<HTMLParagraphElement>("team-note");
+let fullMaster: CalcMaster;   // calc_master.json as loaded; the page itself uses calculableMaster(fullMaster)
 
 const stageLabel = (n: number) => (n > 0 ? `+${n}` : String(n));
 const modifierList = (label: string, names: string[]) =>
@@ -79,7 +82,12 @@ function showError(text: string) {
  * selected regulation's game; null when the data or that regulation lacks the form. */
 function loadMember(master: CalcMaster, editor: PokemonEditor, member: TeamMember, reg: CalcRegulation): string[] | null {
   if (!reg.forms.includes(member.poke_id)) return null;
-  const { team, notes } = resolveTeam(master, { name: "", members: [member] }, reg.version_group);
+  const skipped = uncalculableNote(fullMaster, member.moves);   // named here, not as "not in its damaging-move list"
+  const calculable = new Set(master.moves.map((mv) => mv.id));
+  const all = new Set(fullMaster.moves.map((mv) => mv.id));
+  const kept = { ...member, moves: member.moves.filter((id) => calculable.has(id) || !all.has(id)) };
+  const { team, notes } = resolveTeam(master, { name: "", members: [kept] }, reg.version_group);
+  if (skipped) notes.unshift(skipped);
   if (team.members.length === 0) return null;
   const m = team.members[0];
   editor.load(sideFromMember(master.forms.find((f) => f.poke_id === m.poke_id)!, m), m.moves, m.item);
@@ -198,7 +206,8 @@ async function main() {
   try {
     const res = await fetch(`${BASE}calc_master.json`);
     if (!res.ok) throw new Error(`calc_master.json: HTTP ${res.status}`);
-    master = parseCalcMaster(await res.json());
+    fullMaster = parseCalcMaster(await res.json());
+    master = calculableMaster(fullMaster);   // moves without a base power are not computed (#103)
   } catch (e) {
     status.textContent = `Could not load the game data (${e instanceof Error ? e.message : e}). Reload the page to retry.`;
     return;

@@ -4,13 +4,17 @@
         --out web/public/data/calc_master.json
 
 Run after export_web: it reads species_forms.json, manifest.json and team_usage/<regulation>__all.json from --data.
-Writes one JSON file (schema 3, #37):
+Writes one JSON file (schema 4, #103):
     regulations every manifest regulation, newest first (season year, then regulation letter; the first is the page
                 default): id, label, its game (`version_group`, python/analytics/regulation_sources.py; an unmapped
                 regulation fails the export) and the poke_ids of the exported forms seen in its team usage
     forms       every form of species_forms.json that has typing and base stats: its own types and base stats, its
                 abilities, and per version group of the regulations its damaging-move learnset (any learn method)
-    moves       only the moves in those learnsets that have a base power and a physical / special damage class
+    moves       the moves in those learnsets with a physical / special damage class: id, name, type, damage_class, power
+                (null when PokéAPI lists none, or its placeholder 0 / 1 as for Ruination or Hard Press: weight-, HP- or
+                level-based moves such as Low Kick, Super Fang, Seismic Toss, #103; the damage calculator refuses them)
+                and fixed_damage (true for FIXED_DAMAGE: damage the
+                type chart does not scale, only a type immunity stops it)
     natures     name, increased / decreased stat (null for neutral natures)
     type_chart  [attack_type, defense_type, multiplier] for every pair that is not 1x
     items       (team builder #17) the items a Pokémon can usefully hold in battle, by name: PokéAPI categories
@@ -38,7 +42,7 @@ from python.analytics.export_web import FORBIDDEN
 from python.analytics.regulation_sources import VERSION_GROUPS, learnset_name, version_group
 from python.calculations.nature_calc import STAT_MAPPING
 
-SCHEMA_VERSION = 3   # 3: learnsets per version group + regulations (#37); 2: items (#17)
+SCHEMA_VERSION = 4   # 4: moves without a base power, fixed_damage (#103); 3: learnsets per version group (#37); 2: items (#17)
 STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"]
 FILES = ("stats_raw.csv", "data_type.csv", "type_effectiveness.csv", "ability_raw.csv", "pokemon_ability.csv",
          "data_damage_class.csv", "move_raw.csv", "pokemon_nature_info.csv", "item_raw.csv")
@@ -46,6 +50,13 @@ DAMAGING = ("physical", "special")
 HELD_CATEGORIES = ("held-items", "choice", "type-enhancement", "type-protection", "in-a-pinch", "picky-healing",
                    "bad-held-items", "species-specific", "plates", "mega-stones")
 NOT_HELD_BERRIES = ("baking-only", "catching-bonus")
+MAX_PLACEHOLDER_POWER = 1   # PokéAPI's power for some variable-power moves (Ruination 1, Hard Press 0): no real base power
+# Damaging moves whose damage the type chart does not scale beyond an immunity (#103): fixed / level / HP-based damage,
+# returned damage and one-hit KOs (Pokemon Showdown data/moves.ts: damage 'level' or a number, damageCallback, ohko).
+FIXED_DAMAGE = frozenset({"seismic-toss", "night-shade", "dragon-rage", "sonic-boom", "psywave", "super-fang",
+                          "natures-madness", "ruination", "guardian-of-alola", "endeavor", "final-gambit", "counter",
+                          "mirror-coat", "metal-burst", "comeuppance", "bide", "guillotine", "horn-drill", "fissure",
+                          "sheer-cold"})
 
 
 class CalcMasterError(RuntimeError):
@@ -116,9 +127,11 @@ def build(master: Path, forms: list[dict], regulations: list[dict]) -> dict:
             abilities[int(pid)].append(name)
 
     mv = t["move_raw.csv"]
-    mv = mv[mv["power"].notna() & mv["damage_class_id"].map(classes).isin(DAMAGING)]
+    mv = mv[mv["damage_class_id"].map(classes).isin(DAMAGING)]
     damaging = {int(r.move_id): {"id": int(r.move_id), "name": str(r.move_name), "type": types[int(r.type_id)],
-                                 "power": int(r.power), "damage_class": classes[int(r.damage_class_id)]}
+                                 "power": None if pd.isna(r.power) or r.power <= MAX_PLACEHOLDER_POWER else int(r.power),
+                                 "damage_class": classes[int(r.damage_class_id)],
+                                 "fixed_damage": str(r.move_name) in FIXED_DAMAGE}
                 for r in mv.itertuples(index=False)}
     learnsets = _learnsets(master, damaging)
     games = [g for g in VERSION_GROUPS if g in groups_used.values()]
@@ -209,6 +222,9 @@ def main(argv=None) -> int:
           f"species_forms.json; skipped (no typing / base stats): {len(data['skipped'])} {data['skipped'][:10]}; "
           f"default regulation {data['regulations'][0]['id'] if data['regulations'] else None}")
     _print_checks(data, forms)
+    no_power = [m["name"] for m in data["moves"] if m["power"] is None]
+    print(f"  moves without a base power {len(no_power)} (fixed damage "
+          f"{sum(m['fixed_damage'] for m in data['moves'])}): {no_power}")
     print(f"  moves {len(data['moves'])}, natures {len(data['natures'])}, type chart pairs != 1x {len(data['type_chart'])}, "
           f"items {len(data['items'])} (unique names: {len({i['name'] for i in data['items']}) == len(data['items'])})")
     return 0

@@ -96,6 +96,21 @@ def test_an_ability_immunity_counts_only_when_it_is_the_forms_only_ability():
     assert [(x.type, x.by) for x in c[7].gaps.covered] == [("fire", "immune")]
 
 
+
+def test_moves_without_a_base_power_cover_by_type_unless_their_damage_is_fixed():
+    """#103: a weight-based move (power null) can cover a weakness, after every move with a power; a fixed-damage move
+    (Seismic Toss, Night Shade...) is never super effective."""
+    moves = MOVES + [{"id": 4, "name": "fixed-water", "type": "water", "power": None, "damage_class": "special",
+                      "fixed_damage": True},
+                     {"id": 5, "name": "heavy-water", "type": "water", "power": None, "damage_class": "physical",
+                      "fixed_damage": False}]
+    forms = MASTER["forms"] + [_form(12, ["normal"], sv=(4,)), _form(13, ["normal"], sv=(4, 5)),
+                               _form(14, ["normal"], sv=(5, 2))]
+    _, c = _ranked(SV, [(1, 1)], 12, 13, 14, mechanics={**MASTER, "moves": moves, "forms": forms})
+    assert c[12].gaps.covered == []
+    assert [(x.type, x.by, x.move) for x in c[13].gaps.covered] == [("fire", "move", "heavy-water")]
+    assert [(x.type, x.by, x.move) for x in c[14].gaps.covered] == [("fire", "move", "water-gun")]
+
 def test_a_candidate_without_mechanics_has_no_value_and_no_mechanics_means_no_component():
     _, c = _ranked(SV, [(1, 1)], 2, 9)                           # S9 is not in the master data
     assert c[9].gaps.value is None and c[9].contributions["gaps"] == 0.0

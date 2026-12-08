@@ -7,7 +7,7 @@ const form = (poke_id: number, species: string, name: string) => ({
   poke_id, species, form: name, types: ["normal"], base_stats: stats(100), abilities: ["none"], abilities_from: null, learnsets: {},
 });
 export const MASTER: CalcMaster = {
-  schema_version: 3, level: 50, skipped: [], moves: [], items: [], type_chart: [],
+  schema_version: 4, level: 50, skipped: [], moves: [], items: [], type_chart: [],
   natures: [{ name: "hardy", increased: null, decreased: null }],
   regulations: [{ id: "regNew", label: "Reg New", version_group: "champions", forms: [727, 10191, 892] },
                 { id: "regOld", label: "Reg Old", version_group: "scarlet-violet", forms: [727] }],

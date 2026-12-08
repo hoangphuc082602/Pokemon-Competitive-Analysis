@@ -19,9 +19,12 @@ x2 -> +0.5, x1 -> 0, x0.5 -> -0.5, x0.25 or immune -> -1):
     offense  = mean over d in (a, b) of s(best multiplier of c's moves on d)
     defense  = mean over d in (a, b) of -s(best multiplier of d's moves on c)
     value    = 0.5 x offense + 0.5 x defense, in [-1, 1]
+Damaging moves without a base power (#103) count by their type: weight-based ones (Low Kick, Heavy Slam...) as any
+move; fixed-damage ones (calc_master fixed_damage: Seismic Toss, Night Shade, Super Fang, one-hit KOs, and Counter /
+Mirror Coat / Metal Burst, whose real damage depends on the hit taken) score x1, or x0 against an immunity, since the
+type chart does not scale their damage.
 Limits: Tera, items, weather, terrain, spread moves and variable-type moves (Weather Ball, Tera Blast...: their listed
-type) are not modelled; damaging moves without a fixed base power (Low Kick, Grass Knot, Heavy Slam, Seismic Toss...)
-are not in calc_master and are left out (#103; Tera, items, weather and terrain: #104); a duo member of unknown form
+type) are not modelled (Tera, items, weather and terrain: #104); a duo member of unknown form
 (species only, e.g. masked) falls back to the species' default form. A heuristic from
 the mechanics, not a measured effect: it uses no Showdown statistic (no `n`).
 """
@@ -113,8 +116,8 @@ def _attacks(mechanics: Mechanics, f: Fighter, form: dict) -> list:
     """(name, move) of the fighter's damaging moves; its own types as STAB moves when it has none."""
     moves = [mechanics.moves[m] for m in f.moves if m in mechanics.moves]
     if moves:
-        return [(m["name"], {"type": m["type"]}) for m in moves]
-    return [(t, {"type": t}) for t in form["types"] if t]
+        return [(m["name"], {"type": m["type"], "fixed_damage": bool(m.get("fixed_damage"))}) for m in moves]
+    return [(t, {"type": t, "fixed_damage": False}) for t in form["types"] if t]
 
 
 def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fighter, d_form: dict) -> Hit:
@@ -122,7 +125,9 @@ def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fight
     dfd = {"types": d_form["types"], "ability": defender.ability}
     best = None
     for name, move in _attacks(mechanics, attacker, a_form):
-        m = calculate_type_multiplier(mechanics.chart, att, dfd, move)
+        m = calculate_type_multiplier(mechanics.chart, att, dfd, {"type": move["type"]})
+        if move["fixed_damage"]:
+            m = 0.0 if m == 0 else 1.0
         if best is None or m > best.multiplier or (m == best.multiplier and name < best.move):
             best = Hit(defender.species_id, name, m)
     return best or Hit(defender.species_id, None, 1.0)

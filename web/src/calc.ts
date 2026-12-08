@@ -1,7 +1,7 @@
 // Pure logic of the Damage Calculator page (#16, ADR-014): master data parsing, the request sent to the Python
 // façade (python/calculations/calc_facade.py) and result labels. No DOM, no Pyodide: tested with Vitest.
 
-export const CALC_SCHEMA_VERSION = 3;   // calc_master.json, python/analytics/calc_master.py (3: learnsets per game, #37; 2: items, #17)
+export const CALC_SCHEMA_VERSION = 4;   // calc_master.json, python/analytics/calc_master.py (4: moves without a base power, #103; 3: learnsets per game, #37; 2: items, #17)
 export const STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"] as const;
 export type Stat = (typeof STATS)[number];
 export type Stats = Record<Stat, number>;
@@ -38,8 +38,12 @@ export interface CalcMove {
   id: number;
   name: string;
   type: string;
-  power: number;
+  /** null: no fixed base power (weight-, HP- or level-based: Low Kick, Super Fang, Seismic Toss..., #103); the damage
+   * engine refuses these, the team builder lists them. */
+  power: number | null;
   damage_class: "physical" | "special";
+  /** Damage the type chart does not scale beyond an immunity (Seismic Toss, Night Shade, Counter...). */
+  fixed_damage: boolean;
 }
 
 /** A holdable battle item (team builder and calculator; the damage engine models a few: see calc_facade, #66). */
@@ -153,6 +157,33 @@ export function movesFor(master: CalcMaster, form: CalcForm, versionGroup: strin
   if (own.length === 0) return { moves: [...master.moves].sort(byName), fromLearnset: false };
   const ids = new Set(own);
   return { moves: master.moves.filter((mv) => ids.has(mv.id)).sort(byName), fromLearnset: true };
+}
+
+/** "Low-Kick (Fighting, variable power, physical)": a move as the move pickers list it. */
+export function moveLabel(m: CalcMove): string {
+  return `${displayName(m.name)} (${displayName(m.type)}, ${m.power ?? "variable power"}, ${m.damage_class})`;
+}
+
+/** The master data without the moves that have no base power (#103), from `moves` and every learnset: the damage
+ * calculator's move list (the engine refuses them). */
+export function calculableMaster(master: CalcMaster): CalcMaster {
+  const keep = new Set(master.moves.filter((m) => m.power !== null).map((m) => m.id));
+  return {
+    ...master,
+    moves: master.moves.filter((m) => keep.has(m.id)),
+    forms: master.forms.map((f) => ({
+      ...f,
+      learnsets: Object.fromEntries(Object.entries(f.learnsets).map(([g, ls]) => [g, { ...ls, moves: ls.moves.filter((id) => keep.has(id)) }])),
+    })),
+  };
+}
+
+/** The note for a team member brought to the calculator with moves that have no base power (`master`: the full
+ * data, before calculableMaster); "" when it has none. */
+export function uncalculableNote(master: CalcMaster, moveIds: number[]): string {
+  const ids = new Set(moveIds);
+  const names = master.moves.filter((m) => m.power === null && ids.has(m.id)).map((m) => displayName(m.name));
+  return names.length ? `${names.join(", ")}: no fixed base power, not computed by the calculator: left out.` : "";
 }
 
 /** Where the moves listed for `form` in `versionGroup` come from, when not from its own learnset in that game (BR-05:
