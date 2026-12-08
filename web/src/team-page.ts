@@ -1,5 +1,5 @@
 import "./style.css";
-import { parseCalcMaster, type CalcForm } from "./calc";
+import { parseCalcMaster, withoutMegaForms, type CalcForm } from "./calc";
 import { parseManifest, type Manifest } from "./data";
 import { loadEngine } from "./engine";
 import { mountDuoPanel } from "./duo-panel";
@@ -22,7 +22,7 @@ async function main() {
   const status = document.getElementById("data-status") as HTMLParagraphElement;
   let master;
   try {
-    master = parseCalcMaster(JSON.parse(await fetchText("calc_master.json")));
+    master = withoutMegaForms(parseCalcMaster(JSON.parse(await fetchText("calc_master.json"))));   // #97: battle-only
   } catch (e) {
     status.textContent = `Could not load the game data (${e instanceof Error ? e.message : e}). Reload the page to retry.`;
     return;

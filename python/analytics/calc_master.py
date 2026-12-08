@@ -26,6 +26,11 @@ team usage, already in the web export) — that scopes the page's Pokémon list 
 form's rows in that game, its species' default form's (poke_id = species_id) rows in that game, then the same in the
 other games of VERSION_GROUPS; `{"moves", "version_group", "poke_id"}` names where it came from (both null when no
 game has one), so the page can say so (BR-05). Rows that hold only status moves still count as a learnset.
+Mega forms (#97, schema 5): team preview names the base form, so the team usage holds no Mega. For a regulation of a
+game with Mega Evolution (MEGA_GROUPS) the export adds the PokéAPI Mega forms (MEGA_FORM) of the species it lists, with
+their own typing, base stats, abilities and learnsets, flagged `mega: true` and listed in the regulation's
+`mega_forms`, never in its `forms` (the team builder and recommendation read `forms`). Which Megas it allows is not
+checked.
 Abilities are not split per game in PokéAPI (regulation_sources.py): a form without ability rows gets its default
 form's, and `abilities_from` names that poke_id. Typing and base stats are never borrowed.
 """
@@ -33,23 +38,26 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
 
 from python.analytics.dim_tables import parse_regulation
-from python.analytics.export_web import FORBIDDEN
+from python.analytics.export_web import FORBIDDEN, form_master
 from python.analytics.regulation_sources import VERSION_GROUPS, learnset_name, version_group
 from python.calculations.nature_calc import STAT_MAPPING
 
-SCHEMA_VERSION = 4   # 4: moves without a base power, fixed_damage (#103); 3: learnsets per version group (#37); 2: items (#17)
+SCHEMA_VERSION = 5   # 5: Mega forms, forms[].mega, regulations[].mega_forms (#97); 4: moves without a base power, fixed_damage (#103); 3: learnsets per version group (#37); 2: items (#17)
 STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"]
-FILES = ("stats_raw.csv", "data_type.csv", "type_effectiveness.csv", "ability_raw.csv", "pokemon_ability.csv",
+FILES = ("stats_raw.csv", "pokemon_type_raw.csv", "data_type.csv", "type_effectiveness.csv", "ability_raw.csv", "pokemon_ability.csv",
          "data_damage_class.csv", "move_raw.csv", "pokemon_nature_info.csv", "item_raw.csv")
 DAMAGING = ("physical", "special")
 HELD_CATEGORIES = ("held-items", "choice", "type-enhancement", "type-protection", "in-a-pinch", "picky-healing",
                    "bad-held-items", "species-specific", "plates", "mega-stones")
 NOT_HELD_BERRIES = ("baking-only", "catching-bonus")
+MEGA_GROUPS = frozenset({"champions"})   # games (version groups) with Mega Evolution (#97)
+MEGA_FORM = re.compile(r"-mega(-|$)")    # PokéAPI Mega form names: charizard-mega-x, floette-mega, magearna-original-mega
 MAX_PLACEHOLDER_POWER = 1   # PokéAPI's power for some variable-power moves (Ruination 1, Hard Press 0): no real base power
 # Damaging moves whose damage the type chart does not scale beyond an immunity (#103): fixed / level / HP-based damage,
 # returned damage and one-hit KOs (Pokemon Showdown data/moves.ts: damage 'level' or a number, damageCallback, ohko).
@@ -135,6 +143,9 @@ def build(master: Path, forms: list[dict], regulations: list[dict]) -> dict:
                 for r in mv.itertuples(index=False)}
     learnsets = _learnsets(master, damaging)
     games = [g for g in VERSION_GROUPS if g in groups_used.values()]
+    megas_of = _megas_of_species(t["stats_raw.csv"])
+    given = {int(f["poke_id"]) for f in forms}      # a regulation's forms: only these (team usage), never an added Mega
+    forms = forms + _mega_records(master, forms, regulations, groups_used, species_of, megas_of)
 
     out_forms, skipped = [], []
     for f in sorted(forms, key=lambda f: (f["species"], f["form"])):
@@ -149,11 +160,17 @@ def build(master: Path, forms: list[dict], regulations: list[dict]) -> dict:
                           "base_stats": {s: int(f[s]) for s in STATS},
                           "abilities": abilities.get(pid if own_abilities else default, []),
                           "abilities_from": None if own_abilities or default == pid else default,
+                          "mega": bool(MEGA_FORM.search(f["form"])),
                           "learnsets": {g: _learnset(learnsets, g, pid, default) for g in games}})
     exported = {f["poke_id"] for f in out_forms}
-    regs = [{"id": r["id"], "label": r["label"], "version_group": groups_used[r["id"]],
-             "forms": sorted({int(p) for p in r["poke_ids"]} & exported)}
-            for r in sorted(regulations, key=_newest_first)]
+    regs = []
+    for r in sorted(regulations, key=_newest_first):
+        listed = {int(p) for p in r["poke_ids"]} & exported & given
+        megas = set()
+        if groups_used[r["id"]] in MEGA_GROUPS:
+            megas = {m for p in listed for m in megas_of.get(species_of.get(p, p), ())} & exported - listed
+        regs.append({"id": r["id"], "label": r["label"], "version_group": groups_used[r["id"]],
+                     "forms": sorted(listed), "mega_forms": sorted(megas)})
     used = sorted({m for f in out_forms for ls in f["learnsets"].values() for m in ls["moves"]})
     natures = [{"name": str(r.nature_name), "increased": _stat(r.increased_stat), "decreased": _stat(r.decreased_stat)}
                for r in t["pokemon_nature_info.csv"].itertuples(index=False)]
@@ -163,6 +180,39 @@ def build(master: Path, forms: list[dict], regulations: list[dict]) -> dict:
     items = _held_items(t["item_raw.csv"])
     return {"schema_version": SCHEMA_VERSION, "level": 50, "regulations": regs, "forms": out_forms, "skipped": skipped,
             "moves": [damaging[m] for m in used], "natures": natures, "type_chart": chart, "items": items}
+
+
+def _megas_of_species(stats: pd.DataFrame) -> dict[int, list[int]]:
+    """species_id -> poke_ids of its PokéAPI Mega forms (MEGA_FORM)."""
+    out: dict[int, list[int]] = {}
+    for pid, name, sid in zip(stats["poke_id"].astype("int64"), stats["pokemon"].astype(str), stats["species_id"].astype("int64")):
+        if MEGA_FORM.search(name):
+            out.setdefault(int(sid), []).append(int(pid))
+    return out
+
+
+def _mega_records(master: Path, forms: list[dict], regulations: list[dict], groups_used: dict, species_of: dict,
+                  megas_of: dict) -> list[dict]:
+    """#97: species_forms-shaped records (PokéAPI typing and base stats) of the Mega forms of the species a Mega
+    Evolution game's regulation lists, other than the forms already given. Team preview names the base form, so the
+    team usage holds no Mega; mechanics only (BR-16): which species a regulation lists only scopes the list."""
+    given = {int(f["poke_id"]): f for f in forms}
+    species_name = {species_of.get(p, p): f["species"] for p, f in given.items()}
+    wanted = sorted({m for r in regulations if groups_used[r["id"]] in MEGA_GROUPS
+                     for p in r["poke_ids"] if int(p) in given
+                     for m in megas_of.get(species_of.get(int(p), int(p)), ()) if m not in given})
+    if not wanted:
+        return []
+    fm = form_master(master).set_index("poke_id")
+    stats = pd.read_csv(Path(master) / "stats_raw.csv")
+    names = dict(zip(stats["poke_id"].astype("int64"), stats["pokemon"].astype(str)))
+    out = []
+    for m in wanted:
+        row = fm.loc[m]
+        out.append({"species": species_name[species_of[m]], "form": names[m], "poke_id": m,
+                    **{c: None if pd.isna(row[c]) else (str(row[c]) if c.startswith("type") else int(row[c]))
+                       for c in ("type_1", "type_2", *STATS)}})
+    return out
 
 
 def _held_items(it: pd.DataFrame) -> list[dict]:
@@ -190,12 +240,17 @@ def read_regulations(data: Path) -> list[dict]:
 
 def _print_checks(data: dict, forms: list[dict]) -> None:
     fs = {f["poke_id"]: f for f in data["forms"]}
-    print(f"  checks: every form in species_forms: {set(fs) <= {f['poke_id'] for f in forms}}; "
+    added = set(fs) - {f["poke_id"] for f in forms}
+    print(f"  checks: every form in species_forms or an added Mega: {all(fs[p]['mega'] for p in added)} "
+          f"({len(added)} Megas added); "
           f"abilities from the default form: {sum(f['abilities_from'] is not None for f in fs.values())}; "
           f"no ability: {[f['form'] for f in fs.values() if not f['abilities']]}")
     for r in data["regulations"]:
         g, by = r["version_group"], {"own": [], "default": [], "other": [], "none": []}
-        for p in r["forms"]:
+        if r["mega_forms"]:
+            print(f"  {r['id']}: Mega forms {len(r['mega_forms'])}, abilities from the default form "
+                  f"{[fs[p]['form'] for p in r['mega_forms'] if fs[p]['abilities_from'] is not None]}")
+        for p in r["forms"] + r["mega_forms"]:
             s, name = fs[p]["learnsets"][g], fs[p]["form"]
             kind = ("none" if s["version_group"] is None else "other" if s["version_group"] != g
                     else "own" if s["poke_id"] == p else "default")
