@@ -46,6 +46,21 @@ Final modifiers (#66), chained 4096-based in this order: screen (#86), Multiscal
 Breaker ignores it; Teravolt / Turboblaze not modelled as Mold Breaker), resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
 super-effective move of its type; not eaten when the attacker has Unnerve / As One). A berry is assumed uneaten.
 
+Focus Sash (#94): the defender's side["item"]; at full HP (assumed) it survives a hit that would KO it, with 1 HP
+(Pokémon Showdown data/items.ts, focussash.onDamage). The rolls are the damage the hit would do and are not changed:
+ohko_chance counts no roll, focus_sash_chance = the % of rolls it stops. An item: Mold Breaker does not break it. The 2HKO
+estimate is unchanged (a roll that would OHKO also does at least half the HP). A multi-hit move breaks it: the first
+hit leaves 1 HP, the next KOs, so with 2+ hits the sash stops nothing. Not modelled: Klutz / Magic Room / Embargo, a sash
+already used.
+
+Multi-hit moves (#94): move["hits"] (optional, the caller's input), checked against the move's range (MULTI_HIT_MOVES,
+by move["name"]); default: the fixed count, 3 for 2-5 hits (5 with Skill Link), the most for a move that checks
+accuracy hit by hit (HIT_BY_HIT_ACCURACY, 1..max allowed). Each hit is a full calculation with its own 16 rolls
+(hit_rolls): Triple Axel / Triple Kick hit n has n x the listed power (ESCALATING_POWER); Multiscale and a resist berry
+act on the first hit only; Surging Strikes always crits (ALWAYS_CRITICAL). rolls[i] = the sum of roll i of every hit
+(as @smogon/calc); the KO chances count every combination of the hits' own rolls. Not modelled: Loaded Dice, Parental
+Bond, Beat Up, Dragon Darts hitting two targets, Scale Shot's stat changes, a hit missing.
+
 Burn: attacker["burned"] is the caller's input. Guts and Facade react to any status in the game; only burn is
 modelled, so they act only on a burned attacker. The move's name (move["name"], optional) is read for Facade only.
 
@@ -86,10 +101,25 @@ TYPE_ITEMS = {"fairy-feather": "fairy", "mystic-water": "water", "black-glasses"
 MULTISCALE_MODIFIER = RESIST_BERRY_MODIFIER = 2048
 RESIST_BERRIES = {"chople-berry": "fighting", "colbur-berry": "dark", "roseli-berry": "fairy", "kasib-berry": "ghost",
                   "shuca-berry": "ground", "passho-berry": "water", "occa-berry": "fire"}   # #66: the most used ones
+FOCUS_SASH = "focus-sash"
 UNNERVE = {"unnerve", "as-one-glastrier", "as-one-spectrier"}   # the defender cannot eat its berry
 POWER_CHAIN_BOUNDS, FINAL_CHAIN_BOUNDS = (41, 2097152), (41, 131072)
 SCREENS = {"reflect": "physical", "light-screen": "special", "aurora-veil": None}   # None: both categories
 SCREEN_MODIFIER_DOUBLES, SCREEN_MODIFIER_SINGLES = 2732, 2048
+# Multi-hit moves (#94): (min, max) hits from PokéAPI move_meta.csv min_hits / max_hits; the Gen 9 moves it lacks
+# (population-bomb, tachyon-cutter, triple-dive, twin-beam) from @smogon/calc 0.10.0 move data (multihit). Beat Up (power
+# from the party) is not listed.
+MULTI_HIT_MOVES = {
+    **dict.fromkeys(("double-slap", "comet-punch", "fury-attack", "pin-missile", "spike-cannon", "barrage", "fury-swipes",
+                     "bone-rush", "arm-thrust", "bullet-seed", "icicle-spear", "rock-blast", "tail-slap", "water-shuriken",
+                     "scale-shot"), (2, 5)),
+    **dict.fromkeys(("double-kick", "twineedle", "bonemerang", "double-hit", "dual-chop", "gear-grind", "double-iron-bash",
+                     "dragon-darts", "dual-wingbeat", "tachyon-cutter", "twin-beam"), (2, 2)),
+    **dict.fromkeys(("triple-kick", "triple-axel", "surging-strikes", "triple-dive"), (3, 3)),
+    "population-bomb": (10, 10)}
+HIT_BY_HIT_ACCURACY = {"triple-kick", "triple-axel", "population-bomb"}   # stops at a miss: 1..max hits
+ESCALATING_POWER = {"triple-kick", "triple-axel"}                          # hit n: n x the listed power
+ALWAYS_CRITICAL = {"surging-strikes"}
 WEATHER_MODIFIERS = {"sun": {"fire": 1.5, "water": 0.5}, "rain": {"water": 1.5, "fire": 0.5}}
 
 
@@ -161,10 +191,13 @@ def power_modifiers(attacker, defender, move, move_type, facade):
     return mods
 
 
-def final_modifiers(attacker, defender, move, move_type, type_modifier, field=None):
-    """The final modifiers that act, in the game's order: [(name, 4096-based modifier)]."""
+def final_modifiers(attacker, defender, move, move_type, type_modifier, field=None, first_hit=True):
+    """The final modifiers that act, in the game's order: [(name, 4096-based modifier)]. Multiscale (full HP) and a
+    resist berry (eaten) act on the first hit of a multi-hit move only."""
     screen = screen_modifier(field, move)
     mods = [screen] if screen else []
+    if not first_hit:
+        return mods
     if (normalize_ability_name(defender.get("ability")) == "multiscale"
             and normalize_ability_name(attacker.get("ability")) != "mold-breaker"):
         mods.append(("multiscale", MULTISCALE_MODIFIER))
@@ -180,8 +213,32 @@ def base_power(power, mods):
     return max(1, poke_round(power * chain_modifiers([m for _, m in mods], POWER_CHAIN_BOUNDS) / 4096))
 
 
+def _move_slug(move):
+    return str(move.get("name") or "").strip().lower().replace(" ", "-")
+
+
 def _is_facade(move):
-    return str(move.get("name") or "").strip().lower().replace(" ", "-") == "facade"
+    return _move_slug(move) == "facade"
+
+
+def hit_range(move):
+    """(fewest, most) hits the move can land: (1, 1) for a single-hit move; 1..max for a hit-by-hit accuracy move."""
+    slug = _move_slug(move)
+    low, high = MULTI_HIT_MOVES.get(slug, (1, 1))
+    return (1, high) if slug in HIT_BY_HIT_ACCURACY else (low, high)
+
+
+def hit_count(attacker, move):
+    """move["hits"] checked against hit_range, or the default: the most for a fixed count, Skill Link or a hit-by-hit
+    accuracy move, otherwise the fewest + 1 (3 for 2-5 hits, as @smogon/calc)."""
+    low, high = hit_range(move)
+    hits = move.get("hits")
+    if hits is None:
+        fixed = low == high or _move_slug(move) in HIT_BY_HIT_ACCURACY
+        return high if fixed or normalize_ability_name(attacker.get("ability")) == "skill-link" else low + 1
+    if type(hits) is not int or not low <= hits <= high:
+        raise ValueError(f"move.hits must be an integer {low}..{high} for {move.get('name') or 'this move'}, got {hits!r}")
+    return hits
 
 
 def _has_guts(attacker):
@@ -241,8 +298,27 @@ def damage_rolls(base_damage, stab_modifier, type_modifier, spread=1, crit=1, we
     return rolls
 
 
-def _ko_chance(rolls, hp):
-    return sum(d >= hp for d in rolls) / len(rolls) * 100
+def total_distribution(hit_rolls):
+    """{total damage: number of roll combinations}: every hit rolls on its own (16 ** hits combinations)."""
+    totals = {0: 1}
+    for rolls in hit_rolls:
+        nxt = {}
+        for total, count in totals.items():
+            for r in rolls:
+                nxt[total + r] = nxt.get(total + r, 0) + count
+        totals = nxt
+    return totals
+
+
+def _ko_chance(totals, hp):
+    return sum(c for t, c in totals.items() if t >= hp) / sum(totals.values()) * 100
+
+
+def ohko_chances(defender, totals, hits, hp):
+    """(OHKO chance, Focus Sash chance), % of the roll combinations: a defender's Focus Sash (full HP assumed) stops a
+    single hit that would KO it, so the OHKO chance moves to the sash chance; with 2+ hits the next hit KOs at 1 HP."""
+    ko = _ko_chance(totals, hp)
+    return (0.0, ko) if _item(defender) == FOCUS_SASH and hits == 1 else (ko, 0.0)
 
 
 # DAMAGE CALC
@@ -253,25 +329,37 @@ def calculate_damage(
     type_chart_df,
     field=None
 ):
+    hits = hit_count(attacker, move)
+    if _move_slug(move) in ALWAYS_CRITICAL:
+        move = {**move, "critical_hit": True}
     attack_stat, defense_stat = get_battle_stats(attacker, defender, move)
     attack_stage, defense_stage = stat_stages(attacker, defender, move)
     attack_stat, defense_stat = apply_stage(attack_stat, attack_stage), apply_stage(defense_stat, defense_stage)  # 0a.
     facade, guts, burn = burn_effects(attacker, move)
     attack_stat = max(1, apply_modifier(attack_stat, guts))      # 0b. Guts
     move_type = get_actual_move_type(attacker, move)
-    power_mods = power_modifiers(attacker, defender, move, move_type, facade)
-    power = base_power(move["power"], power_mods)                # 0c. base power
-    base_damage = calc_base_damage(attacker=attacker, move={**move, "power": power}, attack_stat=attack_stat,
-                                   defense_stat=defense_stat)
     stab_modifier = get_stab_modifier(attacker, {**move, "type": move_type})
     type_modifier = calculate_type_multiplier(type_chart_df, attacker, defender, move)
-
     spread, crit, weather = spread_modifier(field), crit_modifier(move), weather_modifier(field, move_type)
-    final_mods = final_modifiers(attacker, defender, move, move_type, type_modifier, field)
-    final = chain_modifiers([m for _, m in final_mods], FINAL_CHAIN_BOUNDS)
-    rolls = damage_rolls(base_damage, stab_modifier, type_modifier, spread, crit, weather, burn, final)
+
+    hit_powers, hit_rolls = [], []
+    for hit in range(hits):                                      # every hit is a full calculation (multi-hit, #94)
+        listed = move["power"] * (hit + 1) if _move_slug(move) in ESCALATING_POWER else move["power"]
+        hit_power_mods = power_modifiers(attacker, defender, {**move, "power": listed}, move_type, facade)
+        power = base_power(listed, hit_power_mods)               # 0c. base power
+        base_damage = calc_base_damage(attacker=attacker, move={**move, "power": power}, attack_stat=attack_stat,
+                                       defense_stat=defense_stat)
+        hit_final_mods = final_modifiers(attacker, defender, move, move_type, type_modifier, field, first_hit=hit == 0)
+        final = chain_modifiers([m for _, m in hit_final_mods], FINAL_CHAIN_BOUNDS)
+        hit_rolls.append(damage_rolls(base_damage, stab_modifier, type_modifier, spread, crit, weather, burn, final))
+        hit_powers.append(power)
+        if hit == 0:
+            power_mods, final_mods = hit_power_mods, hit_final_mods
+    rolls = [sum(r) for r in zip(*hit_rolls)]                   # roll i of every hit, as @smogon/calc
     final_damage = random.choice(rolls)
     hp = defender["stats"]["hp"]
+    totals = total_distribution(hit_rolls)
+    ohko, sash = ohko_chances(defender, totals, hits, hp)
 
     return {
         "damage": final_damage,
@@ -279,8 +367,9 @@ def calculate_damage(
         "min_damage": rolls[0],
         "max_damage": rolls[-1],
         "rolls": rolls,
-        "ohko_chance": round(_ko_chance(rolls, hp), 2),
-        "two_hko_chance": round(_ko_chance(rolls, hp / 2), 2),    # the same roll twice
+        "ohko_chance": round(ohko, 2),
+        "focus_sash_chance": round(sash, 2),
+        "two_hko_chance": round(_ko_chance(totals, hp / 2), 2),    # the same damage twice
         "spread_modifier": spread,
         "crit_modifier": crit,
         "weather_modifier": weather,
@@ -288,7 +377,11 @@ def calculate_damage(
         "guts_modifier": guts,
         "attack_stage": attack_stage,
         "defense_stage": defense_stage,
-        "power": power,
+        "power": hit_powers[0],
+        "hits": hits,
+        "hit_range": list(hit_range(move)),
+        "hit_rolls": hit_rolls,
+        "hit_powers": hit_powers,
         "power_modifiers": [name for name, _ in power_mods if name != "facade"],
         "final_modifiers": [name for name, _ in final_mods],
         "type_modifier": type_modifier,

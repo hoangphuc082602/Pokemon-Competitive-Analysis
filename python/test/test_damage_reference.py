@@ -844,3 +844,167 @@ def test_screens_default_to_doubles_and_none():
 def test_an_invalid_screen_or_format_is_refused(field):
     with pytest.raises(ValueError, match="defender_screens|doubles"):
         run66(RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER, field=field)
+
+
+# ---- Focus Sash (#94): a defender at full HP holding it survives a hit that would KO it, with 1 HP. The calc assumes
+# full HP, so the sash changes the OHKO verdict, not the 16 rolls (the damage the hit would do).
+# Rolls: @smogon/calc 0.10.0 with and without item "Focus Sash" gives the same rolls; that calculator does not model
+# the sash in its KO text (it still says "87.5% chance to OHKO" / "guaranteed OHKO", computed 2026-12-07). The KO rule
+# comes from Pokémon Showdown data/items.ts, focussash.onDamage: hp === maxhp and damage >= hp from a move -> hp - 1. It
+# is an item: Mold Breaker (which ignores abilities, e.g. Sturdy) does not break it. Multi-hit moves are not modelled
+# (one hit). The 2HKO estimate is unchanged: a roll that would OHKO also does at least half the HP.
+GARCHOMP_BULKY = side("garchomp", "hardy", hp=252)    # 215 HP; Moonblast rolls as SINGLE_TARGET[1]: 14 / 16 KO
+
+
+@pytest.mark.parametrize("attacker,defender,move,rolls,ohko,saved", [
+    (FLUTTER, GARCHOMP_BULKY, MOONBLAST, SINGLE_TARGET[1][4], 87.5, 87.5),
+    (GARCHOMP, HEATRAN, EARTHQUAKE, SINGLE_TARGET[0][4], 100.0, 100.0),
+    (RILLABOOM, INCINEROAR_DEF, WOOD_HAMMER, SINGLE_TARGET[2][4], 0.0, 0.0),
+], ids=["partial ohko", "guaranteed ohko", "no ohko"])
+def test_focus_sash_keeps_the_rolls_and_stops_the_ohko(attacker, defender, move, rolls, ohko, saved):
+    without = run(attacker, defender, move)
+    out = run(attacker, holding(defender, "focus-sash"), move)
+    assert out["rolls"] == without["rolls"] == rolls
+    assert without["ohko_chance"] == ohko and without["focus_sash_chance"] == 0
+    assert out["ohko_chance"] == 0 and out["focus_sash_chance"] == saved
+    assert out["two_hko_chance"] == without["two_hko_chance"]
+    assert out["final_modifiers"] == without["final_modifiers"] == []
+
+
+def test_mold_breaker_does_not_break_focus_sash():
+    out = run({**FLUTTER, "ability": "mold-breaker"}, holding(GARCHOMP_BULKY, "Focus Sash"), MOONBLAST)
+    assert (out["ohko_chance"], out["focus_sash_chance"]) == (0, 87.5)
+
+
+def test_focus_sash_held_by_the_attacker_does_nothing():
+    out = run(holding(FLUTTER, "focus-sash"), GARCHOMP_BULKY, MOONBLAST)
+    assert (out["ohko_chance"], out["focus_sash_chance"]) == (87.5, 0)
+
+
+# ---- Multi-hit moves (#94): the hit count is move["hits"] (optional), checked against the move's range: PokéAPI
+# move_meta.csv min_hits / max_hits, and for the Gen 9 moves it lacks (Population Bomb, Tachyon Cutter, Triple Dive, Twin
+# Beam) @smogon/calc 0.10.0 move data. Default as the reference: a fixed count, 3 for 2-5 hits (5 with Skill Link), the
+# most for a move that checks accuracy hit by hit (Triple Axel, Triple Kick, Population Bomb; 1..max allowed). Each hit
+# is a full damage calculation; Triple Axel / Triple Kick hit n has n x the listed power; Multiscale and a resist berry
+# act on the first hit only; Surging Strikes always crits.
+# Reference: @smogon/calc 0.10.0, Move(gen, name, {hits}), abilities "Pressure" unless named (computed 2026-12-07). Its
+# result.damage[i] is the sum of roll i of every hit (every hit on the same roll): `rolls` here. The KO chances count
+# every combination of the hits' own rolls (each hit rolls on its own in the game), checked by brute force below.
+from itertools import product
+
+CHART_94 = CHART_66 + [["ice", "dragon", 2.0], ["ice", "ground", 2.0]]
+
+
+def multi(name, type_, power, damage_class="physical", hits=None):
+    move = {"name": name, "type": type_, "power": power, "damage_class": damage_class}
+    return move if hits is None else {**move, "hits": hits}
+
+
+def run94(attacker, defender, move, **extra):
+    return run(attacker, defender, move, type_chart=CHART_94, **extra)
+
+
+BULLET_SEED, SCALE_SHOT = multi("bullet-seed", "grass", 25), multi("scale-shot", "dragon", 25)
+TRIPLE_AXEL, POPULATION_BOMB = multi("triple-axel", "ice", 20), multi("population-bomb", "normal", 20)
+SURGING_STRIKES, DUAL_WINGBEAT = multi("surging-strikes", "water", 25), multi("dual-wingbeat", "flying", 40)
+
+MULTI_HIT = [
+    # id, attacker, defender, move, hits used, final modifiers (first hit), reference rolls (sum of every hit)
+    ("bullet seed, default 3 hits", RILLABOOM, INCINEROAR_DEF, BULLET_SEED, 3, [],
+     [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 39, 39, 39, 39, 39, 42]),
+    ("bullet seed, 2 hits", RILLABOOM, INCINEROAR_DEF, {**BULLET_SEED, "hits": 2}, 2, [],
+     [24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 26, 26, 26, 26, 26, 28]),
+    ("bullet seed, 5 hits", RILLABOOM, INCINEROAR_DEF, {**BULLET_SEED, "hits": 5}, 5, [],
+     [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 65, 65, 65, 65, 65, 70]),
+    ("bullet seed, skill link: 5 hits", {**RILLABOOM, "ability": "skill-link"}, INCINEROAR_DEF, BULLET_SEED, 5, [],
+     [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 65, 65, 65, 65, 65, 70]),
+    ("bullet seed, technician, 4 hits", {**RILLABOOM, "ability": "technician"}, INCINEROAR_DEF, {**BULLET_SEED, "hits": 4},
+     4, [], [64, 68, 68, 68, 72, 72, 72, 72, 72, 72, 72, 72, 76, 76, 76, 80]),
+    ("scale shot vs multiscale: first hit only", GARCHOMP, DRAGONITE, SCALE_SHOT, 3, ["multiscale"],
+     [125, 135, 135, 135, 135, 135, 140, 140, 140, 140, 140, 150, 150, 150, 150, 155]),
+    ("dual wingbeat, 2 hits", GARCHOMP, RILLABOOM, DUAL_WINGBEAT, 2, [],
+     [112, 116, 116, 116, 120, 120, 120, 124, 124, 124, 128, 128, 128, 132, 132, 136]),
+    ("triple axel, 3 hits: 20 / 40 / 60 power", GARCHOMP, GARCHOMP_DEF, TRIPLE_AXEL, 3, [],
+     [320, 324, 324, 332, 336, 340, 344, 348, 348, 356, 360, 364, 368, 372, 372, 384]),
+    ("triple axel, 2 hits", GARCHOMP, GARCHOMP_DEF, {**TRIPLE_AXEL, "hits": 2}, 2, [],
+     [164, 164, 164, 168, 172, 172, 176, 176, 176, 180, 184, 184, 188, 188, 188, 196]),
+    ("population bomb, default 10 hits", INCINEROAR, AMOONGUSS, POPULATION_BOMB, 10, [],
+     [80, 80, 80, 80, 80, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 100]),
+    ("population bomb, 6 hits", INCINEROAR, AMOONGUSS, {**POPULATION_BOMB, "hits": 6}, 6, [],
+     [48, 48, 48, 48, 48, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 60]),
+    ("surging strikes: always critical", GARCHOMP, HEATRAN, SURGING_STRIKES, 3, [],
+     [138, 144, 144, 144, 144, 150, 150, 150, 156, 156, 156, 156, 162, 162, 162, 168]),
+    ("surging strikes vs passho berry: first hit only", GARCHOMP, holding(HEATRAN, "passho-berry"), SURGING_STRIKES, 3,
+     ["passho-berry"], [115, 120, 120, 120, 120, 125, 125, 125, 130, 130, 130, 130, 135, 135, 135, 140]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,hits,mods,rolls", [c[1:] for c in MULTI_HIT], ids=[c[0] for c in MULTI_HIT])
+def test_multi_hit_moves_match_the_reference(attacker, defender, move, hits, mods, rolls):
+    out = run94(attacker, defender, move)
+    assert out["hits"] == hits and len(out["hit_rolls"]) == hits
+    assert out["rolls"] == rolls == [sum(r) for r in zip(*out["hit_rolls"])]
+    assert (out["min_damage"], out["max_damage"]) == (rolls[0], rolls[-1])
+    assert out["final_modifiers"] == mods
+
+
+def _brute_force(hit_rolls, threshold):
+    combos = list(product(*hit_rolls))
+    return round(sum(sum(c) >= threshold for c in combos) / len(combos) * 100, 2)
+
+
+@pytest.mark.parametrize("move", [{**TRIPLE_AXEL, "hits": 2}, TRIPLE_AXEL, {**TRIPLE_AXEL, "hits": 1}])
+def test_multi_hit_ko_chances_count_every_combination_of_rolls(move):
+    out = run94(GARCHOMP, GARCHOMP_DEF, move)
+    hp = out["defender_stats"]["hp"]
+    assert out["ohko_chance"] == _brute_force(out["hit_rolls"], hp)
+    assert out["two_hko_chance"] == _brute_force(out["hit_rolls"], hp / 2)
+
+
+def test_triple_axel_two_hits_ko_chance_is_not_the_same_roll_twice():
+    # reference text "approx. 37.5% chance to OHKO" = 6 / 16 summed same-index rolls >= 184; independent rolls differ
+    out = run94(GARCHOMP, GARCHOMP_DEF, {**TRIPLE_AXEL, "hits": 2})
+    assert sum(r >= 184 for r in out["rolls"]) == 6
+    assert 0 < out["ohko_chance"] < 100 and out["ohko_chance"] != 37.5
+
+
+def test_triple_axel_powers_rise_hit_by_hit():
+    assert run94(GARCHOMP, GARCHOMP_DEF, TRIPLE_AXEL)["hit_powers"] == [20, 40, 60]
+    one = run94(GARCHOMP, GARCHOMP_DEF, {**TRIPLE_AXEL, "hits": 1})
+    assert one["hit_powers"] == [20] and one["rolls"] == one["hit_rolls"][0]
+
+
+def test_a_multi_hit_move_breaks_focus_sash():
+    # the first hit leaves 1 HP, the next one KOs: the sash stops nothing (Showdown: it only acts at full HP)
+    out = run94(GARCHOMP, holding(GARCHOMP_DEF, "focus-sash"), TRIPLE_AXEL)
+    assert (out["ohko_chance"], out["focus_sash_chance"]) == (100.0, 0.0)
+    one = run94(GARCHOMP, holding(GARCHOMP_DEF, "focus-sash"), {**TRIPLE_AXEL, "hits": 1})
+    assert one["ohko_chance"] == 0 and one["max_damage"] < 184 and one["focus_sash_chance"] == 0
+
+
+def test_a_single_hit_move_reports_one_hit():
+    out = run94(GARCHOMP, HEATRAN, EARTHQUAKE)
+    assert (out["hits"], out["hit_range"], out["hit_rolls"], out["hit_powers"]) == (1, [1, 1], [out["rolls"]], [100])
+
+
+@pytest.mark.parametrize("move,hit_range", [(BULLET_SEED, [2, 5]), (TRIPLE_AXEL, [1, 3]), (POPULATION_BOMB, [1, 10]),
+                                            (DUAL_WINGBEAT, [2, 2])])
+def test_the_hit_range_is_reported(move, hit_range):
+    assert run94(GARCHOMP, HEATRAN, move)["hit_range"] == hit_range
+
+
+@pytest.mark.parametrize("move", [{**BULLET_SEED, "hits": 1}, {**BULLET_SEED, "hits": 6}, {**DUAL_WINGBEAT, "hits": 3},
+                                  {**EARTHQUAKE, "hits": 2}, {**POPULATION_BOMB, "hits": 11}])
+def test_a_hit_count_out_of_the_moves_range_is_refused(move):
+    with pytest.raises(ValueError, match="hits"):
+        run94(GARCHOMP, HEATRAN, move)
+
+
+@pytest.mark.parametrize("hits", [True, 2.0, "3", 0])
+def test_a_non_integer_hit_count_is_refused(hits):
+    with pytest.raises(ValueError, match="hits"):
+        run94(GARCHOMP, HEATRAN, {**BULLET_SEED, "hits": hits})
+
+
+def test_the_hit_count_one_is_accepted_for_a_single_hit_move():
+    assert run94(GARCHOMP, HEATRAN, {**EARTHQUAKE, "hits": 1})["rolls"] == SINGLE_TARGET[0][4]

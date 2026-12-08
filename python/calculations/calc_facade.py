@@ -8,7 +8,8 @@ Request:
     {"attacker": side, "defender": side,
      "move": {"type": "fire", "power": 90, "damage_class": "physical" | "special",
               "critical_hit": false,                        # optional
-              "name": "facade"},                            # optional: read for Facade (burn exception) only
+              "name": "facade",                             # optional: Facade (burn exception), multi-hit moves
+              "hits": 3},                                   # optional: hits of a multi-hit move (damage_calc_v2)
      "type_chart": [["fire", "grass", 2.0], ...],          # pairs not listed are 1.0
      "field": {"multiple_targets": true,                    # optional: a spread move hitting more than one target
                "weather": "sun" | "rain" | null,            # optional
@@ -22,7 +23,10 @@ Request:
             "tera_type": "ground" | null,                   # optional, attacker only: one of the 18 types (STAB)
             "item": "charcoal" | null}                      # optional held item (PokéAPI slug; see damage_calc_v2)
 Response: both sides' level-50 stats, min / max damage and the 16 rolls (lowest first), min / max as % of the defender's
-HP, OHKO / 2HKO chance (% of the 16 rolls), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1),
+HP, OHKO / 2HKO chance (% of the 16 rolls), focus_sash_chance (% of the rolls the defender's Focus Sash stops from OHKOing it,
+0 without one; ohko_chance is then 0), spread modifier (0.75 or 1), crit modifier (1.5 or 1), weather modifier (1.5, 0.5 or 1), burn modifier (0.5 or 1), Guts attack modifier (1.5 or 1),
+hits used, the move's hit range [fewest, most], the 16 rolls and the power of each hit
+(hit_rolls / hit_powers; rolls = the sum of roll i of every hit, KO chances over every combination of the hits' rolls),
 the attack / defence stages applied (0 where a critical hit ignores them), the power used (after Facade and
 the base-power modifiers), the items / abilities that changed the power (power_modifiers) and the screen / items /
 abilities that changed the final damage (final_modifiers), type modifier, STAB (Tera / Adaptability: 1, 1.5, 2 or 2.25), category. Only the
@@ -115,7 +119,7 @@ def calculate(request):
     if not isinstance(critical, bool):
         raise ValueError(f"move.critical_hit must be true or false, got {critical!r}")
     move = {"type": str(move["type"]).lower(), "power": float(move["power"]), "damage_class": move["damage_class"],
-            "critical_hit": critical, "name": str(move.get("name") or "")}
+            "critical_hit": critical, "name": str(move.get("name") or ""), "hits": move.get("hits")}
     burned = request["attacker"].get("burned", False)
     if not isinstance(burned, bool):
         raise ValueError(f"attacker.burned must be true or false, got {burned!r}")
@@ -144,11 +148,12 @@ def calculate(request):
     return {"attacker_stats": a_stats, "defender_stats": d_stats,
             "min_damage": r["min_damage"], "max_damage": r["max_damage"], "rolls": r["rolls"],
             "min_percent": round(100 * r["min_damage"] / hp, 1), "max_percent": round(100 * r["max_damage"] / hp, 1),
-            "ohko_chance": r["ohko_chance"], "two_hko_chance": r["two_hko_chance"],
+            "ohko_chance": r["ohko_chance"], "two_hko_chance": r["two_hko_chance"], "focus_sash_chance": r["focus_sash_chance"],
             "spread_modifier": r["spread_modifier"], "crit_modifier": r["crit_modifier"],
             "weather_modifier": r["weather_modifier"], "burn_modifier": r["burn_modifier"], "guts_modifier": r["guts_modifier"],
             "attack_stage": r["attack_stage"], "defense_stage": r["defense_stage"],
             "power": r["power"], "power_modifiers": r["power_modifiers"],
+            "hits": r["hits"], "hit_range": r["hit_range"], "hit_rolls": r["hit_rolls"], "hit_powers": r["hit_powers"],
             "final_modifiers": r["final_modifiers"],
             "type_modifier": r["type_modifier"], "stab": r["stab"],
             "category": r["category"]}
