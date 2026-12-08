@@ -142,7 +142,13 @@ Notes:
   member), defense = mean over the duo of -s(the member's best move on c), value = 0.5 x offense + 0.5 x defense in [-1, 1].
   A move without a base power (#103) counts by its type (Low Kick, Heavy Slam...), except fixed-damage moves (calc_master
   `fixed_damage`: Seismic Toss, Night Shade, Super Fang...), which score x1, or x0 against an immunity.
-  Not modelled: Tera, items, weather, terrain, variable-type moves (#104). A heuristic, not a measured effect.
+  Tera (#104, opt-in, shown not ranked): the same value with the candidate Terastallized into its most used Tera type
+  (the common set's `tera_types`, band `all` whatever the band shown, species level: the most used type of the species is
+  applied to each of its forms; Tera type n >= 100 events of a species with >= 100 Tera events, shown with its n), except
+  the forms the game locks to one Tera type (Ogerpon's masks: their mask's type; Terapagos: Stellar; no n): it defends with that type alone (Stellar keeps its
+  types), its ability still applies, its moves' type multipliers are unchanged (Tera STAB raises damage, not a type
+  multiplier); the duo never Terastallizes. The ranking and the #69 evaluation keep the base typing.
+  Not modelled: items, weather, terrain, variable-type moves (#104). A heuristic, not a measured effect.
 - **Duo counter score** (#69, `python.recommendation.duo_scorer`): candidates = the forms of the usage component of the
   regulation x band (n >= 100) plus the saved team's members. Showdown term = the duo matchup row of the first band with one in
   the chain chosen band -> `1400_plus` (high bands only) -> `all` (never summed), its `win_rate_vs_expected` shrunk towards 0 as

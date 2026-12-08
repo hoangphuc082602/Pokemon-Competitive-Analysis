@@ -124,3 +124,19 @@ def test_tune_reads_validation_band_all_only_and_picks_the_best_weights():
     assert searched == {REG: 1} and grid["queries"].iat[0] == 1
     with pytest.raises(ValueError):
         tune(q[q["split"] == "test"], scoring)
+
+
+def test_type_values_give_the_tera_value_only_for_forms_with_a_tera_type():
+    """#104: the base values are unchanged; tera() is (Tera type, value with the candidate Terastallized, Tera events n)."""
+    from python.recommendation.duo_evaluation import TypeValues
+    from python.recommendation.team_gaps import Mechanics
+    form = lambda pid, t: {"poke_id": pid, "types": [t], "abilities": [], "learnsets": {}}
+    mech = Mechanics({"forms": [form(1, "water"), form(2, "fire")], "type_chart": [["fire", "water", 0.5],
+                      ["fire", "grass", 2.0], ["water", "fire", 2.0]], "regulations": [],
+                      "moves": [{"id": 2, "name": "surf", "type": "water", "power": 90},
+                                {"id": 3, "name": "flamethrower", "type": "fire", "power": 90}]})
+    sets = {REG: {1: {"moves": [{"name": "Surf"}], "tera_types": [{"name": "Grass", "n": 400}]},
+                  2: {"moves": [{"name": "Flamethrower"}]}}}
+    tv, duo = TypeValues(mech, sets), ((2, 2), (2, 2))
+    assert tv.of(REG, duo, [(1, 1), (2, 2)]) == {(1, 1): pytest.approx(0.5), (2, 2): pytest.approx(0.0)}
+    assert tv.tera(REG, duo, [(1, 1), (2, 2)]) == {(1, 1): ("grass", pytest.approx(0.0), 400)}   # Flamethrower x2 on Tera Grass
