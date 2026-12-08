@@ -60,14 +60,19 @@ def test_thick_fat_does_not_affect_other_types(type_chart, battler):
     assert calc(type_chart, battler(["water"]), defender, "water") == 1.0
 
 
-def test_mold_breaker_ignores_immunity(type_chart, battler):
-    attacker = battler(["ground"], ability="mold-breaker")
+MOLD_BREAKERS = ["mold-breaker", "teravolt", "turboblaze"]   # #97: Teravolt / Turboblaze act as Mold Breaker
+
+
+@pytest.mark.parametrize("breaker", MOLD_BREAKERS)
+def test_mold_breaker_ignores_immunity(type_chart, battler, breaker):
+    attacker = battler(["ground"], ability=breaker)
     defender = battler(["electric"], ability="levitate")
     assert calc(type_chart, attacker, defender, "ground") == 2.0
 
 
-def test_mold_breaker_ignores_thick_fat(type_chart, battler):
-    attacker = battler(["fire"], ability="mold-breaker")
+@pytest.mark.parametrize("breaker", MOLD_BREAKERS)
+def test_mold_breaker_ignores_thick_fat(type_chart, battler, breaker):
+    attacker = battler(["fire"], ability=breaker)
     defender = battler(["grass"], ability="thick-fat")
     assert calc(type_chart, attacker, defender, "fire") == 2.0
 

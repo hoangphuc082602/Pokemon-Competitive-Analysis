@@ -50,6 +50,16 @@ def normalize_ability_name(ability):
     return str(ability or "").strip().lower().replace(" ", "-").replace("_", "-")
 
 
+# Abilities that break the target's ability (Mold Breaker; #97: Teravolt / Turboblaze act the same, as in
+# @smogon/calc hasAbility('Mold Breaker', 'Teravolt', 'Turboblaze')).
+MOLD_BREAKERS = frozenset({"mold-breaker", "teravolt", "turboblaze"})
+
+
+def breaks_abilities(ability):
+    """True when `ability` (any spelling normalize_ability_name accepts) ignores the target's ability."""
+    return normalize_ability_name(ability) in MOLD_BREAKERS
+
+
 # BASE TYPE LOOKUP
 def get_type_multiplier(type_chart_df,attack_type,defense_type):
     """type_chart_df: DataFrame (attack_type, defense_type, multiplier) hoặc Mapping
@@ -206,10 +216,7 @@ def calculate_type_multiplier(
         )
 
     # MOLD BREAKER
-    if (
-        attacker_ability
-        != "mold-breaker"
-    ):
+    if attacker_ability not in MOLD_BREAKERS:
         immunity_result = (
             apply_defensive_immunity(
                 move_type,

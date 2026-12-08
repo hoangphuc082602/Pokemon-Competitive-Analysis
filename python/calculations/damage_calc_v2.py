@@ -48,7 +48,7 @@ the final stage.
 Stage-related abilities and moves (#91), as @smogon/calc 0.10.0: the attack stat is the user's Atk / SpA, the target's
 Atk for Foul Play (with the target's Atk stage), the user's Def for Body Press (with its Def stage) (attack_stat_source,
 by move["name"]); burn, Guts and the other attack-side effects stay the user's. A defender's Unaware ignores the attack
-stage (Foul Play's too), unless the attacker has Mold Breaker (Teravolt / Turboblaze, Ability Shield not modelled); an attacker's Unaware
+stage (Foul Play's too), unless the attacker has Mold Breaker (or Teravolt / Turboblaze, #97; Ability Shield not modelled); an attacker's Unaware
 ignores the defender's defence stage. A critical hit decides first (ignored_by "critical-hit"). Not modelled: moves
 ignoring the defence stage (Sacred Sword, Darkest Lariat), Psyshock / Psystrike / Secret Sword (special, against Def),
 Shell Side Arm, Photon Geyser / Tera Blast picking their category, Hustle.
@@ -67,7 +67,7 @@ and Long Reach removing contact, Shell Side Arm (contact only when physical: nev
 Strong Jaw, Iron Fist, Punk Rock.
 
 Final modifiers (#66), chained 4096-based in this order: screen (#86), Multiscale x0.5 (the defender is assumed at full HP; Mold
-Breaker ignores it; Teravolt / Turboblaze not modelled as Mold Breaker), resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
+Breaker, Teravolt or Turboblaze ignores it, #97), resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
 super-effective move of its type; not eaten when the attacker has Unnerve / As One). A berry is assumed uneaten.
 
 Focus Sash (#94): the defender's side["item"]; at full HP (assumed) it survives a hit that would KO it, with 1 HP
@@ -99,7 +99,8 @@ from python.calculations.type_calc import (
     OFFENSIVE_TYPE_OVERRIDE,
     calculate_type_multiplier,
     get_actual_move_type,
-    normalize_ability_name
+    normalize_ability_name,
+    breaks_abilities
 )
 from python.calculations.get_battle_stats import (
     get_battle_stats
@@ -242,7 +243,7 @@ def final_modifiers(attacker, defender, move, move_type, type_modifier, field=No
     if not first_hit:
         return mods
     if (normalize_ability_name(defender.get("ability")) == "multiscale"
-            and normalize_ability_name(attacker.get("ability")) != "mold-breaker"):
+            and not breaks_abilities(attacker.get("ability"))):
         mods.append(("multiscale", MULTISCALE_MODIFIER))
     berry = _item(defender)
     if (RESIST_BERRIES.get(berry) == move_type and type_modifier > 1
@@ -339,8 +340,8 @@ def stat_stages(attacker, defender, move):
         ignored.append({"side": side, "stat": stat, "stage": stage, "ignored_by": reason})
         return 0
 
-    # only the attacker's Mold Breaker breaks an ability (the defender's Unaware), as @smogon/calc
-    defender_unaware = _has_unaware(defender) and normalize_ability_name(attacker.get("ability")) != "mold-breaker"
+    # only the attacker's Mold Breaker (Teravolt / Turboblaze, #97) breaks an ability (the defender's Unaware), as @smogon/calc
+    defender_unaware = _has_unaware(defender) and not breaks_abilities(attacker.get("ability"))
     attack = check(source, attack_key, attack, critical and attack < 0, defender_unaware)
     defense = check("defender", defense_key, defense, critical and defense > 0, _has_unaware(attacker))
     return attack, defense, ignored
