@@ -43,11 +43,18 @@ Stat stages: side["boosts"] = {"atk", "def", "spatk", "spdef": -6..+6} (optional
 attack stat and the defender's defence stat for the move's category are read. Not modelled: Unaware, Foul Play / Body
 Press (other stats), stage-changing abilities and items (Simple, Contrary, Intimidate...: the caller gives the stage).
 
-Base-power modifiers (#66), chained 4096-based in this order: Facade x2 (burned), Technician x1.5 (listed power 60 or less),
-Fairy Aura x1.33 (a Fairy move, the attacker's or the defender's ability; allies and Aura Break not modelled), -ate /
+Base-power modifiers (#66), chained 4096-based in this order: Facade x2 (burned), Technician x1.5 (listed power 60 or less)
+/ Mega Launcher x1.5 (a pulse move) / Sharpness x1.5 (a slicing move) (#95),
+Fairy Aura x1.33 (a Fairy move, the attacker's or the defender's ability; allies and Aura Break not modelled), Tough
+Claws x1.3 (5325 / 4096, a contact move, #95), -ate /
 Normalize x1.2 (a move whose
 type the ability changed; Normalize: every move), type-boosting item x1.2 (TYPE_ITEMS: the attacker's side["item"]
 boosts a move of its type).
+
+Move flags (#95): contact / pulse / slicing are read from move["name"] (move_flags.py: PokéAPI slugs, the flags of
+@smogon/calc 0.10.0 / Pokémon Showdown); a move without a name has none. Not modelled: Protective Pads, Punching Glove
+and Long Reach removing contact, Shell Side Arm (contact only when physical: never boosted),
+Strong Jaw, Iron Fist, Punk Rock.
 
 Final modifiers (#66), chained 4096-based in this order: screen (#86), Multiscale x0.5 (the defender is assumed at full HP; Mold
 Breaker ignores it; Teravolt / Turboblaze not modelled as Mold Breaker), resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
@@ -93,6 +100,7 @@ from python.calculations.stab_modifier import (
 from python.calculations.base_damage import (
     calc_base_damage
 )
+from python.calculations.move_flags import has_flag, move_slug
 
 ROLLS = range(85, 101)
 SPREAD_MODIFIER = 0.75
@@ -101,6 +109,8 @@ BURN_MODIFIER = 0.5
 GUTS_MODIFIER = 1.5
 FACADE_MODIFIER = 8192          # 4096-based modifiers, chained (chain_modifiers)
 TECHNICIAN_MODIFIER, TECHNICIAN_MAX_POWER = 6144, 60
+FLAG_ABILITIES = {"mega-launcher": ("pulse", 6144), "sharpness": ("slicing", 6144)}   # #95, Technician's group
+TOUGH_CLAWS_MODIFIER = 5325   # after Fairy Aura, not in FLAG_ABILITIES: the game's order (#95)
 AURA_MODIFIER, AURAS = 5448, {"fairy-aura": "fairy"}
 ATE_MODIFIER = TYPE_ITEM_MODIFIER = 4915
 TYPE_ITEMS = {"fairy-feather": "fairy", "mystic-water": "water", "black-glasses": "dark", "charcoal": "fire",
@@ -198,9 +208,13 @@ def power_modifiers(attacker, defender, move, move_type, facade):
     ability = normalize_ability_name(attacker.get("ability"))
     if ability == "technician" and move["power"] <= TECHNICIAN_MAX_POWER:
         mods.append((ability, TECHNICIAN_MODIFIER))
+    elif ability in FLAG_ABILITIES and has_flag(move, FLAG_ABILITIES[ability][0]):
+        mods.append((ability, FLAG_ABILITIES[ability][1]))
     for aura, aura_type in AURAS.items():
         if move_type == aura_type and aura in (ability, normalize_ability_name(defender.get("ability"))):
             mods.append((aura, AURA_MODIFIER))
+    if ability == "tough-claws" and has_flag(move, "contact"):
+        mods.append((ability, TOUGH_CLAWS_MODIFIER))
     if ability in OFFENSIVE_TYPE_OVERRIDE and (ability == "normalize" or move["type"].lower() == "normal"):
         mods.append((ability, ATE_MODIFIER))
     item = _item(attacker)
@@ -231,17 +245,13 @@ def base_power(power, mods):
     return max(1, poke_round(power * chain_modifiers([m for _, m in mods], POWER_CHAIN_BOUNDS) / 4096))
 
 
-def _move_slug(move):
-    return str(move.get("name") or "").strip().lower().replace(" ", "-")
-
-
 def _is_facade(move):
-    return _move_slug(move) == "facade"
+    return move_slug(move) == "facade"
 
 
 def hit_range(move):
     """(fewest, most) hits the move can land: (1, 1) for a single-hit move; 1..max for a hit-by-hit accuracy move."""
-    slug = _move_slug(move)
+    slug = move_slug(move)
     low, high = MULTI_HIT_MOVES.get(slug, (1, 1))
     return (1, high) if slug in HIT_BY_HIT_ACCURACY else (low, high)
 
@@ -252,7 +262,7 @@ def hit_count(attacker, move):
     low, high = hit_range(move)
     hits = move.get("hits")
     if hits is None:
-        fixed = low == high or _move_slug(move) in HIT_BY_HIT_ACCURACY
+        fixed = low == high or move_slug(move) in HIT_BY_HIT_ACCURACY
         return high if fixed or normalize_ability_name(attacker.get("ability")) == "skill-link" else low + 1
     if type(hits) is not int or not low <= hits <= high:
         raise ValueError(f"move.hits must be an integer {low}..{high} for {move.get('name') or 'this move'}, got {hits!r}")
@@ -348,7 +358,7 @@ def calculate_damage(
     field=None
 ):
     hits = hit_count(attacker, move)
-    if _move_slug(move) in ALWAYS_CRITICAL:
+    if move_slug(move) in ALWAYS_CRITICAL:
         move = {**move, "critical_hit": True}
     attack_stat, defense_stat = get_battle_stats(attacker, defender, move)
     attack_stage, defense_stage = stat_stages(attacker, defender, move)
@@ -364,7 +374,7 @@ def calculate_damage(
 
     hit_powers, hit_rolls = [], []
     for hit in range(hits):                                      # every hit is a full calculation (multi-hit, #94)
-        listed = move["power"] * (hit + 1) if _move_slug(move) in ESCALATING_POWER else move["power"]
+        listed = move["power"] * (hit + 1) if move_slug(move) in ESCALATING_POWER else move["power"]
         hit_power_mods = power_modifiers(attacker, defender, {**move, "power": listed}, move_type, facade)
         power = base_power(listed, hit_power_mods)               # 0c. base power
         base_damage = calc_base_damage(attacker=attacker, move={**move, "power": power}, attack_stat=attack_stat,

@@ -7,6 +7,7 @@ import baseDamage from "../../python/calculations/base_damage.py?raw";
 import calcFacade from "../../python/calculations/calc_facade.py?raw";
 import damageCalc from "../../python/calculations/damage_calc_v2.py?raw";
 import battleStats from "../../python/calculations/get_battle_stats.py?raw";
+import moveFlags from "../../python/calculations/move_flags.py?raw";
 import roleLabel from "../../python/calculations/role_label.py?raw";
 import speedCalc from "../../python/calculations/speed_calc.py?raw";
 import stabModifier from "../../python/calculations/stab_modifier.py?raw";
@@ -32,6 +33,7 @@ export const ENGINE_FILES: Record<string, string> = {
   "python/calculations/calc_facade.py": calcFacade,
   "python/calculations/damage_calc_v2.py": damageCalc,
   "python/calculations/get_battle_stats.py": battleStats,
+  "python/calculations/move_flags.py": moveFlags,
   "python/calculations/role_label.py": roleLabel,
   "python/calculations/speed_calc.py": speedCalc,
   "python/calculations/stab_modifier.py": stabModifier,

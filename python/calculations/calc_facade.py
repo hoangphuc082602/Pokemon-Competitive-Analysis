@@ -8,7 +8,7 @@ Request:
     {"attacker": side, "defender": side,
      "move": {"type": "fire", "power": 90, "damage_class": "physical" | "special",
               "critical_hit": false,                        # optional
-              "name": "facade",                             # optional: Facade (burn exception), multi-hit moves
+              "name": "facade",                             # optional: Facade, multi-hit moves, move flags (#95)
               "hits": 3},                                   # optional: hits of a multi-hit move (damage_calc_v2)
      "type_chart": [["fire", "grass", 2.0], ...],          # pairs not listed are 1.0
      "field": {"multiple_targets": true,                    # optional: a spread move hitting more than one target
