@@ -147,8 +147,15 @@ Notes:
   applied to each of its forms; Tera type n >= 100 events of a species with >= 100 Tera events, shown with its n), except
   the forms the game locks to one Tera type (Ogerpon's masks: their mask's type; Terapagos: Stellar; no n): it defends with that type alone (Stellar keeps its
   types), its ability still applies, its moves' type multipliers are unchanged (Tera STAB raises damage, not a type
-  multiplier); the duo never Terastallizes. The ranking and the #69 evaluation keep the base typing.
-  Not modelled: items, weather, terrain, variable-type moves (#104). A heuristic, not a measured effect.
+  multiplier; with variable-type moves, Tera Blast and Revelation Dance take its Tera type); the duo never Terastallizes.
+  The ranking and the #69 evaluation keep the base typing.
+  Variable-type moves (#118, opt-in `move_types=True`, used by no export, ranking or evaluation yet; by default the listed
+  type): Tera Blast takes the candidate's Tera type when it is Terastallized (Stellar: x1 on every type), else Normal;
+  Ivy Cudgel the type of Ogerpon's mask, Raging Bull the type of Tauros-Paldea's breed (another form: listed type);
+  Revelation Dance the user's first type (the Tera type when Terastallized, Stellar excepted). Normalize / -ate do not
+  change Tera Blast of a Terastallized user, nor Showdown's `noModifyType` moves. Judgment, Multi-Attack, Techno Blast,
+  Natural Gift (held item unknown), Weather Ball and Terrain Pulse (weather, terrain) keep their listed type.
+  Not modelled: items, weather, terrain (#104). A heuristic, not a measured effect.
 - **Duo counter score** (#69, `python.recommendation.duo_scorer`): candidates = the forms of the usage component of the
   regulation x band (n >= 100) plus the saved team's members. Showdown term = the duo matchup row of the first band with one in
   the chain chosen band -> `1400_plus` (high bands only) -> `all` (never summed), its `win_rate_vs_expected` shrunk towards 0 as
