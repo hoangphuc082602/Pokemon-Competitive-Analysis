@@ -153,8 +153,8 @@ Notes:
   type): Tera Blast takes the candidate's Tera type when it is Terastallized (Stellar: x1 on every type), else Normal;
   Ivy Cudgel the type of Ogerpon's mask, Raging Bull the type of Tauros-Paldea's breed (another form: listed type);
   Revelation Dance the user's first type (the Tera type when Terastallized, Stellar excepted). Normalize / -ate do not
-  change Tera Blast of a Terastallized user, nor Showdown's `noModifyType` moves. Judgment, Multi-Attack, Techno Blast
-  (held item unknown) and Weather Ball (weather) keep their listed type.
+  change Tera Blast of a Terastallized user, nor Showdown's `noModifyType` moves. Judgment, Multi-Attack, Techno Blast,
+  Natural Gift (held item unknown), Weather Ball and Terrain Pulse (weather, terrain) keep their listed type.
   Not modelled: items, weather, terrain (#104). A heuristic, not a measured effect.
 - **Duo counter score** (#69, `python.recommendation.duo_scorer`): candidates = the forms of the usage component of the
   regulation x band (n >= 100) plus the saved team's members. Showdown term = the duo matchup row of the first band with one in

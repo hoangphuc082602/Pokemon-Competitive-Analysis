@@ -210,6 +210,10 @@ def test_stellar_tera_blast_hits_every_untera_type_neutrally():
     c = fighter(1, None, "", [851], tera="Stellar")
     r = duo_type_matchup(VT, c, [fighter(5, None), fighter(2, None)], tera=True, move_types=True)
     assert [h.multiplier for h in r.hits] == [1.0, 1.0]               # the Ghost no longer immune
+    rowed = Mechanics({"forms": list(VT.forms.values()), "moves": VT_MOVES,
+                       "type_chart": VT_CHART + [["stellar", "ghost", 0.0]], "regulations": []})
+    explicit = duo_type_matchup(rowed, c, [fighter(5, None), fighter(2, None)], tera=True, move_types=True)
+    assert [h.multiplier for h in explicit.hits] == [1.0, 1.0]        # x1 by rule, not by a missing chart row
 
 
 def test_pixilate_changes_tera_blast_only_while_it_is_normal():
@@ -227,10 +231,12 @@ FORMS = Mechanics({"forms": [_form(2, ["fire"]), _form(3, ["grass"]), _form(5, [
                              {**_form(1017, ["grass"]), "form": "ogerpon"},
                              {**_form(10273, ["grass", "water"]), "form": "ogerpon-wellspring-mask"},
                              {**_form(10274, ["grass", "fire"]), "form": "ogerpon-hearthflame-mask"},
+                             {**_form(10275, ["grass", "rock"]), "form": "ogerpon-cornerstone-mask"},
+                             {**_form(10252, ["fighting", "water"]), "form": "tauros-paldea-aqua-breed"},
                              {**_form(128, ["normal"]), "form": "tauros"},
                              {**_form(10250, ["fighting"]), "form": "tauros-paldea-combat-breed"},
                              {**_form(10251, ["fighting", "fire"]), "form": "tauros-paldea-blaze-breed"}],
-                   "moves": FORM_MOVES, "type_chart": CHART, "regulations": []})
+                   "moves": FORM_MOVES, "type_chart": CHART + [["rock", "fire", 2.0]], "regulations": []})
 
 
 def test_ivy_cudgel_takes_the_type_of_ogerpons_mask():
@@ -239,6 +245,8 @@ def test_ivy_cudgel_takes_the_type_of_ogerpons_mask():
     assert [h.multiplier for h in well.hits] == [2.0, 0.5]            # Water
     hearth = duo_type_matchup(FORMS, fighter(1017, 10274, "", [904]), duo, move_types=True)
     assert [h.multiplier for h in hearth.hits] == [0.5, 2.0]          # Fire
+    corner = duo_type_matchup(FORMS, fighter(1017, 10275, "", [904]), duo, move_types=True)
+    assert corner.hits[0].move == "ivy-cudgel" and corner.hits[0].multiplier == 2.0   # Rock on Fire
     teal = duo_type_matchup(FORMS, fighter(1017, None, "", [904]), duo, move_types=True)
     assert [h.multiplier for h in teal.hits] == [0.5, 0.5]            # Grass, its listed type
     listed = duo_type_matchup(FORMS, fighter(1017, 10273, "", [904]), duo)
@@ -250,6 +258,8 @@ def test_raging_bull_takes_the_type_of_tauros_paldeas_breed_also_as_a_threat():
     duo = [fighter(128, 10251, "", [873]), fighter(128, 10250, "", [873])]   # Blaze, Combat breeds
     r = duo_type_matchup(FORMS, c, duo, move_types=True)
     assert [t.multiplier for t in r.threats] == [2.0, 1.0]            # Fire on Grass; Fighting on Grass
+    aqua = duo_type_matchup(FORMS, fighter(128, 10252, "", [873]), [fighter(2, None), fighter(3, None)], move_types=True)
+    assert [h.multiplier for h in aqua.hits] == [2.0, 0.5]            # Water
     tauros = duo_type_matchup(FORMS, fighter(128, None, "", [873]), [fighter(5, None), fighter(2, None)],
                               move_types=True)
     assert tauros.hits[0].multiplier == 0.0                            # Kantonian Tauros: Normal, on Ghost

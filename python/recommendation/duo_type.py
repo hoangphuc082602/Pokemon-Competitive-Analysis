@@ -31,7 +31,7 @@ a type multiplier). The duo never Terastallizes. Without tera=True the base typi
 Variable-type moves (#118, opt-in: duo_type_matchup(..., move_types=True); without it every move has its listed type),
 move_type():
     modelled      Tera Blast: the candidate's Tera type when Terastallized (tera=True and known; Stellar: x1 on any
-                  type, no type chart row), else Normal (the duo never Terastallizes)
+                  untera type, set explicitly), else Normal (the duo never Terastallizes)
                   Ivy Cudgel: the type of Ogerpon's mask; Raging Bull: the type of Tauros-Paldea's breed (FORM_MOVE_TYPES;
                   any other form: listed type)
                   Revelation Dance: the user's first type, its Tera type when Terastallized (Stellar keeps its types)
@@ -161,7 +161,7 @@ def move_type(move: dict, form: dict, tera_type: str | None = None) -> dict:
     tera_type: the user's Tera type when it is Terastallized, else None."""
     name = move["name"]
     if name == "tera-blast" and tera_type:
-        return {"type": tera_type, "type_locked": True}         # Stellar: no type chart row, x1 on any untera type
+        return {"type": tera_type, "type_locked": True}         # Stellar: x1 on any untera type (_best)
     if name == "revelation-dance":                           # the user's first type; a Tera type (not Stellar) replaces it
         own = tera_type if tera_type and tera_type != STELLAR else next((t for t in form["types"] if t), move["type"])
         return {"type": own, "type_locked": True}
@@ -189,6 +189,8 @@ def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fight
     for name, move in _attacks(mechanics, attacker, a_form, move_types, tera_type):
         m = calculate_type_multiplier(mechanics.chart, att, dfd,
                                       {"type": move["type"], "type_locked": move.get("type_locked", False)})
+        if move["type"] == STELLAR:                 # Stellar Tera Blast: x1 on every untera type (the duo never is)
+            m = 1.0
         if move["fixed_damage"]:
             m = 0.0 if m == 0 else 1.0
         if best is None or m > best.multiplier or (m == best.multiplier and name < best.move):
