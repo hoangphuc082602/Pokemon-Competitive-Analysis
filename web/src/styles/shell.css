@@ -1,6 +1,13 @@
-/* Tailwind entry of the React pages only (ADR-023, M3). Its preflight reset must never reach the v1.0 pages,
-   which import src/style.css instead. Utilities use the M2 tokens: bg-surface, text-muted, border-border… */
-@import "tailwindcss";
+/* Tailwind for the shell islands (#128, M4) on the v1.0 pages: theme + utilities only, no preflight reset, and
+   classes taken only from the React code (src/app, src/components), so no v1.0 class name can become a utility.
+   Tokens apply inside .vgc-ui only (tokens.css). */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../app";
+@source "../components";
+@source not "../**/*.test.*";   /* test strings must not become utilities */
+/* v1.0 class names (e.g. the SVG gridlines' class "grid") must never be used here: they would become global utilities */
 @import "./tokens.css";
 
 @theme inline {
@@ -22,7 +29,7 @@
   --radius-r1: var(--r1);
   --radius-r2: var(--r2);
   --shadow-panel: var(--shadow-1);
-  --shadow-menu: var(--shadow-menu);
+  --shadow-menu: var(--shadow-2);
   --text-title: var(--fs-title);
   --text-title--line-height: 1.15;
   --text-title-sm: var(--fs-title-sm);
@@ -41,16 +48,11 @@
   --breakpoint-lg: 1080px;
 }
 
-@layer base {
-  html {
-    background: var(--bg);
-    color: var(--text);
-  }
-  body {
-    font: 15px/1.5 var(--font-sans);
-  }
-  :focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
+.vgc-ui {
+  font-family: var(--font-sans);
+  color: var(--text);
+}
+.vgc-ui :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }

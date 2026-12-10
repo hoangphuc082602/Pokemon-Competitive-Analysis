@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="VGC team builder: up to six Pokémon with spreads and moves, saved in the browser and shared as a link, with a speed, role and type analysis." />
     <title>VGC Team Builder</title>
+    <script>/* light / dark choice before first paint (#128 M4; src/app/shell/theme.ts) */try{var t=localStorage.getItem("vgc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
   </head>
   <body>
+    <div id="app-header" data-page="team"></div>
     <header class="wrap">
-      <nav class="site-nav" aria-label="Pages"><a href="./">Meta Overview</a> <a href="./insights.html">Insights</a> <a href="./calc.html">Damage calc</a> <a href="./team.html" aria-current="page">Team builder</a></nav>
       <h1>Team Builder</h1>
       <p class="lede">
         Build a team of up to six Pokémon (form, ability, held item, nature, EVs / IVs, four moves) and keep several named teams in
@@ -32,13 +33,8 @@
       <section id="analysis" class="team" aria-label="Team analysis" hidden></section>
     </main>
 
-    <footer class="wrap">
-      <p>Game data from <a href="https://pokeapi.co/">PokéAPI</a> (<a href="data/LICENSE-POKEAPI.txt">BSD-3-Clause</a>,
-        © Paul Hallett and PokéAPI contributors).</p>
-      <p>Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, Nintendo,
-        Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of
-        Nintendo.</p>
-    </footer>
+    <footer class="wrap" id="app-footer"></footer>
+    <script type="module" src="/src/app/shell/mount.tsx"></script>
     <script type="module" src="/src/team-page.ts"></script>
   </body>
 </html>

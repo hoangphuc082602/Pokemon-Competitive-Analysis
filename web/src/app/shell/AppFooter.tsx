@@ -1,0 +1,31 @@
+// Shared site footer (#128, M4): each page's v1.0 footer text, verbatim (sources, licences, disclaimer).
+// Rendered into the page's own <footer class="wrap">, so it keeps the v1.0 footer styles (style.css).
+import type { ReactNode } from "react";
+import type { PageId } from "./nav";
+
+const pokeApi = <><a href="https://pokeapi.co/">PokéAPI</a> (<a href="data/LICENSE-POKEAPI.txt">BSD-3-Clause</a>, © Paul Hallett and
+  PokéAPI contributors)</>;
+const showdown = <a href="https://replay.pokemonshowdown.com/">Pokémon Showdown</a>;
+
+const SOURCES: Record<PageId, ReactNode> = {
+  meta: <>Data: aggregate statistics computed from public {showdown} replays (snapshot date above) and game data from{" "}
+    {pokeApi}. No usernames, replay ids or individual battles are published.</>,
+  insights: <>Population everywhere: completed VGC battles from public {showdown} replays; unit = player-battle (one team in one
+    battle); Bo3 games are not independent; players who upload replays are a self-selected group. Game data from{" "}
+    {pokeApi}. No usernames, replay ids or individual battles are published.</>,
+  calc: <>Game data from {pokeApi}. Python runtime: <a href="https://pyodide.org/">Pyodide</a> (MPL-2.0), loaded from the
+    jsDelivr CDN on this page only.</>,
+  team: <>Game data from {pokeApi}.</>,
+};
+
+export const DISCLAIMER = "Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, " +
+  "Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo.";
+
+export function AppFooter({ page }: { page: PageId }) {
+  return (
+    <>
+      <p>{SOURCES[page]}</p>
+      <p>{DISCLAIMER}</p>
+    </>
+  );
+}

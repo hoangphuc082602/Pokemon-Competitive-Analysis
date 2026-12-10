@@ -12,7 +12,6 @@ const KB = 1024;
 export const BUDGETS = {
   "index.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
   "insights.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
-  "foundation.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
   "calc.html": { maxGzipBytes: 130 * KB, mayLoadEngine: true },
   "team.html": { maxGzipBytes: 130 * KB, mayLoadEngine: true },
 };

@@ -1,7 +1,8 @@
 /* Design tokens (M2, docs/ui-ux/M2-DESIGN-SYSTEM.md, Gate 03 approved 2026-12-10).
-   Light by default; dark from the OS unless [data-theme="light"], or forced by [data-theme="dark"].
-   Imported only by the React entries (src/styles/app.css): the v1.0 pages keep src/style.css. */
-:root {
+   Light by default; dark from the OS unless <html data-theme="light">, or forced by <html data-theme="dark">.
+   Scoped to .vgc-ui (M4): some names (--bg, --surface, --text, --muted, --border, --up, --down) also exist in the
+   v1.0 src/style.css with other values, so the tokens must not reach :root while v1.0 page content is on screen. */
+.vgc-ui {
   --bg: #f5f6f8;
   --surface: #ffffff;
   --surface-2: #eef1f5;
@@ -29,7 +30,7 @@
   --r1: 4px;
   --r2: 8px;
   --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.06);
-  --shadow-menu: 0 8px 24px rgba(16, 24, 40, 0.12);
+  --shadow-2: 0 8px 24px rgba(16, 24, 40, 0.12);
   --fs-title: 28px;
   --fs-title-sm: 24px;
   --fs-section: 19px;
@@ -42,7 +43,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"]) .vgc-ui {
     --bg: #0f1216;
     --surface: #171b21;
     --surface-2: #1e232b;
@@ -61,7 +62,7 @@
   }
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"] .vgc-ui {
   --bg: #0f1216;
   --surface: #171b21;
   --surface-2: #1e232b;

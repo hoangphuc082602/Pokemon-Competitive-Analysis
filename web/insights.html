@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Four findings on the Pokémon VGC meta from public Showdown replays, each with its population, n and baseline." />
     <title>VGC Meta Insights</title>
+    <script>/* light / dark choice before first paint (#128 M4; src/app/shell/theme.ts) */try{var t=localStorage.getItem("vgc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
   </head>
   <body>
+    <div id="app-header" data-page="insights"></div>
     <header class="wrap">
-      <nav class="site-nav" aria-label="Pages"><a href="./">Meta Overview</a> <a href="./insights.html" aria-current="page">Insights</a> <a href="./calc.html">Damage calc</a> <a href="./team.html">Team builder</a></nav>
       <h1>Insights</h1>
       <p class="lede">
         Four findings from the exploratory analysis, all on <strong id="reg-name">one regulation</strong>, the largest
@@ -31,16 +32,8 @@
 
     <main class="wrap" id="insights"></main>
 
-    <footer class="wrap">
-      <p>Population everywhere: completed VGC battles from public
-        <a href="https://replay.pokemonshowdown.com/">Pokémon Showdown</a> replays; unit = player-battle (one team in one
-        battle); Bo3 games are not independent; players who upload replays are a self-selected group. Game data from
-        <a href="https://pokeapi.co/">PokéAPI</a> (<a href="data/LICENSE-POKEAPI.txt">BSD-3-Clause</a>, © Paul Hallett and PokéAPI contributors). No usernames,
-        replay ids or individual battles are published.</p>
-      <p>Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, Nintendo,
-        Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of
-        Nintendo.</p>
-    </footer>
+    <footer class="wrap" id="app-footer"></footer>
+    <script type="module" src="/src/app/shell/mount.tsx"></script>
     <script type="module" src="/src/insights-page.ts"></script>
   </body>
 </html>
