@@ -5,7 +5,8 @@
                               hit, then Unaware, ignore stages
     0a'. snow / sand          the defence stat x1.5, game rounding: Snow on an Ice-type defender's Def, Sand on a
                               Rock-type defender's SpD (weather_defense_modifier)
-    0b. burn exceptions       a burned attacker: Guts: the attack stat x1.5, game rounding
+    0b. attack modifiers      chained 4096-based on the attack stat, game rounding, at least 1 (attack_modifiers): a
+                              burned attacker's Guts x1.5, then the defender's ability resistance x0.5 (#126)
     0c. base power            power x the chained base-power modifiers (power_modifiers), game rounding, at least 1
     1. base damage            floor(floor(floor(2L/5 + 2) * power * A / D) / 50) + 2      (base_damage)
     2. spread move            d * 0.75 when the move hits more than one target (field["multiple_targets"]), game rounding
@@ -13,7 +14,8 @@
     4. critical hit           floor(d * 1.5) when move["critical_hit"] is true
     5. random roll            floor(d * r / 100) for r = 85..100: the 16 rolls
     6. STAB                   d * 1.5 / 2 / 2.25, game rounding (halves round down); Tera and Adaptability (stab_modifier)
-    7. type effectiveness     floor(d * multiplier); the defender's ability resistances / immunities are in it (type_calc)
+    7. type effectiveness     floor(d * multiplier); the defender's ability immunities are in it, not its ability
+                              resistances (step 0b) (type_calc)
     8. burn                   floor(d * 0.5) for a physical move of a burned attacker, except Guts and Facade
     9. final modifiers        d * the chained final modifiers (final_modifiers), at least 1, game rounding,
                               unless the target is immune (multiplier 0)
@@ -85,6 +87,11 @@ act on the first hit only; Surging Strikes always crits (ALWAYS_CRITICAL). rolls
 (as @smogon/calc); the KO chances count every combination of the hits' own rolls. Not modelled: Loaded Dice, Parental
 Bond, Beat Up, Dragon Darts hitting two targets, Scale Shot's stat changes, a hit missing.
 
+Ability resistances (#126): the defender's Thick Fat (Fire / Ice), Heatproof (Fire) and Purifying Salt (Ghost) halve
+the attack stat (Showdown onSourceModifyAtk / SpA; @smogon/calc 0.10.0 Gen 9 atMods 2048), not the type multiplier: a
+resist berry still sees the super-effective hit. Mold Breaker, Teravolt or Turboblaze ignores them. Not modelled: Water
+Bubble, Ice Scales (a final modifier), Dry Skin's Fire weakness, Fluffy.
+
 Burn: attacker["burned"] is the caller's input. Guts and Facade react to any status in the game; only burn is
 modelled, so they act only on a burned attacker. The move's name (move["name"], optional) is read for Facade only.
 
@@ -97,6 +104,7 @@ import math
 import random
 from python.calculations.type_calc import (
     OFFENSIVE_TYPE_OVERRIDE,
+    ability_resistance,
     calculate_type_multiplier,
     get_actual_move_type,
     normalize_ability_name,
@@ -136,7 +144,8 @@ RESIST_BERRIES = {"occa-berry": "fire", "passho-berry": "water", "wacan-berry": 
 CHILAN_BERRY = "chilan-berry"
 FOCUS_SASH = "focus-sash"
 UNNERVE = {"unnerve", "as-one-glastrier", "as-one-spectrier"}   # the defender cannot eat its berry
-POWER_CHAIN_BOUNDS, FINAL_CHAIN_BOUNDS = (41, 2097152), (41, 131072)
+POWER_CHAIN_BOUNDS, FINAL_CHAIN_BOUNDS, ATTACK_CHAIN_BOUNDS = (41, 2097152), (41, 131072), (410, 131072)
+GUTS_ATTACK_MODIFIER, ABILITY_RESISTANCE_MODIFIER = 6144, 2048
 SCREENS = {"reflect": "physical", "light-screen": "special", "aurora-veil": None}   # None: both categories
 SCREEN_MODIFIER_DOUBLES, SCREEN_MODIFIER_SINGLES = 2732, 2048
 # Multi-hit moves (#94): (min, max) hits from PokéAPI move_meta.csv min_hits / max_hits; the Gen 9 moves it lacks
@@ -237,6 +246,15 @@ def power_modifiers(attacker, defender, move, move_type, facade):
     item = _item(attacker)
     if TYPE_ITEMS.get(item) == move_type:
         mods.append((item, TYPE_ITEM_MODIFIER))
+    return mods
+
+
+def attack_modifiers(attacker, defender, move_type, guts):
+    """The attack-stat modifiers that act, in @smogon/calc's order: [(name, 4096-based modifier)]. guts: the Guts
+    modifier of burn_effects (1: none); the defender's ability resistance (type_calc.ability_resistance, #126)."""
+    mods = [("guts", GUTS_ATTACK_MODIFIER)] if guts != 1 else []
+    if ability_resistance(attacker, defender, move_type) != 1:
+        mods.append((normalize_ability_name(defender.get("ability")), ABILITY_RESISTANCE_MODIFIER))
     return mods
 
 
@@ -425,10 +443,12 @@ def calculate_damage(
     weather_defense = weather_defense_modifier(field, defender, move)
     defense_stat = poke_round(defense_stat * weather_defense)    # 0a'. snow / sand
     facade, guts, burn = burn_effects(attacker, move)
-    attack_stat = max(1, apply_modifier(attack_stat, guts))      # 0b. Guts
     move_type = get_actual_move_type(attacker, move)
+    attack_mods = attack_modifiers(attacker, defender, move_type, guts)
+    attack_chain = chain_modifiers([m for _, m in attack_mods], ATTACK_CHAIN_BOUNDS)
+    attack_stat = max(1, poke_round(attack_stat * attack_chain / 4096))   # 0b. Guts, ability resistance
     stab_modifier = get_stab_modifier(attacker, {**move, "type": move_type})
-    type_modifier = calculate_type_multiplier(type_chart_df, attacker, defender, move)
+    type_modifier = calculate_type_multiplier(type_chart_df, attacker, defender, move, ability_resistances=False)
     spread, crit, weather = spread_modifier(field), crit_modifier(move), weather_modifier(field, move_type)
 
     hit_powers, hit_rolls = [], []
@@ -465,6 +485,7 @@ def calculate_damage(
         "weather_defense_modifier": weather_defense,
         "burn_modifier": burn,
         "guts_modifier": guts,
+        "attack_modifiers": [name for name, _ in attack_mods if name != "guts"],
         "attack_stage": attack_stage,
         "defense_stage": defense_stage,
         "ignored_stages": ignored_stages,

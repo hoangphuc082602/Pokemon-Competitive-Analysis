@@ -155,6 +155,7 @@ def calculate(request):
             "spread_modifier": r["spread_modifier"], "crit_modifier": r["crit_modifier"],
             "weather_modifier": r["weather_modifier"], "weather_defense_modifier": r["weather_defense_modifier"],
             "burn_modifier": r["burn_modifier"], "guts_modifier": r["guts_modifier"],
+            "attack_modifiers": r["attack_modifiers"],
             "attack_stage": r["attack_stage"], "defense_stage": r["defense_stage"],
             "ignored_stages": r["ignored_stages"], "attack_stat_used": r["attack_stat_used"],
             "power": r["power"], "power_modifiers": r["power_modifiers"],

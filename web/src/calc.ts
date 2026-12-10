@@ -106,6 +106,9 @@ export interface CalcResult {
   burn_modifier: number;
   /** Guts on a burned attacker's physical move: Atk ×1.5 (1 otherwise). */
   guts_modifier: number;
+  /** The defender's abilities that halved the attack stat (Thick Fat, Heatproof, Purifying Salt, #126): not part of
+   * type_modifier. */
+  attack_modifiers: string[];
   /** Stat stages applied to the attack / defence stat the move uses (0 where a critical hit or Unaware ignores them,
    * #65, #91). The attack stage is the stage of `attack_stat_used`. */
   attack_stage: number;

@@ -55,7 +55,8 @@ Held items (#120, opt-in: duo_type_matchup(..., items=True); without it every Fi
 saved member's or its common set's most used item (#119 set_stats `item` rows). Utility Umbrella (its holder's Weather
 Ball ignores sun / rain, and sun / rain do not change hits it takes), Air Balloon / Iron Ball (grounding; their Ground
 immunity / hit in type_calc), Ring Target (type_calc: the holder's type immunities x1), resist berries (x0.5 on a hit the
-holder takes, damage_calc_v2.resist_berry_acts: super-effective and of the berry's type, Chilan Berry any Normal move; not
+holder takes, damage_calc_v2.resist_berry_acts: super-effective and of the berry's type, Chilan Berry any Normal move; the
+type effectiveness before the holder's Thick Fat / Heatproof / Purifying Salt, #126; not
 against Unnerve / As One; not on fixed-damage moves). Not modelled: primal weather, other items, Gravity,
 Hydro Steam, Grassy Terrain's halved Earthquake, Psychic Terrain's priority block, weather-boosted abilities, sand / snow
 defence boosts.
@@ -290,14 +291,17 @@ def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fight
     a_weather = None if attacker.item == UMBRELLA and weather in UMBRELLA_WEATHERS else weather
     d_weather = None if defender.item == UMBRELLA and weather in UMBRELLA_WEATHERS else weather
     for name, move in _attacks(mechanics, attacker, a_form, move_types, tera_type, a_weather, terrain, a_grounded):
-        m = calculate_type_multiplier(mechanics.chart, att, dfd,
-                                      {"type": move["type"], "type_locked": move.get("type_locked", False)})
+        typed = {"type": move["type"], "type_locked": move.get("type_locked", False)}
+        m = calculate_type_multiplier(mechanics.chart, att, dfd, typed)
         if move["type"] == STELLAR:                 # Stellar Tera Blast: x1 on every untera type (the duo never is)
             m = 1.0
         if move["fixed_damage"]:
             m = 0.0 if m == 0 else 1.0
-        elif resist_berry_acts(defender.item, get_actual_move_type(att, move), m, attacker.ability):
-            m *= 0.5                                # #120: the defender's resist berry halves this hit (once)
+        elif defender.item and resist_berry_acts(
+                defender.item, get_actual_move_type(att, move),
+                calculate_type_multiplier(mechanics.chart, att, dfd, typed, ability_resistances=False), attacker.ability):
+            m *= 0.5                                # #120: the defender's resist berry halves this hit (once); #126: it
+                                                    # reads the type effectiveness, before Thick Fat / Heatproof
         if not move["fixed_damage"] and (weather or terrain):                    # #119: on the move type after -ate / Normalize
             m *= field_modifier(get_actual_move_type(att, move), d_weather, terrain, a_grounded, d_grounded)
             m *= move.get("power", 1.0)             # Weather Ball / Terrain Pulse doubled (#119)
