@@ -891,3 +891,15 @@ def test_set_info_keeps_illusion_species():
     types = pd.DataFrame([(REG, "all", 571, "Normal", 150), (REG, "all", 727, "Ghost", 120)],
                          columns=["regulation", "rating_band", "species_id", "tera_type", "events"])
     assert sorted(set_info(None, (summary, types), REG, "all", [571, 727])) == ["571", "727"]
+
+
+def test_set_info_gives_items_only_when_asked():
+    """#119: pokemon_set_stats item rows reach the duo type matchup (items=True), not the web export (#124)."""
+    from python.analytics.export_web import set_info
+    sets = pd.DataFrame([(REG, "all", 727, "move", "Fake Out", 300, 400), (REG, "all", 727, "item", "Sitrus Berry", 200, 400),
+                         (REG, "all", 727, "item", "Safety Goggles", 120, 400)],
+                        columns=["regulation", "rating_band", "species_id", "kind", "name", "n", "sent_out"])
+    web = set_info(sets, None, REG, "all", [727])["727"]
+    assert "items" not in web and web["moves"] == [{"name": "Fake Out", "n": 300, "share": 0.75}]
+    duo = set_info(sets, None, REG, "all", [727], items=True)["727"]
+    assert duo["items"] == [{"name": "Sitrus Berry", "n": 200, "share": 0.5}, {"name": "Safety Goggles", "n": 120, "share": 0.3}]

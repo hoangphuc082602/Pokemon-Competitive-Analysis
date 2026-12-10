@@ -38,9 +38,24 @@ move_type():
                   Normalize / -ate change neither Tera Blast of a Terastallized user nor NO_TYPE_CHANGE moves
                   (Showdown noModifyType: Revelation Dance, Judgment, Weather Ball...)
     listed type   Judgment / Multi-Attack / Techno Blast / Natural Gift (need the held item: Arceus, Silvally and
-                  Genesect type forms are not in calc_master), Weather Ball / Terrain Pulse (weather, terrain: #104),
+                  Genesect type forms are not in calc_master), Weather Ball / Terrain Pulse (unless field=True),
                   any other move whose type depends on battle state
-Limits: items, weather, terrain and spread moves are not modelled (items, weather, terrain: #104); a duo member of unknown form
+Weather and terrain (#119, opt-in: duo_type_matchup(..., field=True)): duo_field() reads what the duo sets from its
+members' ability (WEATHER_ABILITIES, TERRAIN_ABILITIES) or revealed status moves (Fighter.field_moves: status moves are
+not in calc_master; from a common set only those revealed in >= MIN_SETTER_SHARE of appearances and, when the form's
+learnset lists its field_moves, that it learns); only the duo's setters count (it is on the field), an ability setter beats a move setter, then the
+first member; Cloud Nine / Air Lock on any of the three cancels the weather. field_modifier() multiplies the type
+multiplier, on the move type after -ate / Normalize: sun / rain Fire / Water x1.5 or x0.5; Electric / Grassy / Psychic
+Terrain x1.3 on the matching move of a grounded user; Misty Terrain x0.5 on Dragon moves against a grounded target
+(type_calc.grounded: Iron Ball grounds; else not Flying, Tera type included, not Levitate, no Air Balloon). Weather Ball
+and Terrain Pulse (grounded user) take the type of the weather / terrain and their doubled base power as a x2 on the
+multiplier (FIELD_POWER_MODIFIER: relative to the move's own listed power; other moves' power is not scored).
+Fixed-damage moves unaffected. Items (Fighter.item: a saved member's, or its common set's most used item, #119 set_stats `item` rows):
+Utility Umbrella (its holder's Weather Ball ignores sun / rain, and sun / rain do not change hits it takes), Air Balloon /
+Iron Ball (grounding; their Ground immunity / hit in type_calc). Not modelled: primal weather, other items, Gravity,
+Hydro Steam, Grassy Terrain's halved Earthquake, Psychic Terrain's priority block, weather-boosted abilities, sand / snow
+defence boosts.
+Limits: items and spread moves are not modelled (items: #104); a duo member of unknown form
 (species only, e.g. masked) falls back to the species' default form. A heuristic from
 the mechanics, not a measured effect: it uses no Showdown statistic (no `n`).
 """
@@ -49,7 +64,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from python.calculations.type_calc import calculate_type_multiplier, normalize_ability_name
+from python.calculations.damage_calc_v2 import WEATHER_MODIFIERS
+from python.calculations.type_calc import (calculate_type_multiplier, get_actual_move_type, grounded,
+                                           normalize_ability_name)
 from python.recommendation.team_gaps import Mechanics
 
 MAX_LOG2 = 2.0
@@ -69,6 +86,24 @@ FORM_MOVE_TYPES = {
 # (Judgment, Multi-Attack, Techno Blast, Natural Gift) or battle state (Weather Ball, Terrain Pulse) keep the listed type
 NO_TYPE_CHANGE = frozenset({"hidden-power", "judgment", "multi-attack", "natural-gift", "revelation-dance", "struggle",
                             "techno-blast", "terrain-pulse", "weather-ball"})
+# weather / terrain a duo member sets (#119): by its ability when it switches in, else by a status move it reveals (status
+# moves are not in calc_master: read by slug, Fighter.field_moves)
+WEATHER_ABILITIES = {"drought": "sun", "orichalcum-pulse": "sun", "drizzle": "rain", "sand-stream": "sand",
+                     "snow-warning": "snow"}
+WEATHER_MOVES = {"sunny-day": "sun", "rain-dance": "rain", "sandstorm": "sand", "snowscape": "snow"}
+WEATHER_NEGATION = frozenset({"cloud-nine", "air-lock"})        # on any Pokemon on the field: no weather effect
+UMBRELLA, UMBRELLA_WEATHERS = "utility-umbrella", frozenset({"sun", "rain"})   # its holder ignores sun / rain
+WEATHER_BALL = {"sun": "fire", "rain": "water", "sand": "rock", "snow": "ice"}   # its type in each weather
+MIN_SETTER_SHARE = 0.2      # a common-set setter move counts when revealed in >= 20% of the species' appearances
+TERRAIN_ABILITIES = {"electric-surge": "electric", "hadron-engine": "electric", "grassy-surge": "grassy",
+                     "psychic-surge": "psychic", "misty-surge": "misty"}
+TERRAIN_MOVES = {"electric-terrain": "electric", "grassy-terrain": "grassy", "psychic-terrain": "psychic",
+                 "misty-terrain": "misty"}
+TERRAIN_PULSE = {"electric": "electric", "grassy": "grass", "psychic": "psychic", "misty": "fairy"}   # grounded user
+TERRAIN_BOOST = {t: ty for t, ty in TERRAIN_PULSE.items() if t != "misty"}   # move type x1.3, grounded user (Gen 8+)
+TERRAIN_BOOST_MODIFIER = 1.3
+FIELD_POWER_MODIFIER = 2.0       # Weather Ball in a weather, Terrain Pulse of a grounded user on a terrain: base power x2
+MISTY_HALVES, MISTY_MODIFIER = "dragon", 0.5                     # Misty Terrain: Dragon moves on a grounded target
 
 
 @dataclass(frozen=True)
@@ -79,6 +114,8 @@ class Fighter:
     moves: tuple = ()                # calc_master move ids
     tera: str = ""                   # Tera type, lowercase ("stellar" included); "" when unknown (#104)
     tera_n: int | None = None        # Tera events behind an observed Tera type; None when given or fixed by the game
+    field_moves: tuple = ()          # slugs of the weather / terrain moves it reveals, most used first (#119)
+    item: str = ""                   # held item slug, "" when unknown (#119: Utility Umbrella, Air Balloon, Iron Ball)
 
 
 @dataclass(frozen=True)
@@ -98,6 +135,8 @@ class DuoTypeMatchup:
     stab_only: list = field(default_factory=list)  # species_id of the fighters without a known damaging move
     unknown: list = field(default_factory=list)    # species_id of the fighters without master data
     tera: str | None = None          # the candidate's Tera type used (tera=True and it has one), else None: base typing
+    weather: str | None = None       # the weather the duo sets (field=True), else None (#119)
+    terrain: str | None = None       # the terrain the duo sets (field=True), else None (#119)
 
 
 def move_slug(name: str) -> str:
@@ -117,10 +156,18 @@ def score_of(multiplier: float) -> float:
     return max(-MAX_LOG2, min(MAX_LOG2, math.log2(multiplier))) / MAX_LOG2
 
 
-def fighter(species_id: int, poke_id: int | None, ability: str = "", moves=(), tera: str = "") -> Fighter:
-    """A saved team member: its ability (any spelling), its move ids and its Tera type (any case)."""
+def _field_moves(names) -> tuple:
+    """Slugs of the weather / terrain moves among `names` (Showdown or slug spelling), in order, once each."""
+    return tuple(dict.fromkeys(m for m in (move_slug(n) for n in names) if m in WEATHER_MOVES or m in TERRAIN_MOVES))
+
+
+def fighter(species_id: int, poke_id: int | None, ability: str = "", moves=(), tera: str = "",
+            field_moves=(), item: str = "") -> Fighter:
+    """A saved team member: its ability (any spelling), its move ids, its Tera type (any case), the names of its
+    status moves that set a weather or a terrain and its held item (any spelling) (#119)."""
     return Fighter(int(species_id), None if poke_id is None else int(poke_id), normalize_ability_name(ability),
-                   tuple(int(m) for m in moves), str(tera or "").strip().lower())
+                   tuple(int(m) for m in moves), str(tera or "").strip().lower(), field_moves=_field_moves(field_moves),
+                   item=ability_slug(item or ""))
 
 
 def fighter_from_set(mechanics: Mechanics, species_id: int, poke_id: int | None, common_set: dict | None,
@@ -152,7 +199,14 @@ def fighter_from_set(mechanics: Mechanics, species_id: int, poke_id: int | None,
         tera, tera_n = str(top["name"]).strip().lower(), int(top["n"]) if top.get("n") is not None else None
     else:
         tera, tera_n = "", None
-    return Fighter(int(species_id), None if poke_id is None else int(poke_id), ability, moves, tera, tera_n)
+    top_item = next(iter(s.get("items", ())), None)                  # #119: the most used item, when the set has items
+    # #119: setter moves revealed often enough and, when the learnset lists them (field_moves), learnable by the form
+    setters = _field_moves(m["name"] for m in s.get("moves", ())
+                           if m.get("share") is None or float(m["share"]) >= MIN_SETTER_SHARE)
+    if ls is not None and ls.get("version_group") == group and "field_moves" in ls:
+        setters = tuple(m for m in setters if m in set(ls["field_moves"]))
+    return Fighter(int(species_id), None if poke_id is None else int(poke_id), ability, moves, tera, tera_n, setters,
+                   ability_slug(top_item["name"]) if top_item is not None else "")
 
 
 def move_type(move: dict, form: dict, tera_type: str | None = None) -> dict:
@@ -171,38 +225,87 @@ def move_type(move: dict, form: dict, tera_type: str | None = None) -> dict:
     return {"type": move["type"], "type_locked": name in NO_TYPE_CHANGE}
 
 
+def _set_by(duo, abilities: dict, moves: dict) -> str | None:
+    """What the duo sets: an ability setter first (it acts on switch-in), else a revealed move; then the first member
+    (a simplification: in game, of two setters switched in together the slower one's weather / terrain stays)."""
+    for f in duo:
+        if f.ability in abilities:
+            return abilities[f.ability]
+    return next((moves[m] for f in duo for m in f.field_moves if m in moves), None)
+
+
+def duo_field(duo) -> tuple:
+    """(weather, terrain) the duo sets (#119), None each when it sets none. Only the duo's setters count: it is on the
+    field, the candidate comes in against it."""
+    return _set_by(duo, WEATHER_ABILITIES, WEATHER_MOVES), _set_by(duo, TERRAIN_ABILITIES, TERRAIN_MOVES)
+
+
+def _typed(m: dict, form: dict, move_types: bool, tera_type: str | None, weather: str | None,
+           terrain: str | None, user_grounded: bool) -> dict:
+    """{type, type_locked} of move m. #119: in a weather Weather Ball takes its type, on a terrain Terrain Pulse of a
+    grounded user takes its type (noModifyType: -ate ignored) and its base power doubles (power, FIELD_POWER_MODIFIER)."""
+    if m["name"] == "weather-ball" and weather in WEATHER_BALL:
+        return {"type": WEATHER_BALL[weather], "type_locked": True, "power": FIELD_POWER_MODIFIER}
+    if m["name"] == "terrain-pulse" and user_grounded and terrain in TERRAIN_PULSE:
+        return {"type": TERRAIN_PULSE[terrain], "type_locked": True, "power": FIELD_POWER_MODIFIER}
+    return move_type(m, form, tera_type) if move_types else {"type": m["type"]}
+
+
+def field_modifier(move_type: str, weather: str | None, terrain: str | None, user_grounded: bool,
+                   target_grounded: bool) -> float:
+    """Damage modifier of the weather and terrain on a move of `move_type` (after -ate / Normalize) (#119)."""
+    m = WEATHER_MODIFIERS.get(weather, {}).get(move_type, 1.0)
+    if user_grounded and TERRAIN_BOOST.get(terrain) == move_type:
+        m *= TERRAIN_BOOST_MODIFIER
+    if terrain == "misty" and target_grounded and move_type == MISTY_HALVES:
+        m *= MISTY_MODIFIER
+    return m
+
+
 def _attacks(mechanics: Mechanics, f: Fighter, form: dict, move_types: bool = False,
-             tera_type: str | None = None) -> list:
+             tera_type: str | None = None, weather: str | None = None, terrain: str | None = None,
+             user_grounded: bool = True) -> list:
     """(name, move) of the fighter's damaging moves; its own types as STAB moves when it has none."""
     moves = [mechanics.moves[m] for m in f.moves if m in mechanics.moves]
     if moves:
-        return [(m["name"], {**(move_type(m, form, tera_type) if move_types else {"type": m["type"]}),
+        return [(m["name"], {**_typed(m, form, move_types, tera_type, weather, terrain, user_grounded),
                              "fixed_damage": bool(m.get("fixed_damage"))}) for m in moves]
     return [(t, {"type": t, "fixed_damage": False}) for t in form["types"] if t]
 
 
 def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fighter, d_form: dict,
-          move_types: bool = False, tera_type: str | None = None) -> Hit:
+          move_types: bool = False, tera_type: str | None = None, weather: str | None = None,
+          terrain: str | None = None, a_types=None) -> Hit:
+    """attacker's best Hit on defender. a_types: the attacker's types for grounding when not its form's (Tera)."""
     att = {"ability": attacker.ability}
-    dfd = {"types": d_form["types"], "ability": defender.ability}
+    dfd = {"types": d_form["types"], "ability": defender.ability, "item": defender.item}
     best = None
-    for name, move in _attacks(mechanics, attacker, a_form, move_types, tera_type):
+    a_grounded = grounded(a_form["types"] if a_types is None else a_types, attacker.ability, attacker.item)
+    d_grounded = grounded(d_form["types"], defender.ability, defender.item)
+    # Utility Umbrella (#119): sun / rain do not change the holder's Weather Ball, nor the damage of hits it takes
+    a_weather = None if attacker.item == UMBRELLA and weather in UMBRELLA_WEATHERS else weather
+    d_weather = None if defender.item == UMBRELLA and weather in UMBRELLA_WEATHERS else weather
+    for name, move in _attacks(mechanics, attacker, a_form, move_types, tera_type, a_weather, terrain, a_grounded):
         m = calculate_type_multiplier(mechanics.chart, att, dfd,
                                       {"type": move["type"], "type_locked": move.get("type_locked", False)})
         if move["type"] == STELLAR:                 # Stellar Tera Blast: x1 on every untera type (the duo never is)
             m = 1.0
         if move["fixed_damage"]:
             m = 0.0 if m == 0 else 1.0
+        elif weather or terrain:                    # #119: on the move type after -ate / Normalize
+            m *= field_modifier(get_actual_move_type(att, move), d_weather, terrain, a_grounded, d_grounded)
+            m *= move.get("power", 1.0)             # Weather Ball / Terrain Pulse doubled (#119)
         if best is None or m > best.multiplier or (m == best.multiplier and name < best.move):
             best = Hit(defender.species_id, name, m)
     return best or Hit(defender.species_id, None, 1.0)
 
 
 def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo, *, tera: bool = False,
-                     move_types: bool = False) -> DuoTypeMatchup:
+                     move_types: bool = False, field: bool = False) -> DuoTypeMatchup:
     """Type matchup of `candidate` against the two Fighters of `duo` (see the module docstring). tera=True: the
     candidate is Terastallized into its Tera type, if it has one (the duo never is). move_types=True: variable-type
-    moves take the type they have (move_type()), else their listed type."""
+    moves take the type they have (move_type()), else their listed type. field=True: the weather / terrain the duo
+    sets (duo_field()) applies."""
     fighters = [candidate, *duo]
     if len(fighters) != 3:
         raise ValueError("a duo is two fighters")
@@ -213,9 +316,15 @@ def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo, *, tera: boo
         return DuoTypeMatchup(None, None, None, [], [], stab_only, unknown)
     (c, c_form), pairs = (candidate, forms[0]), list(zip(duo, forms[1:]))
     tera_type = c.tera if tera and c.tera else None
-    hits = [_best(mechanics, c, c_form, d, d_form, move_types, tera_type) for d, d_form in pairs]
+    weather, terrain = duo_field(duo) if field else (None, None)
+    if any(f.ability in WEATHER_NEGATION for f in fighters):
+        weather = None
     c_defends = {**c_form, "types": [tera_type]} if tera_type and tera_type != STELLAR else c_form   # Stellar keeps its types
-    threats = [_best(mechanics, d, d_form, c, c_defends, move_types) for d, d_form in pairs]
+    hits = [_best(mechanics, c, c_form, d, d_form, move_types, tera_type, weather, terrain, c_defends["types"])
+            for d, d_form in pairs]
+    threats = [_best(mechanics, d, d_form, c, c_defends, move_types, weather=weather, terrain=terrain)
+               for d, d_form in pairs]
     offense = sum(score_of(h.multiplier) for h in hits) / 2
     defense = -sum(score_of(h.multiplier) for h in threats) / 2
-    return DuoTypeMatchup(0.5 * offense + 0.5 * defense, offense, defense, hits, threats, stab_only, [], tera_type)
+    return DuoTypeMatchup(0.5 * offense + 0.5 * defense, offense, defense, hits, threats, stab_only, [], tera_type,
+                          weather, terrain)

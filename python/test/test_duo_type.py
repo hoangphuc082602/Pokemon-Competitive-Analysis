@@ -305,3 +305,183 @@ def test_item_and_weather_dependent_moves_keep_their_listed_type_and_ignore_ate(
     assert [h.multiplier for h in duo_type_matchup(mech, fighter(9, None, "Pixilate", [311]), duo).hits] == [2.0, 1.0]
     judgment = duo_type_matchup(mech, fighter(493, None, "Multitype", [449]), duo, move_types=True)
     assert [h.multiplier for h in judgment.hits] == [1.0, 0.0]        # no plate known: Normal
+
+
+# ---------- Weather and terrain from the duo's setters (#119, opt-in: field=True) ----------
+FIELD = Mechanics({"forms": [_form(1, ["water"]), _form(2, ["fire"]), _form(3, ["grass"]),
+                             _form(324, ["fire"], ["drought"]), _form(279, ["water", "flying"], ["drizzle"])],
+                   "moves": MOVES, "type_chart": CHART, "regulations": []})
+
+
+def test_sun_from_the_duos_drought_powers_fire_and_weakens_water():
+    c = fighter(1, None, "", [2])                                      # Water, Surf
+    duo = [fighter(324, None, "Drought", [3]), fighter(3, None)]       # Torkoal (Flamethrower), Grass
+    r = duo_type_matchup(FIELD, c, duo, field=True)
+    assert r.weather == "sun" and r.terrain is None
+    assert [h.multiplier for h in r.hits] == [1.0, 0.25]              # Surf x2 x0.5 on Fire; x0.5 x0.5 on Grass
+    assert r.threats[0].multiplier == 0.75                             # Flamethrower x0.5 x1.5 on Water
+    off = duo_type_matchup(FIELD, c, duo)                              # opt-in
+    assert off.weather is None and [h.multiplier for h in off.hits] == [2.0, 0.5]
+
+
+def test_rain_from_a_move_in_the_common_set_and_only_the_duo_sets_the_field():
+    s = {"abilities": [{"name": "Water Absorb", "n": 500}], "moves": [{"name": "Rain Dance", "n": 400},
+                                                                      {"name": "Surf", "n": 300}]}
+    pelipper = fighter_from_set(FIELD, 1, None, s)                     # a status move (not in calc_master), read by name
+    assert pelipper.field_moves == ("rain-dance",)
+    c = fighter(324, None, "Drought", [3])                             # the candidate's Drought is ignored
+    r = duo_type_matchup(FIELD, c, [pelipper, fighter(3, None)], field=True)
+    assert r.weather == "rain"
+    assert [h.multiplier for h in r.hits] == [0.25, 1.0]              # Flamethrower x0.5 x0.5 on Water; x2 x0.5 on Grass
+    assert r.threats[0].multiplier == 3.0                              # Surf x2 x1.5 on Fire
+
+
+def test_an_ability_setter_beats_a_move_setter_then_the_first_member():
+    sunny = fighter(3, None, "", field_moves=["Sunny Day"])
+    drizzle = fighter(279, None, "Drizzle")
+    c = fighter(2, None, "", [3])
+    assert duo_type_matchup(FIELD, c, [sunny, drizzle], field=True).weather == "rain"
+    assert duo_type_matchup(FIELD, c, [fighter(324, None, "Drought"), drizzle], field=True).weather == "sun"
+
+
+WB = Mechanics({"forms": [_form(2, ["fire"]), _form(3, ["grass"]), _form(5, ["ghost"]), _form(9, ["fairy"], ["pixilate"]),
+                          _form(324, ["fire"], ["drought"]), _form(449, ["ground"], ["sand-stream"])],
+                "moves": MOVES + [{"id": 311, "name": "weather-ball", "type": "normal", "power": 50,
+                                   "damage_class": "special"}],
+                "type_chart": CHART + [["rock", "fire", 2.0], ["ice", "grass", 2.0], ["ice", "fire", 0.5]],
+                "regulations": []})
+
+
+def test_weather_ball_takes_the_weathers_type_and_ignores_ate():
+    c = fighter(9, None, "Pixilate", [311])                            # Fairy, Pixilate, Weather Ball
+    sun = duo_type_matchup(WB, c, [fighter(324, None, "Drought"), fighter(3, None)], field=True)
+    assert [h.multiplier for h in sun.hits] == [1.5, 6.0]              # Fire, power x2: x0.5 x1.5 x2 on Fire, x2 x1.5 x2 on Grass
+    sand = duo_type_matchup(WB, c, [fighter(449, None, "Sand Stream"), fighter(2, None)], field=True)
+    assert sand.weather == "sand" and [h.multiplier for h in sand.hits] == [2.0, 4.0]   # Rock x2 power: on Ground, on Fire
+    snow = duo_type_matchup(WB, c, [fighter(3, None, "", field_moves=["Snowscape"]), fighter(5, None)], field=True)
+    assert [h.multiplier for h in snow.hits] == [4.0, 2.0]             # Ice x2 power, so the Ghost is hit
+    none = duo_type_matchup(WB, c, [fighter(3, None), fighter(5, None)], field=True)
+    assert [h.multiplier for h in none.hits] == [1.0, 1.0]             # no weather: as without field (listed Normal, -ate
+                                                                       # applies unless move_types=True)
+
+
+def test_cloud_nine_or_air_lock_on_the_field_cancels_the_weather():
+    c = fighter(1, None, "Air Lock", [2])                              # Water, Surf
+    r = duo_type_matchup(FIELD, c, [fighter(324, None, "Drought", [3]), fighter(3, None)], field=True)
+    assert r.weather is None and [h.multiplier for h in r.hits] == [2.0, 0.5]
+    r = duo_type_matchup(FIELD, fighter(1, None, "", [2]), [fighter(324, None, "Drought"), fighter(3, None, "Cloud Nine")],
+                         field=True)
+    assert r.weather is None and r.hits[0].multiplier == 2.0
+
+
+TERRAIN = Mechanics({"forms": [_form(1, ["water"]), _form(3, ["grass"]), _form(16, ["water", "flying"]),
+                               _form(92, ["water"], ["levitate"]), _form(871, ["electric"], ["electric-surge"]),
+                               _form(858, ["psychic", "fairy"], ["magic-bounce"]), _form(149, ["dragon"]),
+                               _form(876, ["psychic"], ["psychic-surge"])],
+                     "moves": MOVES + [{"id": 82, "name": "dragon-pulse", "type": "dragon", "power": 85,
+                                        "damage_class": "special"},
+                                       {"id": 94, "name": "psychic", "type": "psychic", "power": 90,
+                                        "damage_class": "special"}],
+                     "type_chart": CHART + [["dragon", "dragon", 2.0]], "regulations": []})
+
+
+def test_electric_terrain_boosts_a_grounded_attackers_electric_moves():
+    duo = [fighter(871, None, "Electric Surge"), fighter(1, None)]     # Electric, Water
+    r = duo_type_matchup(TERRAIN, fighter(1, None, "", [5]), duo, field=True)
+    assert r.terrain == "electric" and r.weather is None
+    assert r.hits[1].multiplier == pytest.approx(2.6)                  # Thunderbolt x2 x1.3 on Water
+    flying = duo_type_matchup(TERRAIN, fighter(16, None, "", [5]), duo, field=True)
+    assert flying.hits[1].multiplier == 2.0                            # a Flying attacker is not grounded
+    levitate = duo_type_matchup(TERRAIN, fighter(92, None, "Levitate", [5]), duo, field=True)
+    assert levitate.hits[1].multiplier == 2.0
+    assert duo_type_matchup(TERRAIN, fighter(1, None, "", [5]), duo).hits[1].multiplier == 2.0   # opt-in
+
+
+def test_psychic_terrain_from_a_surge_ability_boosts_psychic_moves():
+    r = duo_type_matchup(TERRAIN, fighter(1, None, "", [94]), [fighter(876, None, "Psychic Surge"), fighter(1, None)],
+                         field=True)
+    assert r.terrain == "psychic" and r.hits[1].multiplier == pytest.approx(1.3)
+
+
+def test_misty_terrain_halves_dragon_moves_on_a_grounded_target():
+    duo = [fighter(858, None, "Magic Bounce", field_moves=["Misty Terrain"]), fighter(149, None, "", [82])]
+    r = duo_type_matchup(TERRAIN, fighter(149, None, "", [82]), duo, field=True)
+    assert r.terrain == "misty"
+    assert r.threats[1].multiplier == 1.0                              # Dragon Pulse x2 x0.5 on the grounded Dragon
+    assert r.hits[1].multiplier == 1.0                                 # and the candidate's on the Dragon
+    flying = duo_type_matchup(TERRAIN, fighter(16, None, "", [5]), duo, field=True)
+    assert flying.threats[1].multiplier == 1.0                         # not grounded: Dragon x1 (no halving needed)
+
+
+def test_a_candidate_terastallized_into_flying_is_not_grounded():
+    duo = [fighter(871, None, "Electric Surge"), fighter(1, None)]
+    c = fighter(1, None, "", [5], tera="Flying")
+    assert duo_type_matchup(TERRAIN, c, duo, field=True, tera=True).hits[1].multiplier == 2.0
+    assert duo_type_matchup(TERRAIN, c, duo, field=True).hits[1].multiplier == pytest.approx(2.6)
+
+
+def test_terrain_pulse_takes_the_terrains_type_for_a_grounded_user():
+    mech = Mechanics({"forms": list(TERRAIN.forms.values()) + [_form(9, ["fairy"], ["pixilate"])],
+                      "moves": MOVES + [{"id": 805, "name": "terrain-pulse", "type": "normal", "power": 50,
+                                         "damage_class": "special"}],
+                      "type_chart": CHART + [["fairy", "dragon", 2.0]], "regulations": []})
+    duo = [fighter(871, None, "Electric Surge"), fighter(1, None)]     # Electric Terrain; Water
+    r = duo_type_matchup(mech, fighter(9, None, "Pixilate", [805]), duo, field=True)
+    assert r.hits[1].multiplier == pytest.approx(5.2)                  # Electric x2 x1.3, power x2, Pixilate ignored
+    assert duo_type_matchup(mech, fighter(16, None, "", [805]), duo, field=True).hits[1].multiplier == 1.0   # airborne: Normal
+    misty = [fighter(1, None, field_moves=["Misty Terrain"]), fighter(149, None)]
+    assert duo_type_matchup(mech, fighter(1, None, "", [805]), misty, field=True).hits[1].multiplier == 4.0  # Fairy on Dragon, power x2
+
+
+def test_grassy_terrain_from_the_common_sets_ability_boosts_grass_moves():
+    mech = Mechanics({"forms": [_form(1, ["water"]), _form(3, ["grass"]), _form(16, ["water", "flying"]),
+                                _form(812, ["grass"], ["overgrow", "grassy-surge"])],
+                      "moves": MOVES + [{"id": 202, "name": "giga-drain", "type": "grass", "power": 75,
+                                         "damage_class": "special"}],
+                      "type_chart": CHART, "regulations": []})
+    s = {"abilities": [{"name": "Grassy Surge", "n": 900}], "moves": [{"name": "Grassy Glide", "n": 800}]}
+    rillaboom = fighter_from_set(mech, 812, None, s)                   # the most revealed ability: a setter
+    r = duo_type_matchup(mech, fighter(3, None, "", [202]), [rillaboom, fighter(1, None)], field=True)
+    assert r.terrain == "grassy" and r.hits[1].multiplier == pytest.approx(2.6)   # Giga Drain x2 x1.3 on Water
+    airborne = duo_type_matchup(mech, fighter(16, None, "", [202]), [rillaboom, fighter(1, None)], field=True)
+    assert airborne.hits[1].multiplier == 2.0
+
+
+# ---------- Items on the field (#119): Utility Umbrella, Air Balloon, Iron Ball ----------
+def test_utility_umbrella_cancels_sun_on_hits_the_holder_takes_and_its_weather_ball():
+    duo = [fighter(324, None, "Drought", [3]), fighter(3, None)]       # sun; Flamethrower
+    c = fighter(1, None, "", [2], item="Utility Umbrella")             # Water, Surf
+    r = duo_type_matchup(FIELD, c, duo, field=True)
+    assert r.threats[0].multiplier == 0.5                              # Flamethrower on the holder: no x1.5
+    assert r.hits[0].multiplier == 1.0                                 # its Surf on a target without one: still x0.5
+    wb = duo_type_matchup(WB, fighter(3, None, "", [311], item="utility-umbrella"),
+                          [fighter(324, None, "Drought"), fighter(5, None)], field=True)
+    assert [h.multiplier for h in wb.hits] == [1.0, 0.0]              # the holder's Weather Ball: Normal, power x1
+    sand = duo_type_matchup(WB, fighter(3, None, "", [311], item="utility-umbrella"),
+                            [fighter(449, None, "Sand Stream"), fighter(2, None)], field=True)
+    assert sand.hits[1].multiplier == 4.0                              # sand is not cancelled: Rock x2, power x2
+
+
+def test_air_balloon_and_iron_ball_decide_grounding_and_ground_hits():
+    duo = [fighter(871, None, "Electric Surge"), fighter(1, None)]
+    balloon = duo_type_matchup(TERRAIN, fighter(1, None, "", [5], item="Air Balloon"), duo, field=True)
+    assert balloon.hits[1].multiplier == 2.0                           # not grounded: no x1.3
+    ball = duo_type_matchup(TERRAIN, fighter(16, None, "", [5], item="Iron Ball"), duo, field=True)
+    assert ball.hits[1].multiplier == pytest.approx(2.6)               # grounded Flying: x1.3
+
+
+def test_fighter_from_set_takes_the_most_used_item():
+    s = {"items": [{"name": "Utility Umbrella", "n": 300, "share": 0.6}, {"name": "Sitrus Berry", "n": 120}]}
+    assert fighter_from_set(FIELD, 1, None, s).item == "utility-umbrella"
+    assert fighter_from_set(FIELD, 1, None, {}).item == ""
+
+
+def test_a_setter_move_counts_only_when_revealed_often_enough_and_learnable():
+    rare = {"moves": [{"name": "Sunny Day", "n": 120, "share": 0.05}, {"name": "Rain Dance", "n": 600, "share": 0.6}]}
+    assert fighter_from_set(FIELD, 1, None, rare).field_moves == ("rain-dance",)   # share < MIN_SETTER_SHARE dropped
+    mech = Mechanics({"forms": [{**_form(1, ["water"]), "learnsets": {
+                          "sv": {"moves": [2], "field_moves": ["sunny-day"], "version_group": "sv", "poke_id": 1}}}],
+                      "moves": MOVES, "type_chart": CHART, "regulations": []})
+    s = {"moves": [{"name": "Rain Dance", "n": 600, "share": 0.6}, {"name": "Sunny Day", "n": 500, "share": 0.5}]}
+    assert fighter_from_set(mech, 1, None, s, "sv").field_moves == ("sunny-day",)    # the form cannot learn Rain Dance
+    assert fighter_from_set(mech, 1, None, s).field_moves == ("rain-dance", "sunny-day")   # no group: not filtered

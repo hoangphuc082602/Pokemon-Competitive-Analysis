@@ -525,11 +525,15 @@ def set_table(agg: Path, batch_size: int = 500_000) -> pd.DataFrame | None:
 
 
 def set_info(sets: pd.DataFrame | None, tera: tuple[pd.DataFrame, pd.DataFrame] | None, reg: str, band: str,
-             species_ids) -> dict:
+             species_ids, items: bool = False) -> dict:
     """The common set of each species of `species_ids` in one regulation x band: {species_id (str): {sent_out,
     tera_events, tera_types, abilities, moves}}, items [{name, n, share}] most used first, each with n >= MIN_N;
     TOP_MOVES moves at most. Tera share = of the species' Tera events, ability / move share = of its sent-out
-    appearances. A species with no item is left out. Observed usage, not a recommendation."""
+    appearances. A species with no item is left out. Observed usage, not a recommendation.
+    items=True (#119, the duo type matchup; not the web export): also `items`, the held items (share of sent-out
+    appearances), most used first."""
+    columns = SET_COLUMNS + ["items"] if items else SET_COLUMNS
+    lists = SET_LISTS + ["items"] if items else SET_LISTS
     wanted = {int(s) for s in species_ids}
     item = lambda name, n, total: {"name": str(name), "n": int(n), "share": round(float(n) / float(total), 5)}
     order = lambda d, col: d.sort_values([col, "name"], ascending=[False, True])
@@ -541,24 +545,25 @@ def set_info(sets: pd.DataFrame | None, tera: tuple[pd.DataFrame, pd.DataFrame] 
         types = types[types["events"] >= MIN_N].rename(columns={"tera_type": "name"})
         for sid, (so, te) in totals.items():
             g = order(types[types["species_id"] == sid], "events")
-            out[sid] = {"sent_out": so, "tera_events": te, "abilities": [], "moves": [],
+            out[sid] = {"sent_out": so, "tera_events": te, "abilities": [], "moves": [], "items": [],
                         "tera_types": [item(n, e, te) for n, e in zip(g["name"], g["events"])]}
     if sets is not None:
         c = _cell(sets, reg, band)
         for sid, g in c[c["species_id"].isin(wanted)].groupby("species_id"):
             rec = out.setdefault(int(sid), {"sent_out": None, "tera_events": None, "tera_types": [], "abilities": [],
-                                            "moves": []})
+                                            "moves": [], "items": []})
             rec["sent_out"] = int(g["sent_out"].iloc[0])
-            for kind, key, top in (("ability", "abilities", None), ("move", "moves", TOP_MOVES)):
+            kinds = (("ability", "abilities", None), ("move", "moves", TOP_MOVES)) + ((("item", "items", None),) if items else ())
+            for kind, key, top in kinds:
                 k = order(g[g["kind"] == kind], "n")
                 k = k.head(top) if top else k
                 rec[key] = [item(n, x, so) for n, x, so in zip(k["name"], k["n"], k["sent_out"])]
     result = {}
     for sid in sorted(out):
-        rec = {c: out[sid][c] for c in SET_COLUMNS}
-        if rec["tera_types"] or rec["abilities"] or rec["moves"]:
+        rec = {c: out[sid][c] for c in columns}
+        if any(rec[k] for k in lists):
             result[str(sid)] = rec
-    if any(list(r) != SET_COLUMNS or any(list(i) != SET_ITEM_COLUMNS for k in SET_LISTS for i in r[k])
+    if any(list(r) != columns or any(list(i) != SET_ITEM_COLUMNS for k in lists for i in r[k])
            for r in result.values()):
         raise ExportError("set info keys are not the allow-list")
     return result

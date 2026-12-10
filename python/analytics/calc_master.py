@@ -4,7 +4,7 @@
         --out web/public/data/calc_master.json
 
 Run after export_web: it reads species_forms.json, manifest.json and team_usage/<regulation>__all.json from --data.
-Writes one JSON file (schema 4, #103):
+Writes one JSON file (schema 6, #119):
     regulations every manifest regulation, newest first (season year, then regulation letter; the first is the page
                 default): id, label, its game (`version_group`, python/analytics/regulation_sources.py; an unmapped
                 regulation fails the export) and the poke_ids of the exported forms seen in its team usage
@@ -26,6 +26,8 @@ team usage, already in the web export) — that scopes the page's Pokémon list 
 form's rows in that game, its species' default form's (poke_id = species_id) rows in that game, then the same in the
 other games of VERSION_GROUPS; `{"moves", "version_group", "poke_id"}` names where it came from (both null when no
 game has one), so the page can say so (BR-05). Rows that hold only status moves still count as a learnset.
+Schema 6 (#119): each learnset also names `field_moves`, the status moves it holds that set a weather or a terrain
+(slugs of duo_type.WEATHER_MOVES / TERRAIN_MOVES), from the same source; status moves stay out of `moves`.
 Mega forms (#97, schema 5): team preview names the base form, so the team usage holds no Mega. For a regulation of a
 game with Mega Evolution (MEGA_GROUPS) the export adds the PokéAPI Mega forms (MEGA_FORM) of the species it lists, with
 their own typing, base stats, abilities and learnsets, flagged `mega: true` and listed in the regulation's
@@ -47,8 +49,9 @@ from python.analytics.dim_tables import parse_regulation
 from python.analytics.export_web import FORBIDDEN, form_master
 from python.analytics.regulation_sources import VERSION_GROUPS, learnset_name, version_group
 from python.calculations.nature_calc import STAT_MAPPING
+from python.recommendation.duo_type import TERRAIN_MOVES, WEATHER_MOVES
 
-SCHEMA_VERSION = 5   # 5: Mega forms, forms[].mega, regulations[].mega_forms (#97); 4: moves without a base power, fixed_damage (#103); 3: learnsets per version group (#37); 2: items (#17)
+SCHEMA_VERSION = 6   # 6: learnsets[].field_moves (#119); 5: Mega forms, forms[].mega, regulations[].mega_forms (#97); 4: moves without a base power, fixed_damage (#103); 3: learnsets per version group (#37); 2: items (#17)
 STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"]
 FILES = ("stats_raw.csv", "pokemon_type_raw.csv", "data_type.csv", "type_effectiveness.csv", "ability_raw.csv", "pokemon_ability.csv",
          "data_damage_class.csv", "move_raw.csv", "pokemon_nature_info.csv", "item_raw.csv")
@@ -56,6 +59,7 @@ DAMAGING = ("physical", "special")
 HELD_CATEGORIES = ("held-items", "choice", "type-enhancement", "type-protection", "in-a-pinch", "picky-healing",
                    "bad-held-items", "species-specific", "plates", "mega-stones")
 NOT_HELD_BERRIES = ("baking-only", "catching-bonus")
+FIELD_MOVES = frozenset(WEATHER_MOVES) | frozenset(TERRAIN_MOVES)   # status moves named per learnset (#119)
 MEGA_GROUPS = frozenset({"champions"})   # games (version groups) with Mega Evolution (#97)
 MEGA_FORM = re.compile(r"-mega(-|$)")    # PokéAPI Mega form names: charizard-mega-x, floette-mega, magearna-original-mega
 MAX_PLACEHOLDER_POWER = 1   # PokéAPI's power for some variable-power moves (Ruination 1, Hard Press 0): no real base power
@@ -91,27 +95,32 @@ def _newest_first(regulation: dict) -> tuple:
     return (-(year or 0), tuple(-ord(c) for c in letter), regulation["id"])
 
 
-def _learnsets(master: Path, damaging: dict) -> dict[str, tuple[set[int], dict[int, set[int]]]]:
-    """Per version group: (poke_ids with any learnset row, poke_id -> damaging move ids)."""
+def _learnsets(master: Path, damaging: dict, field: dict) -> dict:
+    """Per version group: (poke_ids with any learnset row, poke_id -> damaging move ids, poke_id -> field move slugs);
+    field: move id -> slug of the weather / terrain moves (#119)."""
     out = {}
     for group in VERSION_GROUPS:
         pm = _read(master, f"{learnset_name(group)}.csv")
         damaging_of: dict[int, set[int]] = {}
+        field_of: dict[int, set[str]] = {}
         for pid, mid in zip(pm["pokemon_id"].astype("int64"), pm["move_id"].astype("int64")):
             if int(mid) in damaging:
                 damaging_of.setdefault(int(pid), set()).add(int(mid))
-        out[group] = (set(pm["pokemon_id"].astype("int64").tolist()), damaging_of)
+            elif int(mid) in field:
+                field_of.setdefault(int(pid), set()).add(field[int(mid)])
+        out[group] = (set(pm["pokemon_id"].astype("int64").tolist()), damaging_of, field_of)
     return out
 
 
 def _learnset(learnsets: dict, group: str, pid: int, default: int) -> dict:
     """The first learnset found for `pid` in `group` (see the module docstring), with its source."""
     for g in (group, *(x for x in VERSION_GROUPS if x != group)):
-        has_rows, damaging_of = learnsets[g]
+        has_rows, damaging_of, field_of = learnsets[g]
         for source in dict.fromkeys((pid, default)):
             if source in has_rows:
-                return {"moves": sorted(damaging_of.get(source, ())), "version_group": g, "poke_id": source}
-    return {"moves": [], "version_group": None, "poke_id": None}
+                return {"moves": sorted(damaging_of.get(source, ())), "version_group": g, "poke_id": source,
+                        "field_moves": sorted(field_of.get(source, ()))}
+    return {"moves": [], "version_group": None, "poke_id": None, "field_moves": []}
 
 
 def build(master: Path, forms: list[dict], regulations: list[dict]) -> dict:
@@ -141,7 +150,9 @@ def build(master: Path, forms: list[dict], regulations: list[dict]) -> dict:
                                  "damage_class": classes[int(r.damage_class_id)],
                                  "fixed_damage": str(r.move_name) in FIXED_DAMAGE}
                 for r in mv.itertuples(index=False)}
-    learnsets = _learnsets(master, damaging)
+    names = t["move_raw.csv"]
+    field = {int(i): str(n) for i, n in zip(names["move_id"], names["move_name"]) if str(n) in FIELD_MOVES}
+    learnsets = _learnsets(master, damaging, field)
     games = [g for g in VERSION_GROUPS if g in groups_used.values()]
     megas_of = _megas_of_species(t["stats_raw.csv"])
     given = {int(f["poke_id"]) for f in forms}      # a regulation's forms: only these (team usage), never an added Mega

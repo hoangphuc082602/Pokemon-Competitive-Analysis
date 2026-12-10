@@ -54,6 +54,7 @@ The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sq
 | Win rate (sent out) | wins among player-battles where it was sent out | player-battles where it was sent out |
 | Tera usage | `battle_tera` events for the species | team appearances where it was sent out |
 | Common set: ability / move share (#58) | player-battles where the species revealed the ability / used the move (`battle_ability` / `battle_move` by `species`, owner's own rating band, once per player-battle; Struggle left out; a disguised Zoroark's moves count for Zoroark once its Illusion breaks, #84) | team appearances where it was sent out |
+| Common set: item share (#119) | player-battles where the species showed the held item (`battle_item` revealed / consumed / removed, not one gained in battle by Trick or Bestow; once per player-battle). Seen only when it shows, so Utility Umbrella or Choice items are undercounted; used by the duo type matchup only, not exported to the web | team appearances where it was sent out |
 | Common set: Tera type share (#58) | Tera events of the species with that type | Tera events of the species |
 | Partner frequency | player-battles with both species on the team | player-battles with the first species |
 | Partner lift | P(A and B) / (P(A) x P(B)) | player-battles in the regulation |
@@ -154,8 +155,25 @@ Notes:
   Ivy Cudgel the type of Ogerpon's mask, Raging Bull the type of Tauros-Paldea's breed (another form: listed type);
   Revelation Dance the user's first type (the Tera type when Terastallized, Stellar excepted). Normalize / -ate do not
   change Tera Blast of a Terastallized user, nor Showdown's `noModifyType` moves. Judgment, Multi-Attack, Techno Blast,
-  Natural Gift (held item unknown), Weather Ball and Terrain Pulse (weather, terrain) keep their listed type.
-  Not modelled: items, weather, terrain (#104). A heuristic, not a measured effect.
+  Natural Gift (held item unknown) keep their listed type; Weather Ball and Terrain Pulse too, unless field=True.
+  Weather and terrain (#119, opt-in `field=True`, used by no export, ranking or evaluation yet): the weather and the terrain
+  the duo sets, read from its members' ability (Drought / Orichalcum Pulse, Drizzle, Sand Stream, Snow Warning; Electric /
+  Hadron Engine, Grassy, Psychic, Misty Surge) or revealed status move (Sunny Day, Rain Dance, Sandstorm, Snowscape, the
+  four terrain moves; saved moves, or common-set moves revealed in >= 20% of the species' appearances and, once the
+  learnset lists status setters, learnable by the form). Only the duo's setters count (it is on the field; the candidate's own
+  setter is ignored); an ability setter beats a move setter, then the first member (a simplification: in game the slower
+  of two setters switched in together keeps its weather / terrain). Cloud Nine / Air Lock on any of the
+  three cancels the weather. Applied to the type multiplier, on the move type after -ate / Normalize: sun Fire x1.5,
+  Water x0.5; rain Water x1.5, Fire x0.5; Electric / Grassy / Psychic Terrain x1.3 on the matching move of a grounded user
+  (Iron Ball grounds; else not Flying, incl. a Flying Tera type, not Levitate, no Air Balloon); Misty Terrain x0.5 on
+  Dragon moves against a grounded target. Weather Ball takes Fire / Water / Rock / Ice in sun / rain / sand / snow,
+  Terrain Pulse of a grounded user Electric / Grass / Psychic / Fairy (neither changed by -ate), each with its base power
+  doubled counted as x2 (relative to its own listed power; no other move's power is scored). Fixed-damage moves are
+  unaffected. Items (a saved member's, else its common set's most used item, n >= 100): Utility Umbrella (sun / rain change
+  neither its holder's Weather Ball nor the hits it takes), Air Balloon (Ground immunity, not grounded), Iron Ball (grounded,
+  Ground hits a Flying or Levitate holder; `type_calc`, so the calc page too). Not modelled: other items, primal weather,
+  Gravity / Magnet Rise, Hydro Steam, Grassy Terrain's halved Earthquake, Psychic Terrain's priority block,
+  weather-boosted abilities, sand / snow defence boosts (stats, not type). A heuristic, not a measured effect.
 - **Duo counter score** (#69, `python.recommendation.duo_scorer`): candidates = the forms of the usage component of the
   regulation x band (n >= 100) plus the saved team's members. Showdown term = the duo matchup row of the first band with one in
   the chain chosen band -> `1400_plus` (high bands only) -> `all` (never summed), its `win_rate_vs_expected` shrunk towards 0 as

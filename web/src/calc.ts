@@ -1,7 +1,7 @@
 // Pure logic of the Damage Calculator page (#16, ADR-014): master data parsing, the request sent to the Python
 // façade (python/calculations/calc_facade.py) and result labels. No DOM, no Pyodide: tested with Vitest.
 
-export const CALC_SCHEMA_VERSION = 5;   // calc_master.json, python/analytics/calc_master.py (5: Mega forms, #97; 4: moves without a base power, #103; 3: learnsets per game, #37; 2: items, #17)
+export const CALC_SCHEMA_VERSION = 6;   // calc_master.json, python/analytics/calc_master.py (6: learnsets[].field_moves, #119; 5: Mega forms, #97; 4: moves without a base power, #103; 3: learnsets per game, #37; 2: items, #17)
 export const STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"] as const;
 export type Stat = (typeof STATS)[number];
 export type Stats = Record<Stat, number>;
@@ -26,6 +26,7 @@ export interface Learnset {
   moves: number[];
   version_group: string | null;
   poke_id: number | null;
+  field_moves: string[];   // #119: the weather / terrain status moves of this learnset (slugs); not used by the pages
 }
 
 /** A regulation of the export, newest first in CalcMaster.regulations (the first is the page default). */

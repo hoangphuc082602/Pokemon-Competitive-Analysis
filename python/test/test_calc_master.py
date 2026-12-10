@@ -86,8 +86,8 @@ def test_only_forms_of_the_species_dimension_are_exported(master):
 
 def test_a_form_has_a_learnset_per_game_of_the_exported_regulations(master):
     charizard = _get(build(master, FORMS, REGS), 6)
-    assert charizard["learnsets"] == {SV: {"moves": [53, 67, 68], "version_group": SV, "poke_id": 6},
-                                      CH: {"moves": [53, 394], "version_group": CH, "poke_id": 6}}
+    assert charizard["learnsets"] == {SV: {"moves": [53, 67, 68], "version_group": SV, "poke_id": 6, "field_moves": []},
+                                      CH: {"moves": [53, 394], "version_group": CH, "poke_id": 6, "field_moves": []}}
 
 
 def test_only_the_games_of_the_exported_regulations_get_a_learnset(master):
@@ -131,7 +131,7 @@ def test_a_mega_form_has_its_own_typing_stats_abilities_and_learnset(master):
         "poke_id": 10034, "species": "Charizard", "form": "charizard-mega-x", "types": ["fire", "dragon"],
         "base_stats": {"hp": 78, "atk": 130, "def": 111, "spatk": 130, "spdef": 85, "spe": 100},
         "abilities": ["tough-claws"], "abilities_from": None, "mega": True}
-    assert mega["learnsets"][CH] == {"moves": [394], "version_group": CH, "poke_id": 10034}
+    assert mega["learnsets"][CH] == {"moves": [394], "version_group": CH, "poke_id": 10034, "field_moves": []}
 
 
 def test_no_mega_form_is_added_without_a_mega_evolution_game(master):
@@ -155,15 +155,15 @@ def test_an_alternate_form_without_rows_borrows_the_default_form_of_the_same_gam
     _add(master, "pokemon_moves_champions.csv", [(10034, 394, 12, 0)])
     _add(master, "pokemon_ability.csv", [(10034, 94, False)])
     mega = _get(build(master, FORMS + [MEGA_X], REGS), 10034)
-    assert mega["learnsets"] == {SV: {"moves": [53, 67, 68], "version_group": SV, "poke_id": 6},
-                                 CH: {"moves": [394], "version_group": CH, "poke_id": 10034}}
+    assert mega["learnsets"] == {SV: {"moves": [53, 67, 68], "version_group": SV, "poke_id": 6, "field_moves": []},
+                                 CH: {"moves": [394], "version_group": CH, "poke_id": 10034, "field_moves": []}}
     assert mega["abilities"] == ["solar-power"] and mega["abilities_from"] is None
 
 
 def test_a_game_without_data_for_the_form_or_its_default_falls_back_to_another_game_and_says_so(master):
     shadow = _get(build(master, FORMS, REGS), 10194)
-    assert shadow["learnsets"][CH] == {"moves": [247], "version_group": SV, "poke_id": 898}   # fallback: SV, Calyrex
-    assert shadow["learnsets"][SV] == {"moves": [247], "version_group": SV, "poke_id": 898}
+    assert shadow["learnsets"][CH] == {"moves": [247], "version_group": SV, "poke_id": 898, "field_moves": []}   # fallback: SV, Calyrex
+    assert shadow["learnsets"][SV] == {"moves": [247], "version_group": SV, "poke_id": 898, "field_moves": []}
     assert shadow["abilities"] == ["unnerve"] and shadow["abilities_from"] == 898
     assert shadow["types"] == ["psychic", "ghost"] and shadow["base_stats"]["spatk"] == 165   # never borrowed
 
@@ -171,14 +171,14 @@ def test_a_game_without_data_for_the_form_or_its_default_falls_back_to_another_g
 def test_a_form_with_no_learnset_in_any_game_has_none_and_no_source(master):
     pd.read_csv(master / "pokemon_moves.csv").query("pokemon_id != 898").to_csv(master / "pokemon_moves.csv", index=False)
     shadow = _get(build(master, FORMS, REGS), 10194)
-    assert shadow["learnsets"][SV] == {"moves": [], "version_group": None, "poke_id": None}
+    assert shadow["learnsets"][SV] == {"moves": [], "version_group": None, "poke_id": None, "field_moves": []}
 
 
 def test_a_form_with_its_own_learnset_and_abilities_borrows_nothing(master):
     _add(master, "pokemon_moves.csv", [(10194, 247, 1, 1)])
     _add(master, "pokemon_ability.csv", [(10194, 266, False)])
     shadow = _get(build(master, FORMS, REGS[:1]), 10194)
-    assert shadow["learnsets"][SV] == {"moves": [247], "version_group": SV, "poke_id": 10194}
+    assert shadow["learnsets"][SV] == {"moves": [247], "version_group": SV, "poke_id": 10194, "field_moves": []}
     assert shadow["abilities"] == ["as-one-spectrier"] and shadow["abilities_from"] is None
 
 
@@ -186,7 +186,7 @@ def test_a_form_whose_learnset_has_only_status_moves_keeps_it_and_borrows_nothin
     """Borrow only where PokéAPI has no learnset rows at all, not where the rows hold no damaging move."""
     _add(master, "pokemon_moves.csv", [(10194, 14, 4, 0)])
     shadow = _get(build(master, FORMS, REGS[:1]), 10194)
-    assert shadow["learnsets"][SV] == {"moves": [], "version_group": SV, "poke_id": 10194}
+    assert shadow["learnsets"][SV] == {"moves": [], "version_group": SV, "poke_id": 10194, "field_moves": []}
 
 
 def test_status_moves_are_left_out(master):
@@ -263,3 +263,17 @@ def test_species_level_rows_of_the_team_usage_add_no_form(master, tmp_path):
     (data / "team_usage" / "gen9vgc2025regi__all.json").write_text(json.dumps({"rows": [
         {"poke_id": 6, "form_basis": "listed"}, {"poke_id": None, "form_basis": "unobserved"}]}), encoding="utf-8")
     assert read_regulations(data) == [{"id": "gen9vgc2025regi", "label": "Reg I 2025", "poke_ids": [6]}]
+
+
+def test_a_learnset_lists_the_weather_and_terrain_moves_the_form_learns(master):
+    """#119: status moves are not exported, but the setters of a weather / terrain are named per learnset (slugs), so
+    the duo type matchup keeps only the setters a form can learn."""
+    _add(master, "move_raw.csv", [(241, "sunny-day", 10, 1, None, 5, None, 0, "x"),
+                                  (604, "grassy-terrain", 12, 1, None, 10, None, 0, "x")])
+    _add(master, "pokemon_moves.csv", [(6, 241, 4, 0), (898, 604, 4, 0)])
+    out = build(master, FORMS, REGS)
+    assert _get(out, 6)["learnsets"][SV]["field_moves"] == ["sunny-day"]
+    assert _get(out, 6)["learnsets"][CH]["field_moves"] == []                  # not taught in Champions
+    assert _get(out, 10194)["learnsets"][SV]["field_moves"] == ["grassy-terrain"]   # borrowed with its source (Calyrex)
+    assert {m["name"] for m in out["moves"]} == {"flamethrower", "flare-blitz", "shadow-ball", "counter", "low-kick"}
+    assert out["schema_version"] == 6

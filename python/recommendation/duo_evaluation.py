@@ -351,8 +351,8 @@ def load_duo_weights(path: Path) -> dict:
 
 # --- end to end -----------------------------------------------------------------------------------------------------
 def common_sets(agg: Path, regulations: Sequence[str]) -> dict:
-    """regulation -> species_id -> common set (#58, band 'all', Tera types included: #104); {} when pokemon_set_stats
-    was not built."""
+    """regulation -> species_id -> common set (#58, band 'all', Tera types included: #104, items: #119); {} when
+    pokemon_set_stats was not built."""
     from python.analytics.export_web import set_info, set_table, tera_tables
     sets = set_table(agg)
     if sets is None:
@@ -366,7 +366,7 @@ def common_sets(agg: Path, regulations: Sequence[str]) -> dict:
         ids = set(sets.loc[sets["regulation"] == reg, "species_id"])
         if tera is not None:
             ids |= set(tera[0].loc[tera[0]["regulation"] == reg, "species_id"])
-        out[reg] = {int(s): v for s, v in set_info(sets, tera, reg, "all", ids).items()}
+        out[reg] = {int(s): v for s, v in set_info(sets, tera, reg, "all", ids, items=True).items()}
     return out
 
 

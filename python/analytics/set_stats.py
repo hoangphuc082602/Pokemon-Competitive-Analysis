@@ -1,17 +1,20 @@
-"""Common set aggregate (#58): pokemon_set_stats, the abilities and moves revealed by each species (definitions: Metrics.md).
+"""Common set aggregate (#58): pokemon_set_stats, the abilities, moves and items revealed by each species (definitions: Metrics.md).
 
     python -m python.analytics.set_stats --output-dir data/output
 
-Population: the same completed VGC battles as pokemon_usage. An ability (battle_ability) or a move (battle_move) is
+Population: the same completed VGC battles as pokemon_usage. An ability (battle_ability), a move (battle_move) or a held
+item (battle_item, #119: revealed, consumed or removed; an item GAINED in battle by Trick / Bestow is not its own) is
 attributed to the player who owns the Pokemon (username) and counted once per player-battle, species and name. The
 denominator is the species' sent-out appearances (data/aggregates/pokemon_usage_stats.parquet): an ability or move can
 only be revealed on the field. Species level (all forms together), read by `species`, never by nickname.
 
-pokemon_set_stats  regulation x rating_band x species x kind ('ability' | 'move') x name: n, sent_out, share = n / sent_out
+pokemon_set_stats  regulation x rating_band x species x kind ('ability' | 'move' | 'item') x name: n, sent_out, share = n / sent_out
 Observed usage, not a recommended set. Limits: only what was revealed (a move never used, an ability that never
 announced itself are not seen); the parser keeps no '[from]' tag, so an ability copied by Trace and a move called by
-another move (Metronome, Dancer...) count for the Pokemon that showed them. Held items (no parser item table) and
-EV / IV spreads (not in replays) are not available. Tera types: pokemon_tera_types (tera_stats).
+another move (Metronome, Dancer...) count for the Pokemon that showed them. An item is seen only when it shows (Frisk,
+Air Balloon on switch-in, a berry eaten, Knock Off...): a Utility Umbrella or a Choice item rarely is; an item Tricked
+away before it showed is not seen. A parse without battle_item builds no item rows. EV / IV spreads (not in replays) are
+not available. Tera types: pokemon_tera_types (tera_stats).
 Illusion (Zorua, Zoroark): the parser re-attributes a disguised stint to the Pokemon revealed by '|replace|' (#84); a
 disguise that never breaks stays recorded as the impersonated Pokemon. Needs Parquet parsed after #84.
 """
@@ -26,7 +29,10 @@ import pandas as pd
 from python.analytics.batches import battle_chunks
 from python.analytics.pokemon_usage import load_scope, rating_band, species_labels
 
-SOURCES = {"ability": ("battle_ability.parquet", "ability_name"), "move": ("battle_move.parquet", "move_name")}
+SOURCES = {"ability": ("battle_ability.parquet", "ability_name"), "move": ("battle_move.parquet", "move_name"),
+           "item": ("battle_item.parquet", "item_name")}
+OPTIONAL = {"item"}                        # #119: older parses may lack battle_item
+NOT_OWN = {"item": ("event_type", {"GAINED"})}   # events that do not show the Pokemon's own set
 NOT_IN_A_SET = {"move": {"Struggle"}}      # used when nothing else can be: never part of a set
 KEYS = ["regulation", "rating_band", "species_id", "kind", "name"]
 COLUMNS = ["regulation", "rating_band", "species_id", "species", "kind", "name", "n", "sent_out", "share"]
@@ -41,9 +47,12 @@ def set_events(path: Path, kind: str, value_col: str, scope: pd.DataFrame, name_
     p1_user, p2_user = scope["p1_user"].to_numpy(object), scope["p2_user"].to_numpy(object)
     species_of = name_map.drop_duplicates("showdown_name").set_index("showdown_name")["species_id"].to_dict()
     skip = NOT_IN_A_SET.get(kind, set())
+    not_own = NOT_OWN.get(kind)
 
     parts, unmapped, unattributed = [], 0, 0
-    for df in battle_chunks(path, ["battle_id", "username", "species", value_col]):
+    for df in battle_chunks(path, ["battle_id", "username", "species", value_col] + ([not_own[0]] if not_own else [])):
+        if not_own:
+            df = df[~df[not_own[0]].astype(object).isin(list(not_own[1]))]
         pos = index.get_indexer(df["battle_id"].astype(str))
         keep = pos >= 0
         df, pos = df[keep].reset_index(drop=True), pos[keep]
@@ -76,6 +85,9 @@ def build_set_table(out_dir: Path, usage: pd.DataFrame, name_map: pd.DataFrame):
     scope = load_scope(out_dir)
     parts, unmapped, unattributed = [], 0, 0
     for kind, (file, col) in SOURCES.items():
+        if kind in OPTIONAL and not (out_dir / file).exists():
+            print(f"note: no {file} in {out_dir}: no {kind} rows")
+            continue
         events, u, a = set_events(out_dir / file, kind, col, scope, name_map)
         parts.append(events)
         unmapped, unattributed = unmapped + u, unattributed + a

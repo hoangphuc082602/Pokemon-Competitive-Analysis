@@ -119,3 +119,30 @@ def test_a_type_locked_move_keeps_its_type_under_normalize_and_ate(type_chart, b
     # #118: Showdown noModifyType / a Terastallized user's Tera Blast: Normalize and -ate do not change it
     assert get_actual_move_type(battler(["normal"], ability="pixilate"), {"type": "normal", "type_locked": True}) == "normal"
     assert get_actual_move_type(battler(["normal"], ability="normalize"), {"type": "fire", "type_locked": True}) == "fire"
+
+
+# ---------- items on the type multiplier (#119) ----------
+def test_air_balloon_makes_the_holder_immune_to_ground_even_against_mold_breaker(type_chart, battler):
+    holder = {**battler(["fire"]), "item": "Air Balloon"}
+    assert calc(type_chart, battler(["ground"]), holder, "ground") == 0.0
+    assert calc(type_chart, battler(["ground"], ability="mold-breaker"), holder, "ground") == 0.0
+    assert calc(type_chart, battler(["water"]), holder, "water") == 2.0
+
+
+def test_iron_ball_lets_ground_moves_hit_flying_types_and_levitate(type_chart, battler):
+    assert calc(type_chart, battler(["ground"]), {**battler(["flying"]), "item": "iron-ball"}, "ground") == 1.0
+    levitate = {**battler(["electric"], ability="levitate"), "item": "iron-ball"}
+    assert calc(type_chart, battler(["ground"]), levitate, "ground") == 2.0
+    assert calc(type_chart, battler(["ground"]), battler(["flying"]), "ground") == 0.0
+
+
+def test_grounded_reads_types_ability_and_item():
+    from python.calculations.type_calc import grounded
+    assert grounded(["water"], "") and not grounded(["water", "Flying"], "")
+    assert not grounded(["water"], "Levitate") and not grounded(["water"], "", "air-balloon")
+    assert grounded(["flying"], "levitate", "Iron Ball")
+
+
+def test_iron_ball_does_not_stop_earth_eater(type_chart, battler):
+    assert calc(type_chart, battler(["ground"]), {**battler(["fire"], ability="earth-eater"), "item": "iron-ball"},
+                "ground") == 0.0
