@@ -146,3 +146,16 @@ def test_grounded_reads_types_ability_and_item():
 def test_iron_ball_does_not_stop_earth_eater(type_chart, battler):
     assert calc(type_chart, battler(["ground"]), {**battler(["fire"], ability="earth-eater"), "item": "iron-ball"},
                 "ground") == 0.0
+
+
+# ---------- Ring Target (#120) ----------
+def test_ring_target_turns_the_holders_type_immunities_neutral(type_chart, battler):
+    holder = {**battler(["fire", "flying"]), "item": "Ring Target"}
+    assert calc(type_chart, battler(["ground"]), holder, "ground") == 2.0          # x2 on Fire, Flying x0 -> x1
+    assert calc(type_chart, battler(["electric"]), {**battler(["ground"]), "item": "ring-target"}, "electric") == 1.0
+    assert calc(type_chart, battler(["ground"]), battler(["fire", "flying"]), "ground") == 0.0
+
+
+def test_ring_target_keeps_ability_immunities(type_chart, battler):
+    levitate = {**battler(["fire"], ability="levitate"), "item": "ring-target"}
+    assert calc(type_chart, battler(["ground"]), levitate, "ground") == 0.0
