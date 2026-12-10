@@ -1,0 +1,2 @@
+Game data from PokéAPI (BSD-3-Clause, © Paul Hallett and PokéAPI contributors). Python runtime: Pyodide (MPL-2.0), loaded from the jsDelivr CDN on this page only.
+Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo.

@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Level-50 damage calculator running the project's Python engine in the browser with Pyodide." />
     <title>VGC Damage Calculator</title>
+    <script>/* light / dark choice before first paint (#128 M4; src/app/shell/theme.ts) */try{var t=localStorage.getItem("vgc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
   </head>
   <body>
+    <div id="app-header" data-page="calc"></div>
     <header class="wrap">
-      <nav class="site-nav" aria-label="Pages"><a href="./">Meta Overview</a> <a href="./insights.html">Insights</a> <a href="./calc.html" aria-current="page">Damage calc</a> <a href="./team.html">Team builder</a></nav>
       <h1>Damage Calculator</h1>
       <p class="lede">
         One attack, level 50: damage range, share of the defender's HP and a KO estimate. The numbers come from the
@@ -66,14 +67,8 @@
 
     </main>
 
-    <footer class="wrap">
-      <p>Game data from <a href="https://pokeapi.co/">PokéAPI</a> (<a href="data/LICENSE-POKEAPI.txt">BSD-3-Clause</a>,
-        © Paul Hallett and PokéAPI contributors). Python runtime: <a href="https://pyodide.org/">Pyodide</a> (MPL-2.0),
-        loaded from the jsDelivr CDN on this page only.</p>
-      <p>Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, Nintendo,
-        Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of
-        Nintendo.</p>
-    </footer>
+    <footer class="wrap" id="app-footer"></footer>
+    <script type="module" src="/src/app/shell/mount.tsx"></script>
     <script type="module" src="/src/calc-page.ts"></script>
   </body>
 </html>

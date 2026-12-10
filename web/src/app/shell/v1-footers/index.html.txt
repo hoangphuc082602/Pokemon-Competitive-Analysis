@@ -1,0 +1,2 @@
+Data: aggregate statistics computed from public Pokémon Showdown replays (snapshot date above) and game data from PokéAPI (BSD-3-Clause, © Paul Hallett and PokéAPI contributors). No usernames, replay ids or individual battles are published.
+Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo.
