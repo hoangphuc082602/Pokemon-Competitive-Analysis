@@ -68,7 +68,7 @@ Strong Jaw, Iron Fist, Punk Rock.
 
 Final modifiers (#66), chained 4096-based in this order: screen (#86), Multiscale x0.5 (the defender is assumed at full HP; Mold
 Breaker, Teravolt or Turboblaze ignores it, #97), resist berry x0.5 (RESIST_BERRIES: the defender's side["item"], on a
-super-effective move of its type; not eaten when the attacker has Unnerve / As One). A berry is assumed uneaten.
+super-effective move of its type; Chilan Berry on any Normal move, #120; not eaten when the attacker has Unnerve / As One). A berry is assumed uneaten.
 
 Focus Sash (#94): the defender's side["item"]; at full HP (assumed) it survives a hit that would KO it, with 1 HP
 (Pokémon Showdown data/items.ts, focussash.onDamage). The rolls are the damage the hit would do and are not changed:
@@ -127,8 +127,13 @@ ATE_MODIFIER = TYPE_ITEM_MODIFIER = 4915
 TYPE_ITEMS = {"fairy-feather": "fairy", "mystic-water": "water", "black-glasses": "dark", "charcoal": "fire",
               "dragon-fang": "dragon", "spell-tag": "ghost", "silk-scarf": "normal"}   # #66: the most used ones
 MULTISCALE_MODIFIER = RESIST_BERRY_MODIFIER = 2048
-RESIST_BERRIES = {"chople-berry": "fighting", "colbur-berry": "dark", "roseli-berry": "fairy", "kasib-berry": "ghost",
-                  "shuca-berry": "ground", "passho-berry": "water", "occa-berry": "fire"}   # #66: the most used ones
+# #66, all 17 since #120: a super-effective move of the berry's type; Chilan Berry: any Normal move (Showdown, @smogon/calc)
+RESIST_BERRIES = {"occa-berry": "fire", "passho-berry": "water", "wacan-berry": "electric", "rindo-berry": "grass",
+                  "yache-berry": "ice", "chople-berry": "fighting", "kebia-berry": "poison", "shuca-berry": "ground",
+                  "coba-berry": "flying", "payapa-berry": "psychic", "tanga-berry": "bug", "charti-berry": "rock",
+                  "kasib-berry": "ghost", "haban-berry": "dragon", "colbur-berry": "dark", "babiri-berry": "steel",
+                  "roseli-berry": "fairy"}
+CHILAN_BERRY = "chilan-berry"
 FOCUS_SASH = "focus-sash"
 UNNERVE = {"unnerve", "as-one-glastrier", "as-one-spectrier"}   # the defender cannot eat its berry
 POWER_CHAIN_BOUNDS, FINAL_CHAIN_BOUNDS = (41, 2097152), (41, 131072)
@@ -246,10 +251,18 @@ def final_modifiers(attacker, defender, move, move_type, type_modifier, field=No
             and not breaks_abilities(attacker.get("ability"))):
         mods.append(("multiscale", MULTISCALE_MODIFIER))
     berry = _item(defender)
-    if (RESIST_BERRIES.get(berry) == move_type and type_modifier > 1
-            and normalize_ability_name(attacker.get("ability")) not in UNNERVE):
+    if resist_berry_acts(berry, move_type, type_modifier, attacker.get("ability")):
         mods.append((berry, RESIST_BERRY_MODIFIER))
     return mods
+
+
+def resist_berry_acts(berry, move_type, type_modifier, attacker_ability):
+    """True when the defender's `berry` halves a hit (#66, #120): a resist berry on a super-effective move of its type,
+    Chilan Berry on any Normal move that hits; not eaten against Unnerve / As One. Read by the duo type matchup too."""
+    berry = normalize_ability_name(berry)
+    acts = (RESIST_BERRIES.get(berry) == move_type and type_modifier > 1) or (berry == CHILAN_BERRY and type_modifier > 0
+                                                                              and move_type == "normal")
+    return acts and normalize_ability_name(attacker_ability) not in UNNERVE
 
 
 def base_power(power, mods):
