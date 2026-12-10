@@ -62,6 +62,7 @@ function render(r: CalcResult, a: SideInput, d: SideInput, mv: CalcMove) {
     `${r.crit_modifier !== 1 ? ` · critical hit ×${r.crit_modifier}` : ""}` +
     `${r.burn_modifier !== 1 ? ` · burn ×${r.burn_modifier}` : ""}` +
     `${r.guts_modifier !== 1 ? ` · Guts Atk ×${r.guts_modifier}` : ""}` +
+    `${modifierList("attack ×0.5", r.attack_modifiers)}` +
     `${stagesLabel(r)} · ` +
     `type ×${r.type_modifier} · STAB ×${r.stab}`;
   const row = (who: string, s: Stats) =>

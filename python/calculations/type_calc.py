@@ -187,13 +187,27 @@ def apply_defensive_resistance(
         )
     return multiplier
 
+
+def ability_resistance(attacker, defender, move_type):
+    """#126: the defender's ability resistance to a move of `move_type` (Thick Fat, Heatproof, Purifying Salt: 0.5),
+    1.0 when none or when the attacker breaks abilities (Mold Breaker). In game it halves the attack stat (Showdown
+    onSourceModifyAtk / SpA), it is not type effectiveness: the damage engine applies it there."""
+    if breaks_abilities(attacker.get("ability")):
+        return 1.0
+    return float(apply_defensive_resistance(1.0, move_type, defender))
+
+
 # MAIN FUNCTION
 def calculate_type_multiplier(
     type_chart_df,
     attacker,
     defender,
-    move
+    move,
+    ability_resistances=True
 ):
+    """The type multiplier of `move` on `defender`: type chart, ability immunities, held items. ability_resistances=False
+    (#126): without the defender's ability resistances (ability_resistance()), the type effectiveness a resist berry
+    reads and the damage engine's type step."""
     move_type = (
         get_actual_move_type(
             attacker,
@@ -251,13 +265,14 @@ def calculate_type_multiplier(
         )
         if immunity_result == 0:
             return 0.0
-        multiplier = (
-            apply_defensive_resistance(
-                multiplier,
-                move_type,
-                defender
+        if ability_resistances:
+            multiplier = (
+                apply_defensive_resistance(
+                    multiplier,
+                    move_type,
+                    defender
+                )
             )
-        )
     return float(
         multiplier
     )

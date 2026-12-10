@@ -1297,3 +1297,61 @@ def test_the_attack_stat_used_is_returned(attacker, defender, move, used):
 def test_foul_play_body_press_without_a_name_use_the_attackers_atk():
     out = run(INCINEROAR, GARCHOMP, {k: v for k, v in FOUL_PLAY.items() if k != "name"})
     assert out["attack_stat_used"] == {"side": "attacker", "stat": "atk"}
+
+
+# ---- Defender ability resistances (#126): Thick Fat (Fire / Ice), Heatproof (Fire), Purifying Salt (Ghost) halve the
+# attack stat (Showdown onSourceModifyAtk / SpA; @smogon/calc 0.10.0 Gen 9 atMods 2048, chained with Guts), not the type
+# multiplier; so a resist berry still sees the super-effective hit. Reference: the same calculator, Singles, computed
+# 2026-12-10; defenders Calm 252 HP / 252 SpD.
+BASE.update({"venusaur-mega": (["grass", "poison"], [80, 100, 123, 122, 120, 80]),
+             "bronzong": (["steel", "psychic"], [67, 89, 116, 79, 116, 33]),
+             "garganacl": (["rock"], [100, 100, 130, 45, 90, 35])})
+CHART_126 = TYPE_CHART + [["fire", "steel", 2.0], ["ice", "grass", 2.0]]
+FLAMETHROWER = {"type": "fire", "power": 90, "damage_class": "special"}
+ICE_PUNCH = {"name": "ice-punch", "type": "ice", "power": 75, "damage_class": "physical"}
+
+
+def wall(name, ability, item=None):
+    d = {**side(name, "calm", hp=252, spdef=252), "ability": ability}
+    return holding(d, item) if item else d
+
+
+def run126(attacker, defender, move):
+    return run(attacker, defender, move, type_chart=CHART_126)
+
+
+ABILITY_RESISTANCES = [
+    # id, attacker, defender, move, attack modifiers, type modifier, final modifiers, reference rolls
+    ("thick fat flamethrower", HEATRAN_ATK, wall("venusaur-mega", "thick-fat"), FLAMETHROWER, ["thick-fat"], 2.0, [],
+     [54, 54, 56, 56, 56, 56, 60, 60, 60, 60, 60, 62, 62, 62, 62, 66]),
+    ("heatproof flamethrower", HEATRAN_ATK, wall("bronzong", "heatproof"), FLAMETHROWER, ["heatproof"], 2.0, [],
+     [56, 56, 60, 60, 60, 60, 60, 62, 62, 62, 62, 66, 66, 66, 66, 68]),
+    ("purifying salt shadow ball", FLUTTER, wall("garganacl", "purifying-salt"), SHADOW_BALL, ["purifying-salt"], 1.0,
+     [], [31, 31, 31, 33, 33, 33, 33, 34, 34, 34, 34, 36, 36, 36, 36, 37]),
+    ("burned guts ice punch vs thick fat: chained", burned(CONK_GUTS), wall("venusaur-mega", "thick-fat"), ICE_PUNCH,
+     ["thick-fat"], 2.0, [], [64, 64, 66, 66, 66, 68, 68, 68, 70, 70, 72, 72, 72, 74, 74, 76]),
+    ("thick fat + occa berry: the berry is eaten", HEATRAN_ATK, wall("venusaur-mega", "thick-fat", "occa-berry"),
+     FLAMETHROWER, ["thick-fat"], 2.0, ["occa-berry"], [27, 27, 28, 28, 28, 28, 30, 30, 30, 30, 30, 31, 31, 31, 31, 33]),
+    ("heatproof + occa berry: the berry is eaten", HEATRAN_ATK, wall("bronzong", "heatproof", "occa-berry"),
+     FLAMETHROWER, ["heatproof"], 2.0, ["occa-berry"], [28, 28, 30, 30, 30, 30, 30, 31, 31, 31, 31, 33, 33, 33, 33, 34]),
+    ("mold breaker ignores thick fat, not the berry", {**HEATRAN_ATK, "ability": "mold-breaker"},
+     wall("venusaur-mega", "thick-fat", "occa-berry"), FLAMETHROWER, [], 2.0, ["occa-berry"],
+     [54, 54, 55, 55, 57, 57, 58, 58, 58, 60, 60, 61, 61, 63, 63, 64]),
+    ("unnerve: thick fat, no berry", {**HEATRAN_ATK, "ability": "unnerve"},
+     wall("venusaur-mega", "thick-fat", "occa-berry"), FLAMETHROWER, ["thick-fat"], 2.0, [],
+     [54, 54, 56, 56, 56, 56, 60, 60, 60, 60, 60, 62, 62, 62, 62, 66]),
+]
+
+
+@pytest.mark.parametrize("attacker,defender,move,attack_mods,type_mod,final_mods,rolls",
+                         [c[1:] for c in ABILITY_RESISTANCES], ids=[c[0] for c in ABILITY_RESISTANCES])
+def test_a_defender_ability_resistance_halves_the_attack_stat(attacker, defender, move, attack_mods, type_mod,
+                                                              final_mods, rolls):
+    out = run126(attacker, defender, move)
+    assert out["rolls"] == rolls
+    assert (out["attack_modifiers"], out["type_modifier"], out["final_modifiers"]) == (attack_mods, type_mod, final_mods)
+
+
+def test_an_ability_resistance_to_another_type_changes_nothing():
+    out = run126(HEATRAN_ATK, wall("bronzong", "heatproof"), {"type": "ice", "power": 90, "damage_class": "special"})
+    assert out["attack_modifiers"] == []

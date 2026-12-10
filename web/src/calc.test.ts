@@ -314,7 +314,7 @@ describe("koLabel", () => {
   const r = (ohko: number, two: number, max = 100, sash = 0): CalcResult => ({
     hits: 1, hit_range: [1, 1], hit_rolls: [], hit_powers: [90],
     attacker_stats: stats(1), defender_stats: stats(1), min_damage: 85, max_damage: max, rolls: [], min_percent: 0,
-    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, focus_sash_chance: sash, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, weather_defense_modifier: 1, burn_modifier: 1, guts_modifier: 1, attack_stage: 0, defense_stage: 0, ignored_stages: [], attack_stat_used: { side: "attacker", stat: "spatk" }, power: 90, power_modifiers: [], final_modifiers: [], type_modifier: 1, stab: 1, category: "special",
+    max_percent: 0, ohko_chance: ohko, two_hko_chance: two, focus_sash_chance: sash, spread_modifier: 1, crit_modifier: 1, weather_modifier: 1, weather_defense_modifier: 1, burn_modifier: 1, guts_modifier: 1, attack_modifiers: [], attack_stage: 0, defense_stage: 0, ignored_stages: [], attack_stat_used: { side: "attacker", stat: "spatk" }, power: 90, power_modifiers: [], final_modifiers: [], type_modifier: 1, stab: 1, category: "special",
   });
   it("names the best KO the 16 rolls reach", () => {
     expect(koLabel(r(100, 100))).toBe("Guaranteed OHKO");
