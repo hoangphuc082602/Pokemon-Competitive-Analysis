@@ -31,8 +31,10 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: npm run build
+      - run: npm run check:bundle
 
       - uses: actions/upload-pages-artifact@v3
         with:

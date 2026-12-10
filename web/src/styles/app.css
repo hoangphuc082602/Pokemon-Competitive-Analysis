@@ -1,0 +1,56 @@
+/* Tailwind entry of the React pages only (ADR-023, M3). Its preflight reset must never reach the v1.0 pages,
+   which import src/style.css instead. Utilities use the M2 tokens: bg-surface, text-muted, border-border… */
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-err-soft: var(--err-soft);
+  /* spacing: Tailwind's 4 px step = M2 --s1..--s6 (p-1 = 4 px … p-8 = 32 px) */
+  --radius-r1: var(--r1);
+  --radius-r2: var(--r2);
+  --shadow-panel: var(--shadow-1);
+  --shadow-menu: var(--shadow-menu);
+  --text-title: var(--fs-title);
+  --text-title--line-height: 1.15;
+  --text-title-sm: var(--fs-title-sm);
+  --text-title-sm--line-height: 1.15;
+  --text-section: var(--fs-section);
+  --text-section--line-height: 1.3;
+  --text-sub: var(--fs-sub);
+  --text-table: var(--fs-table);
+  --text-label: var(--fs-label);
+  --text-badge: var(--fs-badge);
+  --text-result: var(--fs-result);
+  --text-result--line-height: 1.05;
+  --container-content: var(--content-max);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1080px;
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--text);
+  }
+  body {
+    font: 15px/1.5 var(--font-sans);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}

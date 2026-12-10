@@ -1,0 +1,80 @@
+/* Design tokens (M2, docs/ui-ux/M2-DESIGN-SYSTEM.md, Gate 03 approved 2026-12-10).
+   Light by default; dark from the OS unless [data-theme="light"], or forced by [data-theme="dark"].
+   Imported only by the React entries (src/styles/app.css): the v1.0 pages keep src/style.css. */
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --border: #dde1e7;
+  --text: #15181d;
+  --muted: #5b6270;
+  --primary: #1f56d6;
+  --on-primary: #ffffff;
+  --primary-soft: #e7eefc;
+  --up: #17723f;
+  --down: #b42318;
+  --warn: #8a5a00;
+  --warn-soft: #fff4dc;
+  --err-soft: #fdecea;
+  --focus: var(--primary);
+  color-scheme: light;
+
+  /* theme-independent (M2 §3, §4) */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --r1: 4px;
+  --r2: 8px;
+  --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-menu: 0 8px 24px rgba(16, 24, 40, 0.12);
+  --fs-title: 28px;
+  --fs-title-sm: 24px;
+  --fs-section: 19px;
+  --fs-sub: 15px;
+  --fs-table: 14px;
+  --fs-label: 13px;
+  --fs-badge: 11px;
+  --fs-result: 40px;
+  --content-max: 1240px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216;
+    --surface: #171b21;
+    --surface-2: #1e232b;
+    --border: #2c323c;
+    --text: #e6e9ee;
+    --muted: #9aa3b2;
+    --primary: #7ea2ff;
+    --on-primary: #0f1216;
+    --primary-soft: #1c2a4a;
+    --up: #4fd08a;
+    --down: #ff8a7a;
+    --warn: #f0b44c;
+    --warn-soft: #2e2410;
+    --err-soft: #3a1c1a;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f1216;
+  --surface: #171b21;
+  --surface-2: #1e232b;
+  --border: #2c323c;
+  --text: #e6e9ee;
+  --muted: #9aa3b2;
+  --primary: #7ea2ff;
+  --on-primary: #0f1216;
+  --primary-soft: #1c2a4a;
+  --up: #4fd08a;
+  --down: #ff8a7a;
+  --warn: #f0b44c;
+  --warn-soft: #2e2410;
+  --err-soft: #3a1c1a;
+  color-scheme: dark;
+}
