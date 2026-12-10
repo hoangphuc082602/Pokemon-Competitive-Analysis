@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { loadDuoCounters, memberRank, parseDuoIndex, teamCoverage, topCounters, typeMatchupText, type Duo, type DuoCounter,
-  type DuoCounterFile } from "./duo-counters";
+import { loadDuoCounters, memberRank, parseDuoIndex, teamCoverage, topCounters, TYPE_MATCHUP_SCOPE, typeMatchupText, type Duo,
+  type DuoCounter, type DuoCounterFile } from "./duo-counters";
 
 const c = (species_id: number, poke_id: number | null, pool = true, score = 0): DuoCounter => ({
   species_id, poke_id, label: `#${species_id}`, pool, band: "all", n: 150, win_rate: 0.55, expected_win_rate: 0.5,
@@ -61,5 +61,11 @@ describe("type-only note (#104)", () => {
     expect(typeMatchupText(f(-0.5, null, null, null))).toBe("−0.50 with its base typing; no Tera type with n ≥ 100");
     expect(typeMatchupText(f(0))).toBe("+0.00 with its base typing; Tera not in this export");
     expect(typeMatchupText(f(null))).toBe("form not in the game data");
+  });
+});
+
+describe("type matchup scope (#104)", () => {
+  it("labels the factors the exported type matchup leaves out", () => {
+    for (const factor of ["listed type", "weather", "terrain", "held items"]) expect(TYPE_MATCHUP_SCOPE).toContain(factor);
   });
 });

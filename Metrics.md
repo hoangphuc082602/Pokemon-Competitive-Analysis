@@ -179,6 +179,9 @@ Notes:
   other items, primal weather,
   Gravity / Magnet Rise, Hydro Steam, Grassy Terrain's halved Earthquake, Psychic Terrain's priority block,
   weather-boosted abilities, sand / snow defence boosts (stats, not type). A heuristic, not a measured effect.
+  The exported type matchup (web pages, duo counter score) uses only the Tera opt-in, for the value shown beside a
+  type-only form; not variable-type moves, weather / terrain or held items, and the insights and team pages say so
+  (rule-based, no `n`; #104, #124). Turning one on for the ranked value changes the ranking, so the #69 evaluation is re-run first.
 - **Duo counter score** (#69, `python.recommendation.duo_scorer`): candidates = the forms of the usage component of the
   regulation x band (n >= 100) plus the saved team's members. Showdown term = the duo matchup row of the first band with one in
   the chain chosen band -> `1400_plus` (high bands only) -> `all` (never summed), its `win_rate_vs_expected` shrunk towards 0 as

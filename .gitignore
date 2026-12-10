@@ -12,3 +12,4 @@ web/dist/
 web/.vite/
 !web/public/data/
 .pnpm-store/
+AGENTS.md
