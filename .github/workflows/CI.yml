@@ -39,8 +39,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint (ESLint)
+        run: npm run lint
+
       - name: Unit tests (Vitest)
         run: npm test
 
       - name: Production build (typecheck + vite build)
         run: npm run build
+
+      - name: Bundle budget per page (no Python engine on light pages)
+        run: npm run check:bundle
