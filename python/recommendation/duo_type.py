@@ -62,7 +62,7 @@ the mechanics, not a measured effect: it uses no Showdown statistic (no `n`).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from python.calculations.damage_calc_v2 import WEATHER_MODIFIERS
 from python.calculations.type_calc import (calculate_type_multiplier, get_actual_move_type, grounded,
@@ -301,11 +301,13 @@ def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fight
 
 
 def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo, *, tera: bool = False,
-                     move_types: bool = False, field: bool = False) -> DuoTypeMatchup:
+                     move_types: bool = False, field: bool = False, items: bool = False) -> DuoTypeMatchup:
     """Type matchup of `candidate` against the two Fighters of `duo` (see the module docstring). tera=True: the
     candidate is Terastallized into its Tera type, if it has one (the duo never is). move_types=True: variable-type
     moves take the type they have (move_type()), else their listed type. field=True: the weather / terrain the duo
-    sets (duo_field()) applies."""
+    sets (duo_field()) applies. items=True: the fighters' held items apply (Fighter.item, #120), else none."""
+    if not items:
+        candidate, duo = replace(candidate, item=""), [replace(f, item="") for f in duo]
     fighters = [candidate, *duo]
     if len(fighters) != 3:
         raise ValueError("a duo is two fighters")

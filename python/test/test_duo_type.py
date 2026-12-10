@@ -451,22 +451,22 @@ def test_grassy_terrain_from_the_common_sets_ability_boosts_grass_moves():
 def test_utility_umbrella_cancels_sun_on_hits_the_holder_takes_and_its_weather_ball():
     duo = [fighter(324, None, "Drought", [3]), fighter(3, None)]       # sun; Flamethrower
     c = fighter(1, None, "", [2], item="Utility Umbrella")             # Water, Surf
-    r = duo_type_matchup(FIELD, c, duo, field=True)
+    r = duo_type_matchup(FIELD, c, duo, field=True, items=True)
     assert r.threats[0].multiplier == 0.5                              # Flamethrower on the holder: no x1.5
     assert r.hits[0].multiplier == 1.0                                 # its Surf on a target without one: still x0.5
     wb = duo_type_matchup(WB, fighter(3, None, "", [311], item="utility-umbrella"),
-                          [fighter(324, None, "Drought"), fighter(5, None)], field=True)
+                          [fighter(324, None, "Drought"), fighter(5, None)], field=True, items=True)
     assert [h.multiplier for h in wb.hits] == [1.0, 0.0]              # the holder's Weather Ball: Normal, power x1
     sand = duo_type_matchup(WB, fighter(3, None, "", [311], item="utility-umbrella"),
-                            [fighter(449, None, "Sand Stream"), fighter(2, None)], field=True)
+                            [fighter(449, None, "Sand Stream"), fighter(2, None)], field=True, items=True)
     assert sand.hits[1].multiplier == 4.0                              # sand is not cancelled: Rock x2, power x2
 
 
 def test_air_balloon_and_iron_ball_decide_grounding_and_ground_hits():
     duo = [fighter(871, None, "Electric Surge"), fighter(1, None)]
-    balloon = duo_type_matchup(TERRAIN, fighter(1, None, "", [5], item="Air Balloon"), duo, field=True)
+    balloon = duo_type_matchup(TERRAIN, fighter(1, None, "", [5], item="Air Balloon"), duo, field=True, items=True)
     assert balloon.hits[1].multiplier == 2.0                           # not grounded: no x1.3
-    ball = duo_type_matchup(TERRAIN, fighter(16, None, "", [5], item="Iron Ball"), duo, field=True)
+    ball = duo_type_matchup(TERRAIN, fighter(16, None, "", [5], item="Iron Ball"), duo, field=True, items=True)
     assert ball.hits[1].multiplier == pytest.approx(2.6)               # grounded Flying: x1.3
 
 
@@ -485,3 +485,11 @@ def test_a_setter_move_counts_only_when_revealed_often_enough_and_learnable():
     s = {"moves": [{"name": "Rain Dance", "n": 600, "share": 0.6}, {"name": "Sunny Day", "n": 500, "share": 0.5}]}
     assert fighter_from_set(mech, 1, None, s, "sv").field_moves == ("sunny-day",)    # the form cannot learn Rain Dance
     assert fighter_from_set(mech, 1, None, s).field_moves == ("rain-dance", "sunny-day")   # no group: not filtered
+
+
+# ---------- Held items, opt-in (#120): items=True ----------
+def test_held_items_change_nothing_without_items_true():
+    duo = [fighter(324, None, "Drought", [3]), fighter(3, None)]       # sun; Flamethrower
+    c = fighter(1, None, "", [2], item="Utility Umbrella")
+    assert duo_type_matchup(FIELD, c, duo, field=True).threats[0].multiplier == 0.75    # x0.5 x1.5: item ignored
+    assert duo_type_matchup(FIELD, c, duo, field=True, items=True).threats[0].multiplier == 0.5
