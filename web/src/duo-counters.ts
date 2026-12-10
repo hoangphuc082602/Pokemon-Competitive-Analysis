@@ -63,6 +63,11 @@ export async function loadDuoCounters(index: DuoIndex, regulation: string, band:
 }
 
 const signed2 = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`;
+
+/** What the exported type matchup leaves out (#104, #124): modelled only as opt-in inputs of the Python duo_type_matchup. */
+export const TYPE_MATCHUP_SCOPE = "The type matchup reads types, abilities (incl. -ate / Normalize) and damaging moves; " +
+  "variable-type moves keep their listed type (Tera Blast, Weather Ball…), with no weather, no terrain and no held items.";
+
 /** The type matchup of a type-only form: the base value it is ranked by, then the value with its Tera type (#104). */
 export function typeMatchupText(form: TypeOnly): string {
   if (form.type_value === null) return "form not in the game data";

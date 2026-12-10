@@ -36,6 +36,8 @@ describe("duo panel", () => {
     expect(got[0][2]).toContain("Aa + Bb (#2");            // Urshifu, another species, ranks ahead of it
     expect(got[0][2]).not.toContain("Aa + Cc");            // 6th on duo 2
     expect(rows.at(-1)!.textContent).toContain("Gholdengo");
+    expect(rows[1].textContent).toContain("+ 0 × type matchup");   // the score's type term and its scope (#104)
+    expect(rows[1].textContent).toContain("no held items");
   });
 
   it("loads the index and the file only when asked", async () => {

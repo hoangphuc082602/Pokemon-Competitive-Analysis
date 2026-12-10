@@ -15,7 +15,7 @@ import {
   type TeraFile,
   type TeraRow,
 } from "./data";
-import { duoLabel, loadDuoCounters, loadDuoIndex, topCounters, typeMatchupText, type Duo, type DuoCounterFile, type DuoIndex } from "./duo-counters";
+import { duoLabel, loadDuoCounters, loadDuoIndex, topCounters, TYPE_MATCHUP_SCOPE, typeMatchupText, type Duo, type DuoCounterFile, type DuoIndex } from "./duo-counters";
 import {
   aboveBaselineByHalf,
   bandShift,
@@ -449,7 +449,7 @@ function duoSection(index: DuoIndex, file: DuoCounterFile, manifest: Manifest, p
       "predict (log5). Ranked by that gap times n, shrunk towards 0 for small n, so a large n with a modest gap can " +
       "rank above a small n with a large gap. A Pokémon without Showdown data is ranked by type matchup with its base " +
       "typing; the value when it Terastallizes into its species' most used Tera type (all players, with its n; or the " +
-      "only type the game allows, e.g. Ogerpon's masks) is shown beside it, not ranked."),
+      `only type the game allows, e.g. Ogerpon's masks) is shown beside it, not ranked. ${TYPE_MATCHUP_SCOPE}`),
     block("Calculation.", `score = (win rate − expected) × n ÷ (n + ${file.weights.shrink_n ?? "?"}) ` +
       `+ ${file.weights.type ?? "?"} × type matchup; weights chosen on held-out weeks (version ${file.weights_version}).`),
     el("p", "part caution", el("strong", "part-label", "Caution."), " ", index.verdict, " A Pokémon that faced a duo " +

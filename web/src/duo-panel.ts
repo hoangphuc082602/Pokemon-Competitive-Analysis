@@ -3,7 +3,8 @@
 // counters of that duo among the band's candidates of other species (duo-counters.ts memberRank).
 import { displayName, type CalcMaster } from "./calc";
 import { BAND_LABEL, regulationLabel, type FetchJson, type Manifest } from "./data";
-import { duoLabel, duoTeam, loadDuoCounters, loadDuoIndex, teamCoverage, type DuoCounterFile, type DuoIndex } from "./duo-counters";
+import { duoLabel, duoTeam, loadDuoCounters, loadDuoIndex, teamCoverage, TYPE_MATCHUP_SCOPE, type DuoCounterFile,
+  type DuoIndex } from "./duo-counters";
 import { el } from "./pokemon-editor";
 import type { Team } from "./team";
 
@@ -31,7 +32,8 @@ export function coverageRows(file: DuoCounterFile, master: CalcMaster, team: Tea
   const notes = [el("p", { className: "muted", textContent:
     `A member counts for a duo when it would rank in the top ${file.top_k} of that duo's counters among the forms used ` +
     `in ≥ ${file.min_n} teams of other species (score: win rate vs its log5 expectation × n, shrunk for small n, ` +
-    `weights ${file.weights_version}). Forms are matched exactly. No Showdown data against a duo (n < ${file.min_n}) ` +
+    `+ ${file.weights.type ?? "?"} × type matchup; weights ${file.weights_version}). ${TYPE_MATCHUP_SCOPE} ` +
+    `Forms are matched exactly. No Showdown data against a duo (n < ${file.min_n}) ` +
     "means not observed, not a bad matchup. Associations from observed battles, not proof of a counter; on held-out " +
     "weeks this ranking did worse than ranking by popularity, so read it as information." })];
   if (unseen.length) notes.push(el("p", { className: "muted",
