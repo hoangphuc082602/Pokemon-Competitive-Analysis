@@ -23,7 +23,7 @@ import {
 
 const stats = (v: number) => ({ hp: v, atk: v, def: v, spatk: v, spdef: v, spe: v });
 const MASTER: CalcMaster = {
-  schema_version: 5,
+  schema_version: 6,
   level: 50,
   regulations: [
     { id: "gen9championsvgc2026regm-a", label: "Champions Reg M-A 2026", version_group: "champions", forms: [6], mega_forms: [10034] },
@@ -32,16 +32,16 @@ const MASTER: CalcMaster = {
   forms: [
     { poke_id: 6, species: "Charizard", form: "charizard", types: ["fire", "flying"], base_stats: stats(80),
       abilities: ["blaze", "solar-power"], abilities_from: null, mega: false,
-      learnsets: { "scarlet-violet": { moves: [53], version_group: "scarlet-violet", poke_id: 6 },
-        champions: { moves: [53, 394], version_group: "champions", poke_id: 6 } } },
+      learnsets: { "scarlet-violet": { moves: [53], version_group: "scarlet-violet", poke_id: 6, field_moves: [] },
+        champions: { moves: [53, 394], version_group: "champions", poke_id: 6, field_moves: [] } } },
     { poke_id: 10034, species: "Charizard", form: "charizard-mega-x", types: ["fire", "dragon"], base_stats: stats(100),
       abilities: ["tough-claws"], abilities_from: null, mega: true,
-      learnsets: { "scarlet-violet": { moves: [53], version_group: "scarlet-violet", poke_id: 6 },
-        champions: { moves: [394], version_group: "champions", poke_id: 10034 } } },
+      learnsets: { "scarlet-violet": { moves: [53], version_group: "scarlet-violet", poke_id: 6, field_moves: [] },
+        champions: { moves: [394], version_group: "champions", poke_id: 10034, field_moves: [] } } },
     { poke_id: 10194, species: "Calyrex", form: "calyrex-shadow", types: ["psychic", "ghost"], base_stats: stats(100),
       abilities: ["unnerve"], abilities_from: 898, mega: false,
-      learnsets: { "scarlet-violet": { moves: [], version_group: null, poke_id: null },
-        champions: { moves: [247], version_group: "scarlet-violet", poke_id: 898 } } },
+      learnsets: { "scarlet-violet": { moves: [], version_group: null, poke_id: null, field_moves: [] },
+        champions: { moves: [247], version_group: "scarlet-violet", poke_id: 898, field_moves: [] } } },
   ],
   skipped: [],
   moves: [
@@ -65,6 +65,7 @@ describe("parseCalcMaster", () => {
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 1 })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 3 })).toThrow(CalcDataError);   // before #103
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 4 })).toThrow(CalcDataError);   // before #97: no Mega
+    expect(() => parseCalcMaster({ ...MASTER, schema_version: 5 })).toThrow(CalcDataError);   // before #119: no field_moves
     expect(() => parseCalcMaster({ ...MASTER, items: undefined })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, forms: undefined })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, regulations: [] })).toThrow(/regulation/);
@@ -150,12 +151,12 @@ describe("learnsetNote", () => {
       .toBe("Moves: Calyrex's Scarlet / Violet learnset (the Champions data has none for this form).");
   });
   it("names the form's own learnset of the other game", () => {
-    const own = { ...megaX, learnsets: { champions: { moves: [394], version_group: "scarlet-violet", poke_id: 10034 } } };
+    const own = { ...megaX, learnsets: { champions: { moves: [394], version_group: "scarlet-violet", poke_id: 10034, field_moves: [] } } };
     expect(learnsetNote(MASTER, own, "champions"))
       .toBe("Moves: Its Scarlet / Violet learnset (the Champions data has none for this form).");
   });
   it("tells a learnset without a damaging move apart from no learnset", () => {
-    const statusOnly = { ...megaX, learnsets: { champions: { moves: [], version_group: "champions", poke_id: 10034 } } };
+    const statusOnly = { ...megaX, learnsets: { champions: { moves: [], version_group: "champions", poke_id: 10034, field_moves: [] } } };
     expect(learnsetNote(MASTER, statusOnly, "champions"))
       .toBe("This form's learnset has no damaging move: every exported move is listed.");
   });

@@ -10,7 +10,7 @@ const form = (poke_id: number, species: string, slug: string): CalcForm => ({
   poke_id, species, form: slug, types: ["normal"], base_stats: stats(100), abilities: [], abilities_from: null, mega: false, learnsets: {},
 });
 const MASTER: CalcMaster = {
-  schema_version: 5, level: 50, regulations: [{ id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [], mega_forms: [] }], skipped: [], natures: [], type_chart: [], items: [],
+  schema_version: 6, level: 50, regulations: [{ id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [], mega_forms: [] }], skipped: [], natures: [], type_chart: [], items: [],
   forms: [form(987, "Flutter Mane", "flutter-mane"), form(892, "Urshifu", "urshifu-rapid-strike"),
     form(645, "Landorus", "landorus-incarnate")],
   moves: [
