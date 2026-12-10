@@ -54,6 +54,7 @@ The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sq
 | Win rate (sent out) | wins among player-battles where it was sent out | player-battles where it was sent out |
 | Tera usage | `battle_tera` events for the species | team appearances where it was sent out |
 | Common set: ability / move share (#58) | player-battles where the species revealed the ability / used the move (`battle_ability` / `battle_move` by `species`, owner's own rating band, once per player-battle; Struggle left out; a disguised Zoroark's moves count for Zoroark once its Illusion breaks, #84) | team appearances where it was sent out |
+| Common set: item share (#119) | player-battles where the species showed the held item (`battle_item` revealed / consumed / removed, not one gained in battle by Trick or Bestow; once per player-battle). Seen only when it shows, so Utility Umbrella or Choice items are undercounted; used by the duo type matchup only, not exported to the web | team appearances where it was sent out |
 | Common set: Tera type share (#58) | Tera events of the species with that type | Tera events of the species |
 | Partner frequency | player-battles with both species on the team | player-battles with the first species |
 | Partner lift | P(A and B) / (P(A) x P(B)) | player-battles in the regulation |

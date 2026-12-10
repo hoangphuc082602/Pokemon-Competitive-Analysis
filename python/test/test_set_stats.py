@@ -100,3 +100,29 @@ def test_output_columns_and_species_label(sets):
     assert list(table.columns) == ["regulation", "rating_band", "species_id", "species", "kind", "name", "n",
                                    "sent_out", "share"]
     assert set(table.loc[table["species_id"] == 892, "species"]) == {"Urshifu"}
+
+
+ITEMS = [  # battle, user, species, item, event_type (parser battle_item)
+    ("b1", "alice", "Incineroar", "Sitrus Berry", "REVEALED"),     # Frisk / start of battle
+    ("b1", "alice", "Incineroar", "Sitrus Berry", "CONSUMED"),     # same item, same player-battle: counted once
+    ("b2", "dave", "Urshifu", "Focus Sash", "REMOVED"),            # Knocked Off: it was held
+    ("b2", "dave", "Urshifu", "Choice Scarf", "GAINED"),           # Tricked onto it: not its own item
+]
+
+
+def test_items_held_from_the_start_are_counted_once_per_player_battle(tmp_path):
+    """#119: battle_item gives the common set its items; an item GAINED in battle (Trick, Bestow...) is not the set's."""
+    out, name_map = _write(tmp_path)
+    _events(out / "battle_move.parquet", MOVES, "move_name", 2)
+    _events(out / "battle_ability.parquet", ABILITIES, "ability_name", 1)
+    df = pd.DataFrame(ITEMS, columns=["battle_id", "username", "species", "item_name", "event_type"])
+    pq.write_table(pa.Table.from_pandas(df, preserve_index=False), out / "battle_item.parquet", row_group_size=1)
+    usage, _, _ = build_tables(out, name_map)
+    table, _, _, _ = build_set_table(out, usage, name_map)
+    assert _rows(table, 727, "item") == {"Sitrus Berry": (1, 1, 1.0)}
+    assert _rows(table, 892, "item") == {"Focus Sash": (1, 2, 0.5)}
+
+
+def test_a_parse_without_an_item_table_builds_no_item_rows(sets):
+    table, _, _, _ = sets
+    assert "item" not in set(table["kind"])
