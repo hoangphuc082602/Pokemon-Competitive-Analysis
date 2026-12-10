@@ -493,3 +493,29 @@ def test_held_items_change_nothing_without_items_true():
     c = fighter(1, None, "", [2], item="Utility Umbrella")
     assert duo_type_matchup(FIELD, c, duo, field=True).threats[0].multiplier == 0.75    # x0.5 x1.5: item ignored
     assert duo_type_matchup(FIELD, c, duo, field=True, items=True).threats[0].multiplier == 0.5
+
+
+def test_a_resist_berry_halves_the_super_effective_hit_its_holder_takes():
+    r = duo_type_matchup(MECH, fighter(1, None, "", [2]), [fighter(2, None, item="Passho Berry"), fighter(2, None)],
+                         items=True)
+    assert [h.multiplier for h in r.hits] == [1.0, 2.0]                # Surf on the Passho holder: x2 x0.5
+    occa = fighter(3, None, "", [2], item="occa-berry")                # Grass candidate, Occa Berry
+    duo = [fighter(2, None, "", [3]), fighter(2, None, "Unnerve", [3])]
+    t = duo_type_matchup(MECH, occa, duo, items=True)
+    assert [h.multiplier for h in t.threats] == [1.0, 2.0]             # Unnerve: the berry is not eaten
+    assert duo_type_matchup(MECH, occa, duo).threats[0].multiplier == 2.0   # without items=True
+
+
+def test_ring_target_lets_the_candidates_immune_typing_be_hit():
+    duo = [fighter(2, None, "", [5]), fighter(2, None)]                # Thunderbolt; Ground candidate (4)
+    assert duo_type_matchup(MECH, fighter(4, None, item="Ring Target"), duo, items=True).threats[0].multiplier == 1.0
+    assert duo_type_matchup(MECH, fighter(4, None, item="Ring Target"), duo).threats[0].multiplier == 0.0
+
+
+def test_chilan_berry_halves_a_neutral_normal_hit_and_a_resist_berry_not_a_neutral_one():
+    r = duo_type_matchup(MECH, fighter(1, None, "", [1]), [fighter(3, None, item="Chilan Berry"), fighter(3, None)],
+                         items=True)
+    assert [h.multiplier for h in r.hits] == [0.5, 1.0]                # Tackle x1, x0.5 on the Chilan holder
+    r = duo_type_matchup(MECH, fighter(1, None, "", [2]), [fighter(6, None, item="Passho Berry"), fighter(2, None)],
+                         items=True)
+    assert r.hits[0].multiplier == 1.0                                 # Surf x1 on a Normal type: Passho not eaten

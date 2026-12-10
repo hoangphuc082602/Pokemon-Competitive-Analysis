@@ -169,9 +169,14 @@ Notes:
   Dragon moves against a grounded target. Weather Ball takes Fire / Water / Rock / Ice in sun / rain / sand / snow,
   Terrain Pulse of a grounded user Electric / Grass / Psychic / Fairy (neither changed by -ate), each with its base power
   doubled counted as x2 (relative to its own listed power; no other move's power is scored). Fixed-damage moves are
-  unaffected. Items (a saved member's, else its common set's most used item, n >= 100): Utility Umbrella (sun / rain change
+  unaffected. Held items (#120, opt-in `items=True`, used by no export, ranking or evaluation yet; without it no item
+  applies): a saved member's item, else its common set's most used item (n >= 100). Utility Umbrella (sun / rain change
   neither its holder's Weather Ball nor the hits it takes), Air Balloon (Ground immunity, not grounded), Iron Ball (grounded,
-  Ground hits a Flying or Levitate holder; `type_calc`, so the calc page too). Not modelled: other items, primal weather,
+  Ground hits a Flying or Levitate holder), Ring Target (the holder's type immunities become x1; ability immunities stay)
+  (all three in `type_calc`, so the calc page too); a resist berry halves the holder's best hit taken when it is
+  super-effective and of the berry's type, Chilan Berry any Normal hit (x0.5 on the multiplier, the berry assumed uneaten;
+  not with an Unnerve / As One attacker; not on fixed-damage moves; `damage_calc_v2.resist_berry_acts`). Not modelled:
+  other items, primal weather,
   Gravity / Magnet Rise, Hydro Steam, Grassy Terrain's halved Earthquake, Psychic Terrain's priority block,
   weather-boosted abilities, sand / snow defence boosts (stats, not type). A heuristic, not a measured effect.
 - **Duo counter score** (#69, `python.recommendation.duo_scorer`): candidates = the forms of the usage component of the
