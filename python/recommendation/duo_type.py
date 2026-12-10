@@ -50,21 +50,25 @@ Terrain x1.3 on the matching move of a grounded user; Misty Terrain x0.5 on Drag
 (type_calc.grounded: Iron Ball grounds; else not Flying, Tera type included, not Levitate, no Air Balloon). Weather Ball
 and Terrain Pulse (grounded user) take the type of the weather / terrain and their doubled base power as a x2 on the
 multiplier (FIELD_POWER_MODIFIER: relative to the move's own listed power; other moves' power is not scored).
-Fixed-damage moves unaffected. Items (Fighter.item: a saved member's, or its common set's most used item, #119 set_stats `item` rows):
-Utility Umbrella (its holder's Weather Ball ignores sun / rain, and sun / rain do not change hits it takes), Air Balloon /
-Iron Ball (grounding; their Ground immunity / hit in type_calc). Not modelled: primal weather, other items, Gravity,
+Fixed-damage moves unaffected.
+Held items (#120, opt-in: duo_type_matchup(..., items=True); without it every Fighter.item is ignored): Fighter.item, a
+saved member's or its common set's most used item (#119 set_stats `item` rows). Utility Umbrella (its holder's Weather
+Ball ignores sun / rain, and sun / rain do not change hits it takes), Air Balloon / Iron Ball (grounding; their Ground
+immunity / hit in type_calc), Ring Target (type_calc: the holder's type immunities x1), resist berries (x0.5 on a hit the
+holder takes, damage_calc_v2.resist_berry_acts: super-effective and of the berry's type, Chilan Berry any Normal move; not
+against Unnerve / As One; not on fixed-damage moves). Not modelled: primal weather, other items, Gravity,
 Hydro Steam, Grassy Terrain's halved Earthquake, Psychic Terrain's priority block, weather-boosted abilities, sand / snow
 defence boosts.
-Limits: items and spread moves are not modelled (items: #104); a duo member of unknown form
+Limits: spread moves are not modelled; a duo member of unknown form
 (species only, e.g. masked) falls back to the species' default form. A heuristic from
 the mechanics, not a measured effect: it uses no Showdown statistic (no `n`).
 """
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from python.calculations.damage_calc_v2 import WEATHER_MODIFIERS
+from python.calculations.damage_calc_v2 import WEATHER_MODIFIERS, resist_berry_acts
 from python.calculations.type_calc import (calculate_type_multiplier, get_actual_move_type, grounded,
                                            normalize_ability_name)
 from python.recommendation.team_gaps import Mechanics
@@ -115,7 +119,7 @@ class Fighter:
     tera: str = ""                   # Tera type, lowercase ("stellar" included); "" when unknown (#104)
     tera_n: int | None = None        # Tera events behind an observed Tera type; None when given or fixed by the game
     field_moves: tuple = ()          # slugs of the weather / terrain moves it reveals, most used first (#119)
-    item: str = ""                   # held item slug, "" when unknown (#119: Utility Umbrella, Air Balloon, Iron Ball)
+    item: str = ""                   # held item slug, "" when unknown (#119, #120: applied with items=True)
 
 
 @dataclass(frozen=True)
@@ -292,7 +296,9 @@ def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fight
             m = 1.0
         if move["fixed_damage"]:
             m = 0.0 if m == 0 else 1.0
-        elif weather or terrain:                    # #119: on the move type after -ate / Normalize
+        elif resist_berry_acts(defender.item, get_actual_move_type(att, move), m, attacker.ability):
+            m *= 0.5                                # #120: the defender's resist berry halves this hit (once)
+        if not move["fixed_damage"] and (weather or terrain):                    # #119: on the move type after -ate / Normalize
             m *= field_modifier(get_actual_move_type(att, move), d_weather, terrain, a_grounded, d_grounded)
             m *= move.get("power", 1.0)             # Weather Ball / Terrain Pulse doubled (#119)
         if best is None or m > best.multiplier or (m == best.multiplier and name < best.move):
@@ -301,11 +307,13 @@ def _best(mechanics: Mechanics, attacker: Fighter, a_form: dict, defender: Fight
 
 
 def duo_type_matchup(mechanics: Mechanics, candidate: Fighter, duo, *, tera: bool = False,
-                     move_types: bool = False, field: bool = False) -> DuoTypeMatchup:
+                     move_types: bool = False, field: bool = False, items: bool = False) -> DuoTypeMatchup:
     """Type matchup of `candidate` against the two Fighters of `duo` (see the module docstring). tera=True: the
     candidate is Terastallized into its Tera type, if it has one (the duo never is). move_types=True: variable-type
     moves take the type they have (move_type()), else their listed type. field=True: the weather / terrain the duo
-    sets (duo_field()) applies."""
+    sets (duo_field()) applies. items=True: the fighters' held items apply (Fighter.item, #120), else none."""
+    if not items:
+        candidate, duo = replace(candidate, item=""), [replace(f, item="") for f in duo]
     fighters = [candidate, *duo]
     if len(fighters) != 3:
         raise ValueError("a duo is two fighters")

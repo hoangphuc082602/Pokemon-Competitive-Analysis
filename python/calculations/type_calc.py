@@ -62,6 +62,8 @@ def breaks_abilities(ability):
 
 # #119: held items that decide grounding (Air Balloon: Ground immunity; Iron Ball: Ground hits Flying / Levitate)
 AIR_BALLOON, IRON_BALL = "air-balloon", "iron-ball"
+# #120: Ring Target: the holder's type immunities become x1 (Showdown onNegateImmunity; ability immunities stay)
+RING_TARGET = "ring-target"
 
 
 def grounded(types, ability, item=""):
@@ -223,7 +225,7 @@ def calculate_type_multiplier(
             )
         )
 
-        # SCRAPPY; IRON BALL grounds a Flying type (#119)
+        # SCRAPPY; IRON BALL grounds a Flying type (#119); RING TARGET (#120)
         if (
             type_multiplier == 0
             and
@@ -231,7 +233,7 @@ def calculate_type_multiplier(
                 attacker,
                 move_type,
                 defense_type
-            ) or (iron_ball_ground and defense_type == "flying"))
+            ) or (iron_ball_ground and defense_type == "flying") or defender_item == RING_TARGET)
         ):
             type_multiplier = 1
         multiplier *= (

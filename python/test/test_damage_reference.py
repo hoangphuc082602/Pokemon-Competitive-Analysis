@@ -633,6 +633,36 @@ def test_a_resist_berry_with_a_critical_spread_move_matches_the_reference():
     assert out["rolls"] == [200, 200, 204, 206, 210, 212, 212, 216, 218, 222, 224, 224, 228, 230, 234, 236]
 
 
+def test_every_type_has_its_resist_berry():
+    # #120: the 17 Gen 4+ resist berries (Bulbapedia / Showdown data/items.ts naturalGift + onSourceModifyDamage)
+    from python.calculations.damage_calc_v2 import RESIST_BERRIES
+    assert sorted(RESIST_BERRIES.values()) == sorted(
+        ["fire", "water", "electric", "grass", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug",
+         "rock", "ghost", "dragon", "dark", "steel", "fairy"])
+    assert RESIST_BERRIES["haban-berry"] == "dragon" and RESIST_BERRIES["yache-berry"] == "ice"
+
+
+def test_a_berry_beyond_the_first_batch_halves_a_super_effective_hit():
+    assert run66(GARCHOMP, holding(GARCHOMP_DEF, "haban-berry"), DRAGON_CLAW)["final_modifiers"] == ["haban-berry"]
+
+
+def test_chilan_berry_halves_a_normal_move_of_any_effectiveness():
+    # Showdown chilanberry / @smogon/calc: a Normal move, not only a super-effective one; Unnerve stops it
+    plain = run66(GARCHOMP, HEATRAN, BODY_SLAM)
+    out = run66(GARCHOMP, holding(HEATRAN, "chilan-berry"), BODY_SLAM)
+    assert out["final_modifiers"] == ["chilan-berry"]
+    assert all(abs(b - p / 2) <= 1 for b, p in zip(out["rolls"], plain["rolls"]))
+    assert run66(GARCHOMP, holding(HEATRAN, "chilan-berry"), EARTHQUAKE)["final_modifiers"] == []
+    unnerve = {**GARCHOMP, "ability": "unnerve"}
+    assert run66(unnerve, holding(HEATRAN, "chilan-berry"), BODY_SLAM)["final_modifiers"] == []
+
+
+def test_chilan_berry_is_not_eaten_by_a_move_its_holder_is_immune_to():
+    from python.calculations.damage_calc_v2 import resist_berry_acts
+    assert not resist_berry_acts("chilan-berry", "normal", 0.0, "")
+    assert resist_berry_acts("Chilan Berry", "normal", 0.5, "")
+
+
 def test_a_resist_berry_is_applied_after_the_type_modifier_with_game_rounding():
     # Earthquake vs Shuca Heatran, roll 86: 91 after STAB -> x4 = 364 -> x2048/4096 = 182 (rounded at the end).
     # Halving before the type modifier: floor(91 / 2) = 45 -> x4 = 180.
