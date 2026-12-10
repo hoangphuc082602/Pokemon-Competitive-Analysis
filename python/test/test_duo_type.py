@@ -519,3 +519,12 @@ def test_chilan_berry_halves_a_neutral_normal_hit_and_a_resist_berry_not_a_neutr
     r = duo_type_matchup(MECH, fighter(1, None, "", [2]), [fighter(6, None, item="Passho Berry"), fighter(2, None)],
                          items=True)
     assert r.hits[0].multiplier == 1.0                                 # Surf x1 on a Normal type: Passho not eaten
+
+
+def test_a_resist_berry_reads_the_type_effectiveness_before_thick_fat():
+    # #126: Thick Fat halves the attack stat in game, not type effectiveness: Occa Berry still sees Fire x2
+    tank = fighter(3, None, "Thick Fat", [2], item="Occa Berry")       # Grass candidate
+    duo = [fighter(2, None, "", [3]), fighter(2, None, "Mold Breaker", [3])]   # Flamethrower
+    t = duo_type_matchup(MECH, tank, duo, items=True)
+    assert [h.multiplier for h in t.threats] == [0.5, 1.0]             # x2 x0.5 Thick Fat x0.5 berry; Mold Breaker: x2 x0.5
+    assert duo_type_matchup(MECH, tank, duo).threats[0].multiplier == 1.0    # no items: Thick Fat only

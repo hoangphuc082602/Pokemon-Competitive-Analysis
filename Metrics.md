@@ -174,7 +174,8 @@ Notes:
   neither its holder's Weather Ball nor the hits it takes), Air Balloon (Ground immunity, not grounded), Iron Ball (grounded,
   Ground hits a Flying or Levitate holder), Ring Target (the holder's type immunities become x1; ability immunities stay)
   (all three in `type_calc`, so the calc page too); a resist berry halves the holder's best hit taken when it is
-  super-effective and of the berry's type, Chilan Berry any Normal hit (x0.5 on the multiplier, the berry assumed uneaten;
+  super-effective and of the berry's type, Chilan Berry any Normal hit (the type effectiveness before the holder's Thick
+  Fat / Heatproof / Purifying Salt, #126; x0.5 on the multiplier, the berry assumed uneaten;
   not with an Unnerve / As One attacker; not on fixed-damage moves; `damage_calc_v2.resist_berry_acts`). Not modelled:
   other items, primal weather,
   Gravity / Magnet Rise, Hydro Steam, Grassy Terrain's halved Earthquake, Psychic Terrain's priority block,
