@@ -60,6 +60,20 @@ def breaks_abilities(ability):
     return normalize_ability_name(ability) in MOLD_BREAKERS
 
 
+# #119: held items that decide grounding (Air Balloon: Ground immunity; Iron Ball: Ground hits Flying / Levitate)
+AIR_BALLOON, IRON_BALL = "air-balloon", "iron-ball"
+
+
+def grounded(types, ability, item=""):
+    """#119: touches the ground (terrain applies): Iron Ball grounds; else not Flying-type, not Levitate, no Air
+    Balloon. Gravity and Magnet Rise are not modelled."""
+    item = normalize_ability_name(item)
+    if item == IRON_BALL:
+        return True
+    return ("flying" not in [str(t).lower() for t in types if t] and normalize_ability_name(ability) != "levitate"
+            and item != AIR_BALLOON)
+
+
 # BASE TYPE LOOKUP
 def get_type_multiplier(type_chart_df,attack_type,defense_type):
     """type_chart_df: DataFrame (attack_type, defense_type, multiplier) hoặc Mapping
@@ -188,6 +202,11 @@ def calculate_type_multiplier(
         normalize_ability_name(attacker["ability"])
     )
     multiplier = 1.0
+    # #119: held items (an item, so Mold Breaker does not ignore it)
+    defender_item = normalize_ability_name(defender.get("item"))
+    if move_type == "ground" and defender_item == AIR_BALLOON:
+        return 0.0
+    iron_ball_ground = move_type == "ground" and defender_item == IRON_BALL
 
     # TYPE CHART
     for defense_type in defender["types"]:
@@ -204,15 +223,15 @@ def calculate_type_multiplier(
             )
         )
 
-        # SCRAPPY
+        # SCRAPPY; IRON BALL grounds a Flying type (#119)
         if (
             type_multiplier == 0
             and
-            bypass_immunity(
+            (bypass_immunity(
                 attacker,
                 move_type,
                 defense_type
-            )
+            ) or (iron_ball_ground and defense_type == "flying"))
         ):
             type_multiplier = 1
         multiplier *= (
@@ -222,7 +241,8 @@ def calculate_type_multiplier(
     # MOLD BREAKER
     if attacker_ability not in MOLD_BREAKERS:
         immunity_result = (
-            apply_defensive_immunity(
+            None if iron_ball_ground and normalize_ability_name(defender["ability"]) == "levitate"   # #119 Iron Ball
+            else apply_defensive_immunity(
                 move_type,
                 defender
             )
