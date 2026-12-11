@@ -7,6 +7,10 @@ import { mountRecommendations, type Scorer } from "./recommend-panel";
 import { createTeamStore, type Team } from "./team";
 import { mountTeamPanel } from "./team-panel";
 
+const SET_NOTE = "Held items revealed in replays are not part of this exported common set; " +
+  "EV / IV spreads cannot be seen in replays.";                                                       // #139
+const notes = (set: Element) => [...set.querySelectorAll("p.muted")].map((p) => p.textContent);
+
 const MANIFEST = {
   snapshot_date: "2026-11-20", population: "completed VGC battles; unit = player-battle", min_n: 100,
   regulations: [{ id: "regNew", label: "Reg New" }],
@@ -91,7 +95,7 @@ describe("recommendations panel", () => {
     expect(recRoot.textContent).not.toContain("n = 99");
   });
 
-  it("shows a suggestion's common set with n as observed usage, and that items and EV / IV are not available", async () => {
+  it("shows a suggestion's common set with n as observed usage, and why held items and EV / IV are not shown", async () => {
     const { recRoot } = await mount();
     const set = recRoot.querySelector("li.candidate .set-info")!;
     expect(set.querySelector("summary")!.textContent).toBe("Common set: observed usage, not a recommendation");
@@ -102,16 +106,17 @@ describe("recommendations panel", () => {
     const moves = list("Top 8 moves (share of 400 sent-out appearances)");
     expect(moves).toHaveLength(8);
     expect(moves[0]).toBe("Move 0 97.5% (n = 390)");
-    expect(set.textContent).toContain("Held items and EV / IV spreads are not available");
+    expect(notes(set)).toContain(SET_NOTE);
+    expect(set.textContent).not.toMatch(/held-item table/);
     expect(set.querySelector("p.context")!.textContent).toContain(`revealed in ${FILE.regulation}, band `);
     expect(recRoot.textContent).not.toMatch(/recommended set/i);
   });
 
-  it("says when a suggestion has no common set with n ≥ 100, and still states the missing items / EV-IV", async () => {
+  it("says when a suggestion has no common set with n ≥ 100, and still says why items / EV-IV are not shown", async () => {
     const { recRoot } = await mount([cand(892, 10191, 150)]);
     const set = recRoot.querySelector("li.candidate .set-info")!;
     expect(set.textContent).toContain("No Tera type, ability or move with n ≥ 100 in this regulation and band.");
-    expect(set.textContent).toContain("Held items and EV / IV spreads are not available");
+    expect(notes(set)).toContain(SET_NOTE);
   });
 
   it("adds a suggestion to the team in one click and re-ranks without it", async () => {
