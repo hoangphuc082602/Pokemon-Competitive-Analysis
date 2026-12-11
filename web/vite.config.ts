@@ -12,6 +12,8 @@ export default defineConfig({
   base: "./",
   plugins: [react(), tailwindcss()],
   build: {
+    // Vite 5's "modules" target, kept explicit since Vite 7 (#140): its default is chrome107 / safari16 / firefox104.
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
     rollupOptions: {
       input: { main: "index.html", insights: "insights.html", calc: "calc.html", team: "team.html", duos: "duos.html" },
     },
