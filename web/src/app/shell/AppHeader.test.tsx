@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { manifestFixture } from "../../services/manifest.fixtures";
 import { AppHeader } from "./AppHeader";
 import { THEME_KEY } from "./theme";
+import type { PageId } from "./nav";
 
 afterEach(() => {
   cleanup();
@@ -24,7 +25,7 @@ function osScheme(matches: boolean) {
     switchTo(dark: boolean) { this.matches = dark; listeners.forEach((l) => l({ matches: dark })); },
   };
 }
-const header = (page: "meta" | "insights" | "calc" | "team", over: Partial<Parameters<typeof AppHeader>[0]> = {}) =>
+const header = (page: PageId, over: Partial<Parameters<typeof AppHeader>[0]> = {}) =>
   render(<AppHeader page={page} storage={memory()} osScheme={osScheme(false)} fetchJson={async () => manifestFixture()} {...over} />);
 
 describe("AppHeader", () => {
@@ -37,7 +38,7 @@ describe("AppHeader", () => {
     expect(within(nav).getByRole("link", { name: "Meta Overview" }).hasAttribute("aria-current")).toBe(false);
   });
 
-  it("opens the Tools menu with the three tools; Duo counters points to the Insights duo section", () => {
+  it("opens the Tools menu with the three tools, each on its own page", () => {
     header("meta");
     const tools = screen.getByRole("button", { name: /Tools/ });
     expect([tools.getAttribute("aria-haspopup"), tools.getAttribute("aria-expanded")]).toEqual(["true", "false"]);
@@ -46,7 +47,7 @@ describe("AppHeader", () => {
     expect(screen.getByRole("link", { name: /Damage calc/ }).getAttribute("href")).toBe("./calc.html");
     expect(screen.getByRole("link", { name: /Damage calc/ }).textContent).toContain("OHKO (one-hit KO) and 2HKO (2-hit KO)");
     expect(screen.getByRole("link", { name: /Team builder/ }).getAttribute("href")).toBe("./team.html");
-    expect(screen.getByRole("link", { name: /Duo counters/ }).getAttribute("href")).toBe("./insights.html#duos");
+    expect(screen.getByRole("link", { name: /Duo counters/ }).getAttribute("href")).toBe("./duos.html");
   });
 
   it("closes the Tools menu on Escape (focus back on the button) and on a click outside", () => {
@@ -69,6 +70,16 @@ describe("AppHeader", () => {
     expect(screen.getByRole("link", { name: /Damage calc/ }).getAttribute("aria-current")).toBe("page");
   });
 
+
+  it("marks Duo counters current on the duo page and shows the snapshot date there", async () => {
+    header("duos");
+    expect(await screen.findByText("Data snapshot 2026-10-14")).toBeTruthy();
+    const tools = screen.getByRole("button", { name: /Tools/ });
+    expect(tools.dataset.current).toBe("true");
+    fireEvent.click(tools);
+    const duos = screen.getByRole("link", { name: /Duo counters/ });
+    expect([duos.getAttribute("href"), duos.getAttribute("aria-current")]).toEqual(["./duos.html", "page"]);
+  });
   it("toggles light / dark on <html>, remembers it, and names the next theme", () => {
     const storage = memory();
     header("team", { storage, osScheme: osScheme(true) });

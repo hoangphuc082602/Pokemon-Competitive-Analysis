@@ -17,6 +17,9 @@ const footer = document.getElementById("app-footer");   // same page as the head
 const page = header?.dataset.page;
 if (!header || !footer || !isPageId(page)) {
   console.error(`[shell] missing #app-header / #app-footer or unknown data-page ${JSON.stringify(page)}`);
+} else if (page === "duos") {
+  // the duo page (#136) has its own entry (src/app/pages/duos/main.tsx) and no footer
+  console.error("[shell] duos.html mounts its shell from src/app/pages/duos/main.tsx, not from mount.tsx");
 } else {
   const osScheme = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
   createRoot(header).render(<StrictMode><AppHeader page={page} storage={storage} osScheme={osScheme} /></StrictMode>);

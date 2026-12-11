@@ -7,7 +7,10 @@ const pokeApi = <><a href="https://pokeapi.co/">PokéAPI</a> (<a href="data/LICE
   PokéAPI contributors)</>;
 const showdown = <a href="https://replay.pokemonshowdown.com/">Pokémon Showdown</a>;
 
-const SOURCES: Record<PageId, ReactNode> = {
+/** The pages with a footer: the duo page (#136) has none, by the owner's choice (its method notes sit on the page). */
+export type FooterPageId = Exclude<PageId, "duos">;
+
+const SOURCES: Record<FooterPageId, ReactNode> = {
   meta: <>Data: aggregate statistics computed from public {showdown} replays (snapshot date above) and game data from{" "}
     {pokeApi}. No usernames, replay ids or individual battles are published.</>,
   insights: <>Population everywhere: completed VGC battles from public {showdown} replays; unit = player-battle (one team in one
@@ -21,7 +24,7 @@ const SOURCES: Record<PageId, ReactNode> = {
 export const DISCLAIMER = "Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, " +
   "Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo.";
 
-export function AppFooter({ page }: { page: PageId }) {
+export function AppFooter({ page }: { page: FooterPageId }) {
   return (
     <>
       <p>{SOURCES[page]}</p>

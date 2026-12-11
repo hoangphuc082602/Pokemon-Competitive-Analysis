@@ -56,3 +56,8 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+/* A React page (duos.html, #136) puts .vgc-ui on <body>: the whole page then takes the token background. */
+body.vgc-ui {
+  margin: 0;
+  background: var(--bg);
+}
