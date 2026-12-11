@@ -1,0 +1,23 @@
+import type { ReactNode } from "react";
+
+export interface SelectOption { value: string; label: string }
+
+/** M2 select row: a <label> wraps the control (M2 §5), 40 px target, token colours, visible focus ring
+ *  (.vgc-ui :focus-visible). The label text is for assistive tech when the page shows it elsewhere (e.g. a <dt>);
+ *  `note` is plain text after the control. */
+export function SelectField({ label, value, options, onChange, note }: {
+  label: string; value: string; options: SelectOption[]; onChange: (value: string) => void; note?: ReactNode;
+}) {
+  return (
+    <>
+      <label>
+        <span className="sr-only">{label}</span>
+        <select value={value} onChange={(e) => onChange(e.target.value)}
+          className="min-h-10 max-w-full rounded-r2 border border-border bg-surface px-2.5 py-1.5 font-sans text-table text-text">
+          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </label>
+      {note}
+    </>
+  );
+}

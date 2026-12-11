@@ -3,7 +3,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 // Relative base: the site works at https://<user>.github.io/<repo>/ and locally without changes.
-// Four pages: the Meta Overview (index.html), Insights (insights.html, #15), the Damage calc (calc.html, #16) and the Team builder (team.html, #17).
+// Five pages: the Meta Overview (index.html), Insights (insights.html, #15), the Damage calc (calc.html, #16) and the Team builder (team.html, #17).
+// The fifth, Duo counters (duos.html, #136), is a React page: shell header and page root, no v1.0 style.css.
 // Each page also loads the shared header / footer island (src/app/shell/mount.tsx, #128 M4): Tailwind there has no
 // preflight and scans only src/app and src/components (src/styles/shell.css); the page content keeps src/style.css.
 // fs.allow: the calc page bundles the Python engine files from ../python as text (?raw) in the dev server too.
@@ -12,7 +13,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
     rollupOptions: {
-      input: { main: "index.html", insights: "insights.html", calc: "calc.html", team: "team.html" },
+      input: { main: "index.html", insights: "insights.html", calc: "calc.html", team: "team.html", duos: "duos.html" },
     },
   },
   server: { fs: { allow: [".."] } },
