@@ -7,33 +7,10 @@
     <title>VGC Meta Insights</title>
     <script>/* light / dark choice before first paint (#128 M4; src/app/shell/theme.ts) */try{var t=localStorage.getItem("vgc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
   </head>
-  <body>
+  <body class="vgc-ui">
     <div id="app-header" data-page="insights"></div>
-    <header class="wrap">
-      <h1>Insights</h1>
-      <p class="lede">
-        Four findings from the exploratory analysis, all on <strong id="reg-name">one regulation</strong>, the largest
-        recent Scarlet/Violet format in the data. Each states its population, rating band, <code>n</code> and baseline, and
-        keeps three things apart: the <strong>fact</strong> (what was counted), the <strong>calculation</strong> (how the
-        figure is made) and the <strong>interpretation</strong> (what it suggests, not what causes it). A fifth section lists the most
-        frequent opposing duos of any regulation and rating band with the Pokémon that did best against them.
-      </p>
-      <p class="lede note">
-        Figures marked <span class="src">export</span> are computed in your browser from the same data files the Meta
-        Overview shows; the “Open in Meta Overview” links open that view. Figures marked <span class="src">EDA report</span>
-        are quoted from the generated
-        <a href="https://github.com/hoangphuc082602/Pokemon-Competitive-Analysis/blob/main/documents/EDA_FINDINGS.md">EDA findings</a>
-        (species level, all regulations), read in the
-        <a href="https://github.com/hoangphuc082602/Pokemon-Competitive-Analysis/blob/main/documents/eda_insight.md">hand-written insights</a>.
-        <span id="snapshot"></span>
-      </p>
-      <p id="status" class="context" aria-live="polite">Loading…</p>
-    </header>
-
-    <main class="wrap" id="insights"></main>
-
-    <footer class="wrap" id="app-footer"></footer>
-    <script type="module" src="/src/app/shell/mount.tsx"></script>
-    <script type="module" src="/src/insights-page.ts"></script>
+    <div id="app-root"></div>
+    <footer id="app-footer"></footer>
+    <script type="module" src="/src/app/pages/insights/main.tsx"></script>
   </body>
 </html>

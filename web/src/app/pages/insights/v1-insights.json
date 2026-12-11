@@ -1,0 +1,469 @@
+{
+ "snapshot": "Data snapshot 2026-10-14.",
+ "reg": "Reg F 2026",
+ "findings": [
+  {
+   "id": "band-shift",
+   "title": "1. Players rated 1500+ bring different Pokémon from players below 1200",
+   "meta": [
+    [
+     "Population",
+     "completed battles, unit = player-battle (one team in one battle)"
+    ],
+    [
+     "Regulation",
+     "Reg F 2026"
+    ],
+    [
+     "Rating band",
+     "below 1200 (812,345 player-battles) against 1500+ (154,321 player-battles), each measured against its own teams"
+    ],
+    [
+     "n",
+     "10 forms with at least 2,000 teams in both bands"
+    ],
+    [
+     "Baseline",
+     "usage is a share of each band's own teams; band baseline win rates 49.3% below 1200 and 51.1% at 1500+ (not used in this comparison)"
+    ]
+   ],
+   "how": "How to read: one row per form; the hollow dot is its share of teams below 1200, the filled dot its share at 1500+. The four largest falls and the four largest rises are shown; the value on the right is the difference. The two values of a row are in the two Overview links below (one per band).",
+   "parts": [
+    "Fact. the forms that gain most at 1500+ are Landorus (12.0% → 24.0%, +12.0 pp), Flutter Mane (18.0% → 27.0%, +9.0 pp) and Chien-Pao (6.0% → 12.0%, +6.0 pp). The forms that lose most are Incineroar (42.0% → 30.0%, −12.0 pp), Rillaboom (30.0% → 21.0%, −9.0 pp) and Amoonguss (25.0% → 19.0%, −6.0 pp).",
+    "Calculation. usage = teams with the form ÷ player-battles of the band; the difference is in percentage points. Only species with exactly one form, listed at team preview, are compared: forms are never summed, so masked or multi-form species (Urshifu, Ogerpon, Tatsugiri…) are left out. The EDA report counts them at species level (e.g. Urshifu +9.9 ppEDA).",
+    "Interpretation. at high rating, usage moves away from Incineroar, Rillaboom and toward Landorus, Flutter Mane. This describes what the players who upload replays bring at each rating, not why they bring it, and not that a pick makes a player stronger."
+   ],
+   "links": [
+    [
+     "Open “below 1200” in Meta Overview →",
+     "./?reg=gen9vgc2026regf&band=below_1200"
+    ],
+    [
+     "Open “1500+” in Meta Overview →",
+     "./?reg=gen9vgc2026regf&band=1500_plus"
+    ]
+   ],
+   "chart": {
+    "aria": "Usage share below 1200 and 1500+: Incineroar 42.0% to 30.0%; Rillaboom 30.0% to 21.0%; Amoonguss 25.0% to 19.0%; Gholdengo 20.0% to 17.0%; Raging Bolt 10.0% to 14.0%; Chien-Pao 6.0% to 12.0%; Flutter Mane 18.0% to 27.0%; Landorus 12.0% to 24.0%",
+    "viewBox": "0 0 640 200",
+    "legend": [],
+    "shapes": [
+     "line x1=96 x2=96 y1=16 y2=182",
+     "text text-anchor=middle x=96 y=194 \"0%\"",
+     "line x1=194.4 x2=194.4 y1=16 y2=182",
+     "text text-anchor=middle x=194.4 y=194 \"10%\"",
+     "line x1=292.8 x2=292.8 y1=16 y2=182",
+     "text text-anchor=middle x=292.8 y=194 \"20%\"",
+     "line x1=391.20000000000005 x2=391.20000000000005 y1=16 y2=182",
+     "text text-anchor=middle x=391.20000000000005 y=194 \"30%\"",
+     "line x1=489.6 x2=489.6 y1=16 y2=182",
+     "text text-anchor=middle x=489.6 y=194 \"40%\"",
+     "line x1=588 x2=588 y1=16 y2=182",
+     "text text-anchor=middle x=588 y=194 \"50%\"",
+     "circle cx=96 cy=8 r=4 hollow",
+     "text x=104 y=11 \"below 1200\"",
+     "circle cx=196 cy=8 r=4",
+     "text x=204 y=11 \"1500+\"",
+     "g",
+     "text text-anchor=start x=4 y=35 \"Incineroar\"",
+     "line x1=509.28 x2=391.2 y1=32 y2=32",
+     "circle cx=509.28 cy=32 r=4 hollow",
+     "circle cx=391.2 cy=32 r=4",
+     "text text-anchor=end x=636 y=35 tone=down \"−12.0 pp\"",
+     "title \"Incineroar: 42.0% of below 1200 teams (n 3,010), 30.0% of 1500+ teams (n 2,510)\"",
+     "g",
+     "text text-anchor=start x=4 y=55 \"Rillaboom\"",
+     "line x1=391.2 x2=302.64 y1=52 y2=52",
+     "circle cx=391.2 cy=52 r=4 hollow",
+     "circle cx=302.64 cy=52 r=4",
+     "text text-anchor=end x=636 y=55 tone=down \"−9.0 pp\"",
+     "title \"Rillaboom: 30.0% of below 1200 teams (n 3,020), 21.0% of 1500+ teams (n 2,520)\"",
+     "g",
+     "text text-anchor=start x=4 y=75 \"Amoonguss\"",
+     "line x1=342 x2=282.96000000000004 y1=72 y2=72",
+     "circle cx=342 cy=72 r=4 hollow",
+     "circle cx=282.96000000000004 cy=72 r=4",
+     "text text-anchor=end x=636 y=75 tone=down \"−6.0 pp\"",
+     "title \"Amoonguss: 25.0% of below 1200 teams (n 3,030), 19.0% of 1500+ teams (n 2,530)\"",
+     "g",
+     "text text-anchor=start x=4 y=95 \"Gholdengo\"",
+     "line x1=292.8 x2=263.28 y1=92 y2=92",
+     "circle cx=292.8 cy=92 r=4 hollow",
+     "circle cx=263.28 cy=92 r=4",
+     "text text-anchor=end x=636 y=95 tone=down \"−3.0 pp\"",
+     "title \"Gholdengo: 20.0% of below 1200 teams (n 3,040), 17.0% of 1500+ teams (n 2,540)\"",
+     "g",
+     "text text-anchor=start x=4 y=115 \"Raging Bolt\"",
+     "line x1=194.4 x2=233.76000000000002 y1=112 y2=112",
+     "circle cx=194.4 cy=112 r=4 hollow",
+     "circle cx=233.76000000000002 cy=112 r=4",
+     "text text-anchor=end x=636 y=115 tone=up \"+4.0 pp\"",
+     "title \"Raging Bolt: 10.0% of below 1200 teams (n 3,070), 14.0% of 1500+ teams (n 2,570)\"",
+     "g",
+     "text text-anchor=start x=4 y=135 \"Chien-Pao\"",
+     "line x1=155.04 x2=214.07999999999998 y1=132 y2=132",
+     "circle cx=155.04 cy=132 r=4 hollow",
+     "circle cx=214.07999999999998 cy=132 r=4",
+     "text text-anchor=end x=636 y=135 tone=up \"+6.0 pp\"",
+     "title \"Chien-Pao: 6.0% of below 1200 teams (n 3,080), 12.0% of 1500+ teams (n 2,580)\"",
+     "g",
+     "text text-anchor=start x=4 y=155 \"Flutter Mane\"",
+     "line x1=273.12 x2=361.68 y1=152 y2=152",
+     "circle cx=273.12 cy=152 r=4 hollow",
+     "circle cx=361.68 cy=152 r=4",
+     "text text-anchor=end x=636 y=155 tone=up \"+9.0 pp\"",
+     "title \"Flutter Mane: 18.0% of below 1200 teams (n 3,090), 27.0% of 1500+ teams (n 2,590)\"",
+     "g",
+     "text text-anchor=start x=4 y=175 \"Landorus\"",
+     "line x1=214.07999999999998 x2=332.15999999999997 y1=172 y2=172",
+     "circle cx=214.07999999999998 cy=172 r=4 hollow",
+     "circle cx=332.15999999999997 cy=172 r=4",
+     "text text-anchor=end x=636 y=175 tone=up \"+12.0 pp\"",
+     "title \"Landorus: 12.0% of below 1200 teams (n 3,100), 24.0% of 1500+ teams (n 2,600)\""
+    ]
+   }
+  },
+  {
+   "id": "lift",
+   "title": "2. Lift finds team archetypes; it does not say which pairs win",
+   "meta": [
+    [
+     "Population",
+     "completed battles, unit = player-battle; species level (partners are counted per species)"
+    ],
+    [
+     "Regulation",
+     "Reg F 2026"
+    ],
+    [
+     "Rating band",
+     "All players (rated and unrated; no band is summed)"
+    ],
+    [
+     "n",
+     "40,000 Dondozo teams; pairs shown with n ≥ 100 teams together"
+    ],
+    [
+     "Baseline",
+     "win rate of all teams in the regulation and band: 50.0%"
+    ]
+   ],
+   "how": "How to read: Dondozo's eight most frequent partners. The bar is the lift (how many times more often the two are on the same team than if teams were random); the right column is the win rate of teams with both, minus the baseline (coloured only when the 95% interval excludes it).",
+   "parts": [
+    "Fact. Dondozo and Tatsugiri are on 36,000 teams together, a lift of 27.4; those teams win 53.1% (+3.1 pp vs the baseline). Pelipper and Archaludon also have a high lift (8.7, 21,000 teams), yet their teams win −1.2 pp vs the baseline.",
+    "Calculation. lift = P(both on a team) ÷ (P(A) × P(B)); win rate vs baseline = win rate of teams with both − the baseline. The two numbers are computed separately and say different things.",
+    "Interpretation. high lift picks out known archetypes (the Dondozo + Tatsugiri Commander pair, a rain setter and its partner): it is co-occurrence, not synergy. A pair's win rate also mixes in the other four Pokémon and who plays the team, so even a pair above the baseline is not shown to work better together."
+   ],
+   "links": [
+    [
+     "Dondozo's partners in Meta Overview →",
+     "./?reg=gen9vgc2026regf&band=all&sp=977#detail"
+    ],
+    [
+     "Pelipper's partners →",
+     "./?reg=gen9vgc2026regf&band=all&sp=279#detail"
+    ]
+   ],
+   "chart": {
+    "aria": "Lift of each partner: Tatsugiri 27.4; Incineroar 1.2; Rillaboom 1.9; Amoonguss 2.6; Gholdengo 0.8; Kingambit 1.1; Farigiraf 3.3; Raging Bolt 0.6",
+    "viewBox": "0 0 640 196",
+    "legend": [],
+    "shapes": [
+     "text text-anchor=end x=636 y=10 \"win rate vs band\"",
+     "line x1=107.73722627737226 x2=107.73722627737226 y1=14 y2=178",
+     "text x=110.73722627737226 y=190 \"1 = chance\"",
+     "g",
+     "text text-anchor=end x=80 y=31 \"Tatsugiri\"",
+     "rect height=8 width=486 x=90 y=24",
+     "text x=582 y=31 \"27.4×\"",
+     "text text-anchor=end x=636 y=31 tone=up \"+3.1 pp\"",
+     "title \"Tatsugiri: on 36,000 teams together, lift 27.40, win rate 53.1% (95% CI 52.6%–53.6%)\"",
+     "g",
+     "text text-anchor=end x=80 y=51 \"Incineroar\"",
+     "rect height=8 width=21.284671532846716 x=90 y=44",
+     "text x=117.28467153284672 y=51 \"1.2×\"",
+     "text text-anchor=end x=636 y=51 tone=up \"+1.0 pp\"",
+     "title \"Incineroar: on 15,000 teams together, lift 1.20, win rate 51.0% (95% CI 50.2%–51.8%)\"",
+     "g",
+     "text text-anchor=end x=80 y=71 \"Rillaboom\"",
+     "rect height=8 width=33.7007299270073 x=90 y=64",
+     "text x=129.7007299270073 y=71 \"1.9×\"",
+     "text text-anchor=end x=636 y=71 tone=muted \"−1.0 pp\"",
+     "title \"Rillaboom: on 9,000 teams together, lift 1.90, win rate 49.0% (95% CI 48.0%–50.0%)\"",
+     "g",
+     "text text-anchor=end x=80 y=91 \"Amoonguss\"",
+     "rect height=8 width=46.11678832116789 x=90 y=84",
+     "text x=142.1167883211679 y=91 \"2.6×\"",
+     "text text-anchor=end x=636 y=91 tone=muted \"−0.5 pp\"",
+     "title \"Amoonguss: on 8,000 teams together, lift 2.60, win rate 49.5% (95% CI 48.4%–50.6%)\"",
+     "g",
+     "text text-anchor=end x=80 y=111 \"Gholdengo\"",
+     "rect height=8 width=14.189781021897815 x=90 y=104",
+     "text x=110.18978102189782 y=111 \"0.8×\"",
+     "text text-anchor=end x=636 y=111 tone=down \"−3.0 pp\"",
+     "title \"Gholdengo: on 7,000 teams together, lift 0.80, win rate 47.0% (95% CI 45.8%–48.2%)\"",
+     "g",
+     "text text-anchor=end x=80 y=131 \"Kingambit\"",
+     "rect height=8 width=19.5109489051095 x=90 y=124",
+     "text x=115.5109489051095 y=131 \"1.1×\"",
+     "text text-anchor=end x=636 y=131 tone=muted \"+0.0 pp\"",
+     "title \"Kingambit: on 6,000 teams together, lift 1.10, win rate 50.0% (95% CI 48.7%–51.3%)\"",
+     "g",
+     "text text-anchor=end x=80 y=151 \"Farigiraf\"",
+     "rect height=8 width=58.532846715328475 x=90 y=144",
+     "text x=154.53284671532847 y=151 \"3.3×\"",
+     "text text-anchor=end x=636 y=151 tone=up \"+2.0 pp\"",
+     "title \"Farigiraf: on 5,000 teams together, lift 3.30, win rate 52.0% (95% CI 50.6%–53.4%)\"",
+     "g",
+     "text text-anchor=end x=80 y=171 \"Raging Bolt\"",
+     "rect height=8 width=10.642335766423358 x=90 y=164",
+     "text x=106.64233576642336 y=171 \"0.6×\"",
+     "text text-anchor=end x=636 y=171 tone=down \"−2.0 pp\"",
+     "title \"Raging Bolt: on 4,000 teams together, lift 0.60, win rate 48.0% (95% CI 46.5%–49.5%)\""
+    ]
+   }
+  },
+  {
+   "id": "tera",
+   "title": "3. About one sent-out Pokémon in five Terastallizes; the type is only partly predictable",
+   "meta": [
+    [
+     "Population",
+     "completed battles; unit = a species sent out in a player-battle"
+    ],
+    [
+     "Regulation",
+     "Reg F 2026"
+    ],
+    [
+     "Rating band",
+     "All players (rated and unrated; no band is summed)"
+    ],
+    [
+     "n",
+     "825,000 sent-out appearances of 7 species (each with n ≥ 100); 169,050 Tera events"
+    ],
+    [
+     "Baseline",
+     "no win-rate comparison here. Reference: Tera per sent-out appearance in the 7 regulations with Tera is 19.6%–21.4%EDA"
+    ]
+   ],
+   "how": "How to read: the five species with the most Tera events; each bar splits that species' Tera events by type (three most used types, then the rest). Each species' split is in its Overview detail (links below).",
+   "parts": [
+    "Fact. 20.5% of sent-out appearances Terastallize. Among these five, Flutter Mane uses fairy in 81.0% of its Tera events, while Dondozo's most used type (grass) takes only 35.0%.",
+    "Calculation. rate = Σ Tera events ÷ Σ sent-out appearances over the exported species (pooled, not a mean of rates); type share = Tera events of that type ÷ the species' Tera events.",
+    "Interpretation. the species narrows down the Tera type but often does not settle it: over the species with at least 5,000 Tera events, the most used type takes a median of 57.0%EDA of a species' Tera events in this regulation.",
+    "Caution. win rates with and without Tera are not compared here: a Pokémon must still be on the field to Terastallize, so the games without Tera include early faints (survivorship), and players choose when to Tera."
+   ],
+   "links": [
+    [
+     "Flutter Mane's Tera →",
+     "./?reg=gen9vgc2026regf&band=all&sp=9#detail"
+    ],
+    [
+     "Incineroar's Tera →",
+     "./?reg=gen9vgc2026regf&band=all&sp=1#detail"
+    ],
+    [
+     "Rillaboom's Tera →",
+     "./?reg=gen9vgc2026regf&band=all&sp=2#detail"
+    ],
+    [
+     "Dondozo's Tera →",
+     "./?reg=gen9vgc2026regf&band=all&sp=977#detail"
+    ],
+    [
+     "Landorus's Tera →",
+     "./?reg=gen9vgc2026regf&band=all&sp=10#detail"
+    ]
+   ],
+   "chart": {
+    "aria": "Share of each species' Tera events by type: Flutter Mane fairy 81%, grass 10%, water 5%; Incineroar ghost 44%, grass 30%, water 20%; Rillaboom fire 62%, grass 31%, water 4%; Dondozo grass 35%, fairy 30%, dragon 20%; Landorus steel 50%, water 25%, flying 8%",
+    "viewBox": "0 0 640 122",
+    "legend": [
+     "fairy",
+     "grass",
+     "water",
+     "ghost",
+     "fire",
+     "dragon",
+     "steel",
+     "flying",
+     "other types"
+    ],
+    "shapes": [
+     "text text-anchor=end x=80 y=20 \"Flutter Mane\"",
+     "g",
+     "rect height=12 width=439.02 x=90 y=11 fill=#d685ad",
+     "text x=96 y=20 fill=#1c1d1f \"fairy 81%\"",
+     "title \"Flutter Mane: fairy 81.0% of 52,000 Tera events\"",
+     "g",
+     "rect height=12 width=54.200000000000045 x=529.02 y=11 fill=#7ac74c",
+     "text x=535.02 y=20 fill=#1c1d1f \"grass 10%\"",
+     "title \"Flutter Mane: grass 10.0% of 52,000 Tera events\"",
+     "g",
+     "rect height=12 width=27.100000000000023 x=583.22 y=11 fill=#6390f0",
+     "title \"Flutter Mane: water 5.0% of 52,000 Tera events\"",
+     "g",
+     "rect height=12 width=21.67999999999995 x=610.32 y=11",
+     "title \"Flutter Mane: other 4.0% of 52,000 Tera events\"",
+     "text text-anchor=end x=80 y=42 \"Incineroar\"",
+     "g",
+     "rect height=12 width=238.48000000000002 x=90 y=33 fill=#735797",
+     "text x=96 y=42 fill=#ffffff \"ghost 44%\"",
+     "title \"Incineroar: ghost 44.0% of 40,000 Tera events\"",
+     "g",
+     "rect height=12 width=162.59999999999997 x=328.48 y=33 fill=#7ac74c",
+     "text x=334.48 y=42 fill=#1c1d1f \"grass 30%\"",
+     "title \"Incineroar: grass 30.0% of 40,000 Tera events\"",
+     "g",
+     "rect height=12 width=108.40000000000003 x=491.08 y=33 fill=#6390f0",
+     "text x=497.08 y=42 fill=#1c1d1f \"water 20%\"",
+     "title \"Incineroar: water 20.0% of 40,000 Tera events\"",
+     "g",
+     "rect height=12 width=32.51999999999998 x=599.48 y=33",
+     "title \"Incineroar: other 6.0% of 40,000 Tera events\"",
+     "text text-anchor=end x=80 y=64 \"Rillaboom\"",
+     "g",
+     "rect height=12 width=336.04 x=90 y=55 fill=#ee8130",
+     "text x=96 y=64 fill=#1c1d1f \"fire 62%\"",
+     "title \"Rillaboom: fire 62.0% of 30,000 Tera events\"",
+     "g",
+     "rect height=12 width=168.01999999999992 x=426.04 y=55 fill=#7ac74c",
+     "text x=432.04 y=64 fill=#1c1d1f \"grass 31%\"",
+     "title \"Rillaboom: grass 31.0% of 30,000 Tera events\"",
+     "g",
+     "rect height=12 width=21.680000000000064 x=594.06 y=55 fill=#6390f0",
+     "title \"Rillaboom: water 4.0% of 30,000 Tera events\"",
+     "g",
+     "rect height=12 width=16.25999999999999 x=615.74 y=55",
+     "title \"Rillaboom: other 3.0% of 30,000 Tera events\"",
+     "text text-anchor=end x=80 y=86 \"Dondozo\"",
+     "g",
+     "rect height=12 width=189.7 x=90 y=77 fill=#7ac74c",
+     "text x=96 y=86 fill=#1c1d1f \"grass 35%\"",
+     "title \"Dondozo: grass 35.0% of 20,000 Tera events\"",
+     "g",
+     "rect height=12 width=162.59999999999997 x=279.7 y=77 fill=#d685ad",
+     "text x=285.7 y=86 fill=#1c1d1f \"fairy 30%\"",
+     "title \"Dondozo: fairy 30.0% of 20,000 Tera events\"",
+     "g",
+     "rect height=12 width=108.39999999999998 x=442.29999999999995 y=77 fill=#6f35fc",
+     "text x=448.29999999999995 y=86 fill=#ffffff \"dragon 20%\"",
+     "title \"Dondozo: dragon 20.0% of 20,000 Tera events\"",
+     "g",
+     "rect height=12 width=81.30000000000007 x=550.6999999999999 y=77",
+     "text x=556.6999999999999 y=86 \"other 15%\"",
+     "title \"Dondozo: other 15.0% of 20,000 Tera events\"",
+     "text text-anchor=end x=80 y=108 \"Landorus\"",
+     "g",
+     "rect height=12 width=271 x=90 y=99 fill=#b7b7ce",
+     "text x=96 y=108 fill=#1c1d1f \"steel 50%\"",
+     "title \"Landorus: steel 50.0% of 18,000 Tera events\"",
+     "g",
+     "rect height=12 width=135.5 x=361 y=99 fill=#6390f0",
+     "text x=367 y=108 fill=#1c1d1f \"water 25%\"",
+     "title \"Landorus: water 25.0% of 18,000 Tera events\"",
+     "g",
+     "rect height=12 width=43.3599999999999 x=496.5 y=99 fill=#a98ff3",
+     "title \"Landorus: flying 8.0% of 18,000 Tera events\"",
+     "g",
+     "rect height=12 width=92.1400000000001 x=539.8599999999999 y=99",
+     "text x=545.8599999999999 y=108 \"other 17%\"",
+     "title \"Landorus: other 17.0% of 18,000 Tera events\""
+    ]
+   }
+  },
+  {
+   "id": "popularity",
+   "title": "4. Popular Pokémon win more often in every rating band; rating does not explain it",
+   "meta": [
+    [
+     "Population",
+     "completed battles, unit = player-battle"
+    ],
+    [
+     "Regulation",
+     "Reg F 2026"
+    ],
+    [
+     "Rating band",
+     "All players (rated and unrated; no band is summed) for the chart; each rating band separately (its own baseline) for the band correlations"
+    ],
+    [
+     "n",
+     "chart: 7 forms with at least 2,000 teams (2,547,946 player-battles); correlations: 204EDA species (all players) and 68EDA species (per band)"
+    ],
+    [
+     "Baseline",
+     "win rate of all teams in the regulation and band: 50.0%"
+    ]
+   ],
+   "how": "How to read: one dot per form: how often it is brought (left to right, log scale) against how its teams do compared with the baseline (filled dots above it). Hover a dot for its name and n.",
+   "parts": [
+    "Fact. in the more used half of these forms 2 of 3 win above the baseline; in the less used half 2 of 4. At species level the rank correlation between usage and win rate vs baseline is 0.61EDA (0.48–0.65EDA in the seven Scarlet/Violet regulations). Inside each rating band, against that band's baseline, it is 0.31EDA below 1200, 0.11EDA at 1200–1399, 0.25EDA at 1400–1499 and 0.37EDA at 1500+.",
+    "Calculation. Spearman rank correlation (EDA report, species level: species with ≥ 2,000 teams; the band view uses the species with ≥ 500 teams at 1500+ so every band counts the same species). The half split is over the forms in the chart, by usage share. The correlations are not shown in the Overview; its tables hold the usage and win rate of each form in each band.",
+    "Interpretation. popularity and win rate move together at every rating, so the link is not just strong players picking popular Pokémon. Most of it comes from rarely used Pokémon winning less; whether they are weaker or less well played, the data cannot separate. This is correlation, not cause: bringing a popular Pokémon is not shown to raise anyone's win rate."
+   ],
+   "links": [
+    [
+     "Open the table in Meta Overview →",
+     "./?reg=gen9vgc2026regf&band=all"
+    ],
+    [
+     "1500+ only →",
+     "./?reg=gen9vgc2026regf&band=1500_plus"
+    ]
+   ],
+   "chart": {
+    "aria": "Usage against win rate minus the band baseline for 7 forms",
+    "viewBox": "0 0 640 300",
+    "legend": [],
+    "shapes": [
+     "line x1=40 x2=40 y1=10 y2=274",
+     "text text-anchor=middle x=40 y=287 \"0.1%\"",
+     "line x1=236 x2=236 y1=10 y2=274",
+     "text text-anchor=middle x=236 y=287 \"1%\"",
+     "line x1=432 x2=432 y1=10 y2=274",
+     "text text-anchor=middle x=432 y=287 \"10%\"",
+     "line x1=628 x2=628 y1=10 y2=274",
+     "text text-anchor=middle x=628 y=287 \"100%\"",
+     "line x1=40 x2=628 y1=274 y2=274",
+     "text text-anchor=end x=34 y=277 \"−4.0 pp\"",
+     "line x1=40 x2=628 y1=241 y2=241",
+     "text text-anchor=end x=34 y=244 \"−3.0 pp\"",
+     "line x1=40 x2=628 y1=208 y2=208",
+     "text text-anchor=end x=34 y=211 \"−2.0 pp\"",
+     "line x1=40 x2=628 y1=175 y2=175",
+     "text text-anchor=end x=34 y=178 \"−1.0 pp\"",
+     "line x1=40 x2=628 y1=141.99999999999997 y2=141.99999999999997",
+     "text text-anchor=end x=34 y=144.99999999999997 \"0\"",
+     "line x1=40 x2=628 y1=109 y2=109",
+     "text text-anchor=end x=34 y=112 \"+1.0 pp\"",
+     "line x1=40 x2=628 y1=76 y2=76",
+     "text text-anchor=end x=34 y=79 \"+2.0 pp\"",
+     "line x1=40 x2=628 y1=42.99999999999997 y2=42.99999999999997",
+     "text text-anchor=end x=34 y=45.99999999999997 \"+3.0 pp\"",
+     "line x1=40 x2=628 y1=9.999999999999941 y2=9.999999999999941",
+     "text text-anchor=end x=34 y=12.999999999999941 \"+4.0 pp\"",
+     "text text-anchor=middle x=334 y=297 \"usage share (log scale)\"",
+     "text text-anchor=end x=628 y=137 \"band baseline\"",
+     "circle cx=528.3068919915174 cy=102.39999999999999 r=3.5",
+     "title \"Incineroar: usage 31.0% (n 400,000), win rate +1.2 pp vs band\"",
+     "circle cx=466.51388677491354 cy=128.8 r=3.5",
+     "title \"Rillaboom: usage 15.0% (n 200,000), win rate +0.4 pp vs band\"",
+     "circle cx=401.63921584279433 cy=151.90000000000003 r=3.5 hollow",
+     "title \"Amoonguss: usage 7.0% (n 90,000), win rate −0.3 pp vs band\"",
+     "circle cx=332.30689199151743 cy=72.70000000000002 r=3.5",
+     "title \"Dondozo: usage 3.1% (n 40,000), win rate +2.1 pp vs band\"",
+     "circle cx=227.03153185010765 cy=168.4 r=3.5 hollow",
+     "title \"Raging Bolt: usage 0.9% (n 12,000), win rate −0.8 pp vs band\"",
+     "circle cx=155.84866297719384 cy=122.20000000000002 r=3.5",
+     "title \"Chien-Pao: usage 0.4% (n 5,000), win rate +0.6 pp vs band\"",
+     "circle cx=80.0075166005613 cy=254.20000000000002 r=3.5 hollow",
+     "title \"Sableye: usage 0.2% (n 2,100), win rate −3.4 pp vs band\""
+    ]
+   }
+  }
+ ]
+}
