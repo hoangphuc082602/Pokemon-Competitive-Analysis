@@ -25,11 +25,37 @@ const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 /** A band's display name; 1400_plus is the pooled fallback band of the export (never a picker choice). */
 export const bandName = (b: string) => b === "1400_plus" ? "1400+ (1400–1499 and 1500+ pooled)" : BAND_LABEL[b] ?? b;
 
+/** Whether the index lists a file for that regulation (and band, when given). */
+const hasView = (index: DuoIndex, reg: string, band?: string) =>
+  index.files.some((f) => f.regulation === reg && (band === undefined || f.rating_band === band));
+
 /** v1.0 default: the Insights regulation if it has duo files, else the first regulation of the index; band all. */
 export function defaultView(index: DuoIndex): View | null {
-  const reg = index.files.some((f) => f.regulation === DEFAULT_REG) ? DEFAULT_REG : index.files[0]?.regulation;
+  const reg = hasView(index, DEFAULT_REG) ? DEFAULT_REG : index.files[0]?.regulation;
   return reg === undefined ? null : { reg, band: DEFAULT_BAND };
 }
+
+/**
+ * The view a URL names (`?reg=&band=`; reg defaults to the default view's, band to all). `view` is null when the index
+ * does not list the regulation (the page then shows the default view) or has no file; a band the regulation lacks is
+ * reset to all, keeping the regulation, as the Meta Overview's readFilters. `notice` names the ignored value.
+ */
+export function readView(search: string, index: DuoIndex): { view: View | null; notice: string | null } {
+  const params = new URLSearchParams(search);
+  const reg = params.get("reg") ?? defaultView(index)?.reg, band = params.get("band") ?? DEFAULT_BAND;
+  if (reg === undefined) return { view: null, notice: null };
+  if (!hasView(index, reg)) {
+    return { view: null, notice: `This link names a regulation the data does not have (${reg}): showing the default view.` };
+  }
+  if (!hasView(index, reg, band)) {
+    return { view: hasView(index, reg, DEFAULT_BAND) ? { reg, band: DEFAULT_BAND } : null,
+      notice: `This link names a rating band the data does not have for ${reg} (${band}): showing all players.` };
+  }
+  return { view: { reg, band }, notice: null };
+}
+
+/** The query string of a view, as the page writes it on each pick. */
+export const writeView = (v: View) => `?${new URLSearchParams({ reg: v.reg, band: v.band })}`;
 
 type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; message: string };
 const viewKey = (v: View) => `${v.reg}\u0000${v.band}`;
@@ -109,13 +135,18 @@ function MethodNotes({ file, index }: { file: DuoCounterFile; index: DuoIndex })
   );
 }
 
-export interface DuosPageProps { fetchJson?: FetchJson; base?: string }
+export interface DuosPageProps {
+  fetchJson?: FetchJson; base?: string;
+  /** The location's query string (`?reg=&band=`): the view shown. */
+  search: string;
+  /** Called with the query string of a picked view; the host adds a history entry and passes it back as `search`. */
+  navigate: (search: string) => void;
+}
 
-export function DuosPage({ fetchJson: fetcherArg = realFetch, base = DATA_BASE }: DuosPageProps) {
+export function DuosPage({ fetchJson: fetcherArg = realFetch, base = DATA_BASE, search, navigate }: DuosPageProps) {
   const [fetcher] = useState(() => fetcherArg);   // read once, like useManifest: an inline arrow does not refetch
   const manifest = useManifest(fetcher, base);
   const [index, setIndex] = useState<Load<DuoIndex>>({ status: "loading" });
-  const [pick, setPick] = useState<View | null>(null);
   const [file, setFile] = useState<{ key: string; load: Load<DuoCounterFile> } | null>(null);
 
   useEffect(() => {
@@ -127,7 +158,8 @@ export function DuosPage({ fetchJson: fetcherArg = realFetch, base = DATA_BASE }
   }, [fetcher, base]);
 
   const idx = index.status === "ready" ? index.data : null;
-  const view = pick ?? (idx ? defaultView(idx) : null);
+  const fromUrl = idx ? readView(search, idx) : null;
+  const view = idx ? fromUrl?.view ?? defaultView(idx) : null;
   const key = view ? viewKey(view) : null;
   const reg = view?.reg, band = view?.band;   // primitives: the effect reruns only when the view changes
 
@@ -150,14 +182,15 @@ export function DuosPage({ fetchJson: fetcherArg = realFetch, base = DATA_BASE }
         regLabel={manifest.status === "ready" ? (id) => regulationLabel(manifest.manifest, id)
           : manifest.status === "error" ? (id) => id : null}   // the manifest only names the regulations
         error={index.status === "error" ? index.message : null}
-        index={idx} view={view} file={file && file.key === key ? file.load : { status: "loading" }}
-        onPick={setPick} />
+        index={idx} view={view} notice={fromUrl?.notice ?? null} file={file && file.key === key ? file.load : { status: "loading" }}
+        onPick={(v) => navigate(writeView(v))} />
     </main>
   );
 }
 
-function DuoCounterView({ regLabel, error, index, view, file, onPick }: {
+function DuoCounterView({ regLabel, error, index, view, notice, file, onPick }: {
   regLabel: ((id: string) => string) | null; error: string | null; index: DuoIndex | null; view: View | null;
+  notice: string | null;
   file: Load<DuoCounterFile>; onPick: (v: View) => void;
 }) {
   if (error) return <StatusBlock kind="error">Could not load the duo counters: {error}</StatusBlock>;
@@ -186,6 +219,8 @@ function DuoCounterView({ regLabel, error, index, view, file, onPick }: {
 
   return (
     <section aria-label="Duo counters" className="mt-4 rounded-r2 border border-border bg-surface p-4 shadow-panel">
+      {notice && <p role="status" data-testid="url-notice"
+        className="mb-3 mt-0 rounded-r2 border border-warn bg-warn-soft px-3.5 py-2.5 text-table">{notice}</p>}
       <MetaList rows={rows} />
       {file.status === "loading" && <StatusBlock kind="loading">Loading…</StatusBlock>}
       {file.status === "error" && <StatusBlock kind="error">Could not load the duo counters: {file.message}</StatusBlock>}

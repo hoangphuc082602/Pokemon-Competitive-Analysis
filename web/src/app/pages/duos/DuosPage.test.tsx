@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { DuosPage } from "./DuosPage";
 import { BASE, fixtureFetcher, INDEX, REG_F } from "./duos.fixtures";
@@ -7,10 +8,24 @@ import v1Notes from "./v1-duo-notes.txt?raw";
 
 afterEach(cleanup);
 
-const page = (fetcher = fixtureFetcher()) => {
-  render(<DuosPage fetchJson={fetcher.fetchJson} base={BASE} />);
-  return fetcher;
+/** The page under a fake location: `navigate` pushes onto `entries`; `back` / `forward` move through them. */
+const urlPage = (search = "", fetcher = fixtureFetcher()) => {
+  const entries = [search];
+  let at = 0;
+  let show!: (s: string) => void;
+  function Host() {
+    const [s, set] = useState(search);
+    show = set;
+    return <DuosPage fetchJson={fetcher.fetchJson} base={BASE} search={s}
+      navigate={(next) => { entries.splice(at + 1, Infinity, next); at += 1; set(next); }} />;
+  }
+  render(<Host />);
+  const move = (by: number) => act(() => { at += by; show(entries[at]); });
+  return { ...fetcher, entries, back: () => move(-1), forward: () => move(1) };
 };
+const page = (fetcher = fixtureFetcher()) => urlPage("", fetcher);
+const regValue = () => (screen.getByLabelText("Regulation") as HTMLSelectElement).value;
+const bandValue = () => (screen.getByLabelText("Rating band") as HTMLSelectElement).value;
 const duoSummaries = async () => (await screen.findAllByRole("group")).map((d) => d.querySelector("summary")!.textContent);
 
 describe("DuosPage default view", () => {
@@ -26,6 +41,7 @@ describe("DuosPage default view", () => {
       .toEqual(["Reg F 2026", "Reg One"]);   // index order, labels from the manifest
     expect(within(screen.getByLabelText("Rating band")).getAllByRole("option").map((o) => o.textContent))
       .toEqual(["All players", "1500+"]);
+    expect(screen.queryByTestId("url-notice")).toBeNull();   // no parameters: nothing ignored
   });
 
   it("falls back to the first regulation of the index when the Insights regulation has no duo files", async () => {
@@ -92,6 +108,79 @@ describe("DuosPage pickers", () => {
     fireEvent.change(screen.getByLabelText("Rating band"), { target: { value: "1500_plus" } });
     expect(await duoSummaries()).toEqual(["1. Calyrex-Shadow + Farigiraf · 400 player-battles · top: Ursaluna"]);
     expect(f.calls.at(-1)).toBe(`${BASE}duo_counters/${REG_F}__1500_plus.json`);
+  });
+});
+
+describe("DuosPage URL (reg, band)", () => {
+  it("opens the view named by reg and band", async () => {
+    urlPage("?reg=r1&band=1200_1399");
+    expect(await duoSummaries()).toEqual(["1. Tornadus + Ogerpon · 300 player-battles · top: Pelipper"]);
+    expect([regValue(), bandValue()]).toEqual(["r1", "1200_1399"]);
+  });
+
+  it("opens band all when the link names only the regulation", async () => {
+    urlPage("?reg=r1");
+    expect(await duoSummaries()).toEqual(["1. Tornadus + Landorus · 777 player-battles · top: Raging Bolt"]);
+    expect([regValue(), bandValue()]).toEqual(["r1", "all"]);
+    expect(screen.queryByTestId("url-notice")).toBeNull();
+  });
+
+  it("writes each pick into the URL: a regulation pick resets band to all", async () => {
+    const u = urlPage();
+    await duoSummaries();
+    fireEvent.change(screen.getByLabelText("Rating band"), { target: { value: "1500_plus" } });
+    await screen.findAllByText(/Calyrex-Shadow/);
+    fireEvent.change(screen.getByLabelText("Regulation"), { target: { value: "r1" } });
+    await screen.findAllByText(/Raging Bolt/);
+    expect(u.entries).toEqual(["", `?reg=${REG_F}&band=1500_plus`, "?reg=r1&band=all"]);
+  });
+
+  it("Back and Forward restore the previous and next view", async () => {
+    const u = urlPage("?reg=r1&band=1200_1399");
+    await screen.findAllByText(/Pelipper/);
+    fireEvent.change(screen.getByLabelText("Regulation"), { target: { value: REG_F } });
+    await screen.findAllByText(/Incineroar/);
+    u.back();
+    expect(await duoSummaries()).toEqual(["1. Tornadus + Ogerpon · 300 player-battles · top: Pelipper"]);
+    expect([regValue(), bandValue()]).toEqual(["r1", "1200_1399"]);
+    u.forward();
+    expect(await duoSummaries()).toHaveLength(2);
+    expect([regValue(), bandValue()]).toEqual([REG_F, "all"]);
+  });
+
+  it("opens the default view with a notice when the link names an unknown regulation", async () => {
+    urlPage("?reg=gen1ou&band=all");
+    expect(await duoSummaries()).toHaveLength(2);
+    expect([regValue(), bandValue()]).toEqual([REG_F, "all"]);
+    expect(screen.getByTestId("url-notice").textContent)
+      .toBe("This link names a regulation the data does not have (gen1ou): showing the default view.");
+  });
+
+  it("keeps the regulation and opens band all with a notice when the link names an unknown band", async () => {
+    urlPage("?reg=r1&band=1500_plus");   // as the Meta Overview's readFilters: only the band is reset
+    expect(await duoSummaries()).toEqual(["1. Tornadus + Landorus · 777 player-battles · top: Raging Bolt"]);
+    expect([regValue(), bandValue()]).toEqual(["r1", "all"]);
+    expect(screen.getByTestId("url-notice").textContent)
+      .toBe("This link names a rating band the data does not have for r1 (1500_plus): showing all players.");
+  });
+
+  it("reads a band without reg on the default regulation, with a notice when that regulation lacks it", async () => {
+    urlPage("?band=1500_plus");
+    expect(await duoSummaries()).toEqual(["1. Calyrex-Shadow + Farigiraf · 400 player-battles · top: Ursaluna"]);
+    cleanup();
+    urlPage("?band=1200_1399");
+    expect(await duoSummaries()).toHaveLength(2);
+    expect([regValue(), bandValue()]).toEqual([REG_F, "all"]);
+    expect(screen.getByTestId("url-notice").textContent)
+      .toBe(`This link names a rating band the data does not have for ${REG_F} (1200_1399): showing all players.`);
+  });
+
+  it("drops the notice once a view is picked", async () => {
+    urlPage("?reg=gen1ou");
+    await duoSummaries();
+    fireEvent.change(screen.getByLabelText("Regulation"), { target: { value: "r1" } });
+    await screen.findAllByText(/Raging Bolt/);
+    expect(screen.queryByTestId("url-notice")).toBeNull();
   });
 });
 
