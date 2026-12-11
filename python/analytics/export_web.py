@@ -29,8 +29,8 @@ Reads pokemon_usage_stats (Parquet, in batches; CSV fallback in chunks) and regu
                                            observed usage, never a recommended set: Tera types (pokemon_tera_types,
                                            share of its Tera events), abilities and the TOP_MOVES most used moves
                                            (pokemon_set_stats, share of its sent-out appearances), each item n >= 100.
-                                           Species level; {} when neither table was built. No held items (no parser
-                                           item table), no EV / IV spreads (not in replays).
+                                           Species level; {} when neither table was built. No held items (parsed
+                                           since #67, not exported here), no EV / IV spreads (not in replays).
 Partners, matchups, trend and Tera are species level (all forms together), as built by partner_stats / matchup_stats /
 usage_trend / tera_stats; when those tables are absent their datasets are empty. Lift is co-occurrence, not synergy;
 matchups are about teams containing the species, not about the species on the field. Tail months stay in the trend

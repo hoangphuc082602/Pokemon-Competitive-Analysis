@@ -41,8 +41,9 @@ export interface SetInfo {
 }
 
 export const TOP_MOVES = 8;
-export const SET_NOT_AVAILABLE = "Held items and EV / IV spreads are not available: the parser has no held-item " +
-  "table, and EVs / IVs are not visible in replays.";
+/** #139: held items are parsed (battle_item, #67) but the export's sets carry none; EV / IV spreads never show in replays. */
+export const SET_NOT_AVAILABLE = "Held items revealed in replays are not part of this exported common set; " +
+  "EV / IV spreads cannot be seen in replays.";
 
 /** The common set of a species in the file, items with n >= min_n only (BR-10) and at most TOP_MOVES moves;
  *  undefined when nothing is left. */
