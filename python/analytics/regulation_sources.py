@@ -11,10 +11,43 @@ abilities a Pokémon had up to an earlier generation, e.g. Gengar's Levitate up 
 from __future__ import annotations
 
 import re
+from typing import NamedTuple
 
 FAMILIES = ((re.compile(r"gen9vgc\d{4}reg[a-z0-9-]+"), "scarlet-violet"),
             (re.compile(r"gen9championsvgc\d{4}reg[a-z0-9-]+"), "champions"))
 VERSION_GROUPS = tuple(dict.fromkeys(g for _, g in FAMILIES))   # every version group a regulation can use
+
+
+# Mega forms each regulation allows (#131), as PokéAPI form names: regulation -> (source, allowed forms). A rule, not a
+# mechanic: PokéAPI has no regulation data and team preview names the base form, so replays only show the Megas used.
+# Reg M-A: the Mega species entries of Pokémon Showdown's format data for its "[Gen 9 Champions] VGC 2026 Reg M-A"
+# format (mod championsregma) without isNonstandard, at commit 81c39fb3facd (2026-09-09, the last one before Reg M-C
+# replaced it); Showdown's Meowstic-M-Mega and Meowstic-F-Mega are PokéAPI's single meowstic-mega. Not allowed there:
+# Mega Raichu X / Y, Sceptile, Blaziken, Swampert, Mawile, Metagross ("Past"), the Mega-Z forms and the Megas of
+# species Champions added later ("Future"). A Mega Evolution regulation not listed here keeps every PokéAPI Mega of
+# the species it lists, and calc_master names no source for it.
+class MegaRule(NamedTuple):
+    """The Mega forms a regulation allows (#131) and where that list comes from."""
+    source: str
+    forms: frozenset[str]
+
+
+MEGA_RULES: dict[str, MegaRule] = {
+    "gen9championsvgc2026regm-a": MegaRule(
+        "Pokémon Showdown data/mods/championsregma/formats-data.ts @ 81c39fb3facd",
+        frozenset({
+            "abomasnow-mega", "absol-mega", "aerodactyl-mega", "aggron-mega", "alakazam-mega", "altaria-mega",
+            "ampharos-mega", "audino-mega", "banette-mega", "beedrill-mega", "blastoise-mega", "camerupt-mega",
+            "chandelure-mega", "charizard-mega-x", "charizard-mega-y", "chesnaught-mega", "chimecho-mega",
+            "clefable-mega", "crabominable-mega", "delphox-mega", "dragonite-mega", "drampa-mega", "emboar-mega",
+            "excadrill-mega", "feraligatr-mega", "floette-mega", "froslass-mega", "gallade-mega", "garchomp-mega",
+            "gardevoir-mega", "gengar-mega", "glalie-mega", "glimmora-mega", "golurk-mega", "greninja-mega",
+            "gyarados-mega", "hawlucha-mega", "heracross-mega", "houndoom-mega", "kangaskhan-mega", "lopunny-mega",
+            "lucario-mega", "manectric-mega", "medicham-mega", "meganium-mega", "meowstic-mega", "pidgeot-mega",
+            "pinsir-mega", "sableye-mega", "scizor-mega", "scovillain-mega", "sharpedo-mega", "skarmory-mega",
+            "slowbro-mega", "starmie-mega", "steelix-mega", "tyranitar-mega", "venusaur-mega", "victreebel-mega",
+        })),
+}
 
 
 def learnset_name(group: str) -> str:

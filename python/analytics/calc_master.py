@@ -4,7 +4,7 @@
         --out web/public/data/calc_master.json
 
 Run after export_web: it reads species_forms.json, manifest.json and team_usage/<regulation>__all.json from --data.
-Writes one JSON file (schema 6, #119):
+Writes one JSON file (schema 7, #131):
     regulations every manifest regulation, newest first (season year, then regulation letter; the first is the page
                 default): id, label, its game (`version_group`, python/analytics/regulation_sources.py; an unmapped
                 regulation fails the export) and the poke_ids of the exported forms seen in its team usage
@@ -31,8 +31,10 @@ Schema 6 (#119): each learnset also names `field_moves`, the status moves it hol
 Mega forms (#97, schema 5): team preview names the base form, so the team usage holds no Mega. For a regulation of a
 game with Mega Evolution (MEGA_GROUPS) the export adds the PokéAPI Mega forms (MEGA_FORM) of the species it lists, with
 their own typing, base stats, abilities and learnsets, flagged `mega: true` and listed in the regulation's
-`mega_forms`, never in its `forms` (the team builder and recommendation read `forms`). Which Megas it allows is not
-checked.
+`mega_forms`, never in its `forms` (the team builder and recommendation read `forms`). Schema 7 (#131): when
+regulation_sources.MEGA_RULES lists the Megas a regulation allows (a rule from Pokémon Showdown's format data, not a
+mechanic), only those are added and listed, and `mega_forms_source` names the source; otherwise every Mega of its
+species is listed and `mega_forms_source` is null (not checked). A rule naming a form PokéAPI lacks fails the export.
 Abilities are not split per game in PokéAPI (regulation_sources.py): a form without ability rows gets its default
 form's, and `abilities_from` names that poke_id. Typing and base stats are never borrowed.
 """
@@ -47,11 +49,11 @@ import pandas as pd
 
 from python.analytics.dim_tables import parse_regulation
 from python.analytics.export_web import FORBIDDEN, form_master
-from python.analytics.regulation_sources import VERSION_GROUPS, learnset_name, version_group
+from python.analytics.regulation_sources import MEGA_RULES, VERSION_GROUPS, learnset_name, version_group
 from python.calculations.nature_calc import STAT_MAPPING
 from python.recommendation.duo_type import TERRAIN_MOVES, WEATHER_MOVES
 
-SCHEMA_VERSION = 6   # 6: learnsets[].field_moves (#119); 5: Mega forms, forms[].mega, regulations[].mega_forms (#97); 4: moves without a base power, fixed_damage (#103); 3: learnsets per version group (#37); 2: items (#17)
+SCHEMA_VERSION = 7   # 7: regulations[].mega_forms_source, only allowed Megas (#131); 6: learnsets[].field_moves (#119); 5: Mega forms, forms[].mega, regulations[].mega_forms (#97); 4: moves without a base power, fixed_damage (#103); 3: learnsets per version group (#37); 2: items (#17)
 STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"]
 FILES = ("stats_raw.csv", "pokemon_type_raw.csv", "data_type.csv", "type_effectiveness.csv", "ability_raw.csv", "pokemon_ability.csv",
          "data_damage_class.csv", "move_raw.csv", "pokemon_nature_info.csv", "item_raw.csv")
@@ -155,8 +157,9 @@ def build(master: Path, forms: list[dict], regulations: list[dict]) -> dict:
     learnsets = _learnsets(master, damaging, field)
     games = [g for g in VERSION_GROUPS if g in groups_used.values()]
     megas_of = _megas_of_species(t["stats_raw.csv"])
+    allowed = _allowed_megas(regulations, t["stats_raw.csv"])
     given = {int(f["poke_id"]) for f in forms}      # a regulation's forms: only these (team usage), never an added Mega
-    forms = forms + _mega_records(master, forms, regulations, groups_used, species_of, megas_of)
+    forms = forms + _mega_records(master, forms, regulations, groups_used, species_of, megas_of, allowed)
 
     out_forms, skipped = [], []
     for f in sorted(forms, key=lambda f: (f["species"], f["form"])):
@@ -177,11 +180,14 @@ def build(master: Path, forms: list[dict], regulations: list[dict]) -> dict:
     regs = []
     for r in sorted(regulations, key=_newest_first):
         listed = {int(p) for p in r["poke_ids"]} & exported & given
-        megas = set()
+        megas, source = set(), None
         if groups_used[r["id"]] in MEGA_GROUPS:
             megas = {m for p in listed for m in megas_of.get(species_of.get(p, p), ())} & exported - listed
+            if allowed[r["id"]] is not None:
+                megas &= allowed[r["id"]]
+                source = MEGA_RULES[r["id"]].source
         regs.append({"id": r["id"], "label": r["label"], "version_group": groups_used[r["id"]],
-                     "forms": sorted(listed), "mega_forms": sorted(megas)})
+                     "forms": sorted(listed), "mega_forms": sorted(megas), "mega_forms_source": source})
     used = sorted({m for f in out_forms for ls in f["learnsets"].values() for m in ls["moves"]})
     natures = [{"name": str(r.nature_name), "increased": _stat(r.increased_stat), "decreased": _stat(r.decreased_stat)}
                for r in t["pokemon_nature_info.csv"].itertuples(index=False)]
@@ -202,16 +208,34 @@ def _megas_of_species(stats: pd.DataFrame) -> dict[int, list[int]]:
     return out
 
 
+def _allowed_megas(regulations: list[dict], stats: pd.DataFrame) -> dict[str, set[int] | None]:
+    """#131: regulation id -> poke_ids of the Mega forms MEGA_RULES allows, None when it has no rule."""
+    ids = dict(zip(stats["pokemon"].astype(str), stats["poke_id"].astype("int64")))
+    out: dict[str, set[int] | None] = {}
+    for r in regulations:
+        rule = MEGA_RULES.get(r["id"])
+        if rule is None:
+            out[r["id"]] = None
+            continue
+        missing = sorted(rule.forms - set(ids))
+        if missing:
+            raise CalcMasterError(f"MEGA_RULES[{r['id']!r}] names forms missing from stats_raw.csv: {missing}")
+        out[r["id"]] = {int(ids[name]) for name in rule.forms}
+    return out
+
+
 def _mega_records(master: Path, forms: list[dict], regulations: list[dict], groups_used: dict, species_of: dict,
-                  megas_of: dict) -> list[dict]:
+                  megas_of: dict, allowed: dict) -> list[dict]:
     """#97: species_forms-shaped records (PokéAPI typing and base stats) of the Mega forms of the species a Mega
-    Evolution game's regulation lists, other than the forms already given. Team preview names the base form, so the
-    team usage holds no Mega; mechanics only (BR-16): which species a regulation lists only scopes the list."""
+    Evolution game's regulation lists, other than the forms already given; #131: only the Megas it allows when it has
+    a rule (`allowed`, _allowed_megas). Team preview names the base form, so the team usage holds no Mega; mechanics
+    only (BR-16): which species a regulation lists and which Megas it allows only scope the list."""
     given = {int(f["poke_id"]): f for f in forms}
     species_name = {species_of.get(p, p): f["species"] for p, f in given.items()}
     wanted = sorted({m for r in regulations if groups_used[r["id"]] in MEGA_GROUPS
                      for p in r["poke_ids"] if int(p) in given
-                     for m in megas_of.get(species_of.get(int(p), int(p)), ()) if m not in given})
+                     for m in megas_of.get(species_of.get(int(p), int(p)), ())
+                     if m not in given and (allowed[r["id"]] is None or m in allowed[r["id"]])})
     if not wanted:
         return []
     fm = form_master(master).set_index("poke_id")
@@ -259,7 +283,9 @@ def _print_checks(data: dict, forms: list[dict]) -> None:
     for r in data["regulations"]:
         g, by = r["version_group"], {"own": [], "default": [], "other": [], "none": []}
         if r["mega_forms"]:
-            print(f"  {r['id']}: Mega forms {len(r['mega_forms'])}, abilities from the default form "
+            print(f"  {r['id']}: Mega forms {len(r['mega_forms'])} "
+                  f"({'allowed: ' + r['mega_forms_source'] if r['mega_forms_source'] else 'NOT CHECKED: no MEGA_RULES entry'}), "
+                  f"abilities from the default form "
                   f"{[fs[p]['form'] for p in r['mega_forms'] if fs[p]['abilities_from'] is not None]}")
         for p in r["forms"] + r["mega_forms"]:
             s, name = fs[p]["learnsets"][g], fs[p]["form"]
