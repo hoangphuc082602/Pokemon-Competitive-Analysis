@@ -1,7 +1,7 @@
 // Pure logic of the Damage Calculator page (#16, ADR-014): master data parsing, the request sent to the Python
 // façade (python/calculations/calc_facade.py) and result labels. No DOM, no Pyodide: tested with Vitest.
 
-export const CALC_SCHEMA_VERSION = 6;   // calc_master.json, python/analytics/calc_master.py (6: learnsets[].field_moves, #119; 5: Mega forms, #97; 4: moves without a base power, #103; 3: learnsets per game, #37; 2: items, #17)
+export const CALC_SCHEMA_VERSION = 7;   // calc_master.json, python/analytics/calc_master.py (7: regulations[].mega_forms_source, only allowed Megas, #131; 6: learnsets[].field_moves, #119; 5: Mega forms, #97; 4: moves without a base power, #103; 3: learnsets per game, #37; 2: items, #17)
 export const STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"] as const;
 export type Stat = (typeof STATS)[number];
 export type Stats = Record<Stat, number>;
@@ -36,8 +36,11 @@ export interface CalcRegulation {
   version_group: string;   // the game whose learnsets the regulation uses
   forms: number[];         // poke_ids of the forms seen in its team usage
   /** poke_ids of the Mega forms of the species it lists, in a game with Mega Evolution (#97; team preview names the
-   * base form, so no Mega is in the team usage); [] otherwise. */
+   * base form, so no Mega is in the team usage); [] otherwise. #131: only the Megas the regulation allows when
+   * mega_forms_source names where that list comes from. */
   mega_forms: number[];
+  /** Source of the regulation's allowed Megas (#131); null: not checked (every Mega of its species is listed). */
+  mega_forms_source: string | null;
 }
 
 export interface CalcMove {
@@ -153,6 +156,15 @@ export function parseCalcMaster(json: unknown): CalcMaster {
 /** The forms the damage calculator lists for a regulation: its forms, then its Mega forms (#97). */
 export function calcScope(reg: CalcRegulation): number[] {
   return [...reg.forms, ...reg.mega_forms];
+}
+
+/** What the calculator says about a regulation's Mega forms (#131): where the allowed list comes from, or that it
+ * is not checked; "" when it has none. */
+export function megaFormsNote(reg: CalcRegulation): string {
+  if (reg.mega_forms.length === 0) return "";
+  return reg.mega_forms_source
+    ? `Mega forms: the ${reg.mega_forms.length} this regulation allows (${reg.mega_forms_source}).`
+    : "Mega forms: every Mega of the Pokémon listed; which ones this regulation allows is not checked.";
 }
 
 /** The master data without the Mega forms (#97), also out of every regulation's lists: a team holds the base form

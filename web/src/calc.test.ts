@@ -15,6 +15,7 @@ import {
   moveLabel,
   parseCalcMaster,
   calcScope,
+  megaFormsNote,
   withoutMegaForms,
   spreadError,
   type CalcMaster,
@@ -23,11 +24,12 @@ import {
 
 const stats = (v: number) => ({ hp: v, atk: v, def: v, spatk: v, spdef: v, spe: v });
 const MASTER: CalcMaster = {
-  schema_version: 6,
+  schema_version: 7,
   level: 50,
   regulations: [
-    { id: "gen9championsvgc2026regm-a", label: "Champions Reg M-A 2026", version_group: "champions", forms: [6], mega_forms: [10034] },
-    { id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [6, 10194], mega_forms: [] },
+    { id: "gen9championsvgc2026regm-a", label: "Champions Reg M-A 2026", version_group: "champions", forms: [6], mega_forms: [10034],
+      mega_forms_source: "Pokémon Showdown format data" },
+    { id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [6, 10194], mega_forms: [], mega_forms_source: null },
   ],
   forms: [
     { poke_id: 6, species: "Charizard", form: "charizard", types: ["fire", "flying"], base_stats: stats(80),
@@ -81,6 +83,20 @@ describe("Mega forms (#97)", () => {
     expect(withoutMegaForms(MASTER).forms.map((f) => f.poke_id)).toEqual([6, 10194]);
     const withMegaInUsage = { ...MASTER, regulations: [{ ...MASTER.regulations[0], forms: [6, 10034] }] };
     expect(withoutMegaForms(withMegaInUsage).regulations).toEqual([{ ...MASTER.regulations[0], forms: [6], mega_forms: [] }]);
+  });
+});
+
+describe("megaFormsNote (#131)", () => {
+  it("names the source of the Megas a regulation allows", () => {
+    expect(megaFormsNote(MASTER.regulations[0]))
+      .toBe("Mega forms: the 1 this regulation allows (Pokémon Showdown format data).");
+  });
+  it("says the Megas are not checked for a regulation without a source", () => {
+    expect(megaFormsNote({ ...MASTER.regulations[0], mega_forms_source: null }))
+      .toBe("Mega forms: every Mega of the Pokémon listed; which ones this regulation allows is not checked.");
+  });
+  it("says nothing for a regulation without Mega forms", () => {
+    expect(megaFormsNote(MASTER.regulations[1])).toBe("");
   });
 });
 
