@@ -2,15 +2,18 @@
 learnset per game (PokéAPI version group) of the exported regulations, each with its source. Seam:
 calc_master.build(master_dir, forms, regulations) -> dict."""
 import json
+import re
 
 import pandas as pd
 import pytest
 
 from python.analytics.calc_master import CalcMasterError, build, main, read_regulations
+from python.analytics import regulation_sources
 from python.analytics.regulation_sources import UnmappedRegulationError
 
 SV, CH = "scarlet-violet", "champions"
 MOVE_COLUMNS = ["pokemon_id", "move_id", "learn_method", "level_learned"]
+MA_SOURCE = regulation_sources.MEGA_RULES["gen9championsvgc2026regm-a"].source
 
 
 def _csv(master, name, columns, rows):
@@ -23,9 +26,12 @@ def _add(master, name, rows):
 
 
 @pytest.fixture
-def master(tmp_path):
+def master(tmp_path, monkeypatch):
     """Synthetic PokéAPI CSVs in the crawl_data layout. Charizard (6) and Calyrex-Shadow (10194, form of 898) are in
-    the species dimension; Pikachu (25) is not. Champions teaches Charizard Flare Blitz, Scarlet / Violet does not."""
+    the species dimension; Pikachu (25) is not. Champions teaches Charizard Flare Blitz, Scarlet / Violet does not.
+    Reg M-A's Mega rule (#131) is cut to the one Mega of these CSVs it allows: the real rule names forms they lack."""
+    monkeypatch.setitem(regulation_sources.MEGA_RULES, "gen9championsvgc2026regm-a",
+                        regulation_sources.MegaRule(MA_SOURCE, frozenset({"charizard-mega-x"})))
     m = tmp_path / "raw"
     m.mkdir()
     _csv(m, "stats_raw.csv", ["poke_id", "pokemon", "species_id", "hp", "atk", "def", "spatk", "spdef", "spe"],
@@ -107,9 +113,11 @@ def test_regulations_are_listed_newest_first_with_their_game_and_exported_forms(
     out = build(master, FORMS + [MEGA_X], REGS + [{"id": "gen9vgc2026regf", "label": "Reg F 2026", "poke_ids": [6, 25]}])
     assert out["regulations"] == [
         {"id": "gen9championsvgc2026regm-a", "label": "Champions Reg M-A 2026", "version_group": CH, "forms": [6, 10034],
-         "mega_forms": []},                                                  # a Mega in its team usage stays in forms
-        {"id": "gen9vgc2026regf", "label": "Reg F 2026", "version_group": SV, "forms": [6], "mega_forms": []},   # Pikachu: not exported
-        {"id": "gen9vgc2025regi", "label": "Reg I 2025", "version_group": SV, "forms": [6, 10194], "mega_forms": []}]
+         "mega_forms": [], "mega_forms_source": MA_SOURCE},                  # a Mega in its team usage stays in forms
+        {"id": "gen9vgc2026regf", "label": "Reg F 2026", "version_group": SV, "forms": [6], "mega_forms": [],
+         "mega_forms_source": None},                                         # Pikachu: not exported
+        {"id": "gen9vgc2025regi", "label": "Reg I 2025", "version_group": SV, "forms": [6, 10194], "mega_forms": [],
+         "mega_forms_source": None}]
 
 
 def test_a_mega_evolution_game_lists_the_mega_forms_of_its_species_apart(master):
@@ -119,6 +127,51 @@ def test_a_mega_evolution_game_lists_the_mega_forms_of_its_species_apart(master)
     champions, reg_i = out["regulations"]
     assert (champions["forms"], champions["mega_forms"]) == ([6], [10034])
     assert (reg_i["forms"], reg_i["mega_forms"]) == ([6, 10194], [])         # Scarlet / Violet: no Mega Evolution
+
+
+def _with_raichu(master):
+    """Raichu (26) and Mega Raichu X (10300): PokéAPI lists the Mega, Champions Reg M-A does not allow it (#131)."""
+    _add(master, "stats_raw.csv", [(26, "raichu", 26, 60, 90, 55, 90, 80, 110),
+                                   (10300, "raichu-mega-x", 26, 60, 135, 95, 90, 95, 110)])
+    _add(master, "pokemon_type_raw.csv", [(26, 13, 1), (10300, 13, 1), (10300, 2, 2)])
+    return FORMS + [_form("Raichu", "raichu", 26, ["electric"], [60, 90, 55, 90, 80, 110])]
+
+
+def test_a_regulation_with_a_mega_rule_lists_only_the_megas_it_allows(master):
+    """#131: Reg M-A allows Mega Charizard X, not Mega Raichu X (Pokémon Showdown's championsregma format data), so
+    the calc page cannot offer an illegal Mega; a Mega no regulation allows is not exported at all."""
+    forms = _with_raichu(master)
+    out = build(master, forms, [{**REGS[1], "poke_ids": [6, 26]}])
+    reg = out["regulations"][0]
+    assert (reg["forms"], reg["mega_forms"], reg["mega_forms_source"]) == ([6, 26], [10034], MA_SOURCE)
+    assert 10300 not in {f["poke_id"] for f in out["forms"]}
+
+
+def test_a_mega_evolution_regulation_without_a_rule_lists_every_mega_and_says_so(master):
+    """#131: a Champions regulation with no allowed list keeps the #97 behaviour (every PokéAPI Mega of the species
+    it lists) and names no source, so the page says the Megas are not checked."""
+    forms = _with_raichu(master)
+    out = build(master, forms, [{"id": "gen9championsvgc2026regm-b", "label": "Champions Reg M-B 2026", "poke_ids": [6, 26]}])
+    reg = out["regulations"][0]
+    assert (reg["mega_forms"], reg["mega_forms_source"]) == ([10034, 10300], None)
+
+
+def test_a_mega_rule_naming_a_form_pokeapi_lacks_fails_the_export(master, monkeypatch):
+    """A misspelt allowed Mega would silently drop it: the export fails instead."""
+    monkeypatch.setitem(regulation_sources.MEGA_RULES, "gen9championsvgc2026regm-a",
+                        regulation_sources.MegaRule("test", frozenset({"charizard-mega-x", "charizard-mega-q"})))
+    with pytest.raises(CalcMasterError, match="charizard-mega-q"):
+        build(master, FORMS, REGS)
+
+
+def test_the_mega_rule_of_reg_m_a_names_only_pokeapi_mega_forms():
+    """59 Megas: the 60 legal Mega species entries of Showdown's championsregma minus Meowstic-M / -F (one PokéAPI
+    form, meowstic-mega); not Mega Raichu X / Y or the Mega-Z forms (isNonstandard Past)."""
+    source, allowed = regulation_sources.MEGA_RULES["gen9championsvgc2026regm-a"]
+    assert len(allowed) == 59 and all(re.search(r"-mega(-|$)", f) for f in allowed)
+    assert {"meowstic-mega", "floette-mega", "charizard-mega-y"} <= allowed
+    assert not {"raichu-mega-x", "raichu-mega-y", "absol-mega-z", "garchomp-mega-z", "lucario-mega-z"} & allowed
+    assert "championsregma" in source
 
 
 def test_a_mega_form_has_its_own_typing_stats_abilities_and_learnset(master):
@@ -276,4 +329,4 @@ def test_a_learnset_lists_the_weather_and_terrain_moves_the_form_learns(master):
     assert _get(out, 6)["learnsets"][CH]["field_moves"] == []                  # not taught in Champions
     assert _get(out, 10194)["learnsets"][SV]["field_moves"] == ["grassy-terrain"]   # borrowed with its source (Calyrex)
     assert {m["name"] for m in out["moves"]} == {"flamethrower", "flare-blitz", "shadow-ball", "counter", "low-kick"}
-    assert out["schema_version"] == 6
+    assert out["schema_version"] == 7

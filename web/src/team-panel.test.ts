@@ -6,7 +6,7 @@ import { mountTeamPanel } from "./team-panel";
 
 const stats = (v: number) => ({ hp: v, atk: v, def: v, spatk: v, spdef: v, spe: v });
 const MASTER: CalcMaster = {
-  schema_version: 6, level: 50, regulations: [{ id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [], mega_forms: [] }], skipped: [], type_chart: [],
+  schema_version: 7, level: 50, regulations: [{ id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [], mega_forms: [], mega_forms_source: null }], skipped: [], type_chart: [],
   items: [{ name: "focus-sash", category: "held-items" }],
   forms: [{ poke_id: 987, species: "Flutter Mane", form: "flutter-mane", types: ["ghost", "fairy"], base_stats: stats(100),
     abilities: ["protosynthesis"], abilities_from: null, mega: false, learnsets: { "scarlet-violet": { moves: [585], version_group: "scarlet-violet", poke_id: 987, field_moves: [] } } }],

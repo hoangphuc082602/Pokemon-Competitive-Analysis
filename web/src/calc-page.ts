@@ -3,6 +3,7 @@ import {
   buildRequest,
   calculableMaster,
   calcScope,
+  megaFormsNote,
   uncalculableNote,
   displayName,
   hitsLabel,
@@ -192,16 +193,21 @@ function fieldInputs(onChange: () => void): () => CalcField {
     hits: hits.value ? Number(hits.value) : null });
 }
 
-/** Regulation picker (#37), newest first: it sets the forms listed and the game whose learnsets are used. */
+/** Regulation picker (#37), newest first: it sets the forms listed and the game whose learnsets are used; the
+ * note under it says which Mega forms are listed (#131). */
 function regulationPicker(master: CalcMaster, onPick: (reg: CalcRegulation) => void) {
   const pick = el("select");
   options(pick, master.regulations.map((r) => [r.id, r.label]), master.regulations[0].id);
+  const megas = el("span", { className: "muted", textContent: megaFormsNote(master.regulations[0]) });
   pick.addEventListener("change", (e) => {
     e.stopPropagation();   // not an edit of a side
-    onPick(master.regulations.find((r) => r.id === pick.value) ?? master.regulations[0]);
+    const reg = master.regulations.find((r) => r.id === pick.value) ?? master.regulations[0];
+    megas.textContent = megaFormsNote(reg);
+    onPick(reg);
   });
   $("calc").prepend(el("div", { className: "filters calc-regulation" }, el("label", {}, "Regulation", pick),
-    el("span", { className: "muted", textContent: "Pokémon seen in its team usage; learnsets of its game (PokéAPI)." })));
+    el("span", { className: "muted", textContent: "Pokémon seen in its team usage; learnsets of its game (PokéAPI)." }),
+    megas));
 }
 
 async function main() {
