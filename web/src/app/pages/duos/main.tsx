@@ -4,18 +4,13 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../../styles/shell.css";
-import type { FetchJson } from "../../../data";
-import { fetchJson } from "../../../services/manifest";
+import { sharedFetcher } from "../../../services/manifest";
 import { AppHeader } from "../../shell/AppHeader";
 import type { ThemeStorage } from "../../shell/theme";
 import { DuosPage } from "./DuosPage";
 
 const storage: ThemeStorage = { setItem: (k, v) => window.localStorage.setItem(k, v) };
-const answers = new Map<string, Promise<unknown>>();
-const shared: FetchJson = (url) => {
-  if (!answers.has(url)) answers.set(url, fetchJson(url).catch((e: unknown) => { answers.delete(url); throw e; }));
-  return answers.get(url)!;
-};
+const shared = sharedFetcher();
 
 /** The page on the browser's location: `search` follows pushState (picks) and popstate (Back / Forward). */
 function DuosRoute() {

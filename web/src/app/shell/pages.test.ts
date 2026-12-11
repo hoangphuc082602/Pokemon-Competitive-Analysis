@@ -1,4 +1,5 @@
-// The four v1.0 pages carry the shell mounts (#128, M4) and no hand-written nav or footer text any more.
+// The v1.0 pages carry the shell mounts (#128, M4) and no hand-written nav or footer text any more; the React pages
+// (duos #136, insights #138) mount the shell from their own entry.
 import { describe, expect, it } from "vitest";
 import calc from "../../../calc.html?raw";
 import index from "../../../index.html?raw";
@@ -7,7 +8,7 @@ import team from "../../../team.html?raw";
 import duos from "../../../duos.html?raw";
 import { THEME_BOOT_SCRIPT } from "./theme";
 
-const PAGES = { "index.html": [index, "meta"], "insights.html": [insights, "insights"], "calc.html": [calc, "calc"], "team.html": [team, "team"] };
+const PAGES = { "index.html": [index, "meta"], "calc.html": [calc, "calc"], "team.html": [team, "team"] };
 
 describe("v1.0 pages host the shell", () => {
   for (const [file, [html, page]] of Object.entries(PAGES)) {
@@ -33,5 +34,19 @@ describe("duos.html (#136)", () => {
     expect(duos).not.toContain("/src/app/shell/mount.tsx");
     expect(duos).not.toContain("style.css");
     expect(duos.slice(0, duos.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
+  });
+});
+
+describe("insights.html (#138)", () => {
+  it("is a React page: header, root and footer mounts for \"insights\", its own entry, no v1.0 script or CSS", () => {
+    expect(insights).toContain(`<div id="app-header" data-page="insights"></div>`);
+    expect(insights).toContain(`<div id="app-root"></div>`);
+    expect(insights).toContain(`<footer id="app-footer"></footer>`);
+    expect(insights).toContain(`<script type="module" src="/src/app/pages/insights/main.tsx"></script>`);
+    expect(insights.match(/<script type="module"/g)).toHaveLength(1);
+    expect(insights).not.toContain("/src/app/shell/mount.tsx");
+    expect(insights).not.toContain("insights-page");
+    expect(insights).not.toContain("Non-commercial fan project");   // footer text lives in AppFooter
+    expect(insights.slice(0, insights.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
   });
 });

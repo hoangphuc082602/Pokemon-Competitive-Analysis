@@ -12,6 +12,16 @@ export const fetchJson: FetchJson = async (url) => {
   return res.json();
 };
 
+/** A fetcher that keeps each answer, for everything one page loads: the header's snapshot badge and the page then read
+ *  manifest.json once (M4 decision 2a). A failed read is forgotten, so a later call tries again. */
+export function sharedFetcher(fetcher: FetchJson = fetchJson): FetchJson {
+  const answers = new Map<string, Promise<unknown>>();
+  return (url) => {
+    if (!answers.has(url)) answers.set(url, fetcher(url).catch((e: unknown) => { answers.delete(url); throw e; }));
+    return answers.get(url)!;
+  };
+}
+
 export type ManifestState =
   | { status: "loading" }
   | { status: "ready"; manifest: Manifest }

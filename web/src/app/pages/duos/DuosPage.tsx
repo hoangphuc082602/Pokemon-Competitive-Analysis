@@ -10,9 +10,10 @@ import { MetaList } from "../../../components/ui/MetaList";
 import { ScrollTable } from "../../../components/ui/ScrollTable";
 import { SelectField } from "../../../components/ui/SelectField";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
+import { REG } from "../insights/regulation";
 
-/** The Insights regulation (insights-page.ts REG): the default view when it has duo files, as in v1.0. */
-export const DEFAULT_REG = "gen9vgc2026regf";
+/** The Insights regulation: the default view when it has duo files, as in v1.0. */
+export const DEFAULT_REG = REG;
 export const DEFAULT_BAND = "all";
 
 export interface View { reg: string; band: string }
