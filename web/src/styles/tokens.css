@@ -1,12 +1,13 @@
 /* Design tokens (M2, docs/ui-ux/M2-DESIGN-SYSTEM.md, Gate 03 approved 2026-12-10).
    Light by default; dark from the OS unless <html data-theme="light">, or forced by <html data-theme="dark">.
-   Scoped to .vgc-ui (M4): some names (--bg, --surface, --text, --muted, --border, --up, --down) also exist in the
-   v1.0 src/style.css with other values, so the tokens must not reach :root while v1.0 page content is on screen. */
+   Scoped to .vgc-ui (M4): some names (--bg, --surface, --text, --muted, --border, --up, --down, --hl, --control-border) also exist in the
+   v1.0 src/style.css, most with other values, so the tokens must not reach :root while v1.0 page content is on screen. */
 .vgc-ui {
   --bg: #f5f6f8;
   --surface: #ffffff;
   --surface-2: #eef1f5;
   --border: #dde1e7;
+  --control-border: #858c99; /* select / input edge, 3:1 (#141) */
   --text: #15181d;
   --muted: #5b6270;
   --primary: #1f56d6;
@@ -14,6 +15,7 @@
   --primary-soft: #e7eefc;
   --up: #17723f;
   --down: #b42318;
+  --hl: #0b7480; /* highlighted data figures (#141) */
   --warn: #8a5a00;
   --warn-soft: #fff4dc;
   --err-soft: #fdecea;
@@ -48,6 +50,7 @@
     --surface: #171b21;
     --surface-2: #1e232b;
     --border: #2c323c;
+    --control-border: #6b7483;
     --text: #e6e9ee;
     --muted: #9aa3b2;
     --primary: #7ea2ff;
@@ -55,6 +58,7 @@
     --primary-soft: #1c2a4a;
     --up: #4fd08a;
     --down: #ff8a7a;
+    --hl: #31c1cc;
     --warn: #f0b44c;
     --warn-soft: #2e2410;
     --err-soft: #3a1c1a;
@@ -67,6 +71,7 @@
   --surface: #171b21;
   --surface-2: #1e232b;
   --border: #2c323c;
+  --control-border: #6b7483;
   --text: #e6e9ee;
   --muted: #9aa3b2;
   --primary: #7ea2ff;
@@ -74,6 +79,7 @@
   --primary-soft: #1c2a4a;
   --up: #4fd08a;
   --down: #ff8a7a;
+  --hl: #31c1cc;
   --warn: #f0b44c;
   --warn-soft: #2e2410;
   --err-soft: #3a1c1a;

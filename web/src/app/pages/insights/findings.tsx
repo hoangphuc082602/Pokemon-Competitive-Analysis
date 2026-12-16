@@ -29,7 +29,7 @@ type Src = "export" | "eda";
 /** A highlighted figure with its source: computed from the export, or quoted from the EDA report (marked "EDA"). */
 function Fig({ children, src = "export" }: { children: string; src?: Src }) {
   const strong = (
-    <strong className="font-bold text-text"
+    <strong className="font-bold text-hl"
       title={src === "export" ? "Computed from the exported data (Meta Overview)" : "Quoted from the generated EDA report"}>
       {children}
     </strong>

@@ -15,6 +15,7 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
+  --color-control-border: var(--control-border);
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-primary: var(--primary);
@@ -22,6 +23,7 @@
   --color-primary-soft: var(--primary-soft);
   --color-up: var(--up);
   --color-down: var(--down);
+  --color-hl: var(--hl);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-err-soft: var(--err-soft);

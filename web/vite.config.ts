@@ -19,5 +19,6 @@ export default defineConfig({
     },
   },
   server: { fs: { allow: [".."] } },
-  test: { environment: "node" },
+  // Vitest empties CSS files by default; contrast.test.ts reads two of them as text (#141).
+  test: { environment: "node", css: { include: [/\.css\?raw$/] } },
 } as Parameters<typeof defineConfig>[0]);

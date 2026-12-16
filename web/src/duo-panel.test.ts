@@ -40,19 +40,61 @@ describe("duo panel", () => {
     expect(rows[1].textContent).toContain("no held items");
   });
 
-  it("loads the index and the file only when asked", async () => {
+  const entry = (regulation: string, rating_band: string) =>
+    ({ regulation, rating_band, path: `duo_counters/${regulation}__${rating_band}.json`, duos: 2, bytes: 1 });
+  const INDEX: DuoIndex = { weights: {}, weights_version: "v1", verdict: "x",
+    files: [entry("regNew", "all"), entry("regNew", "1500_plus"), entry("regOther", "below_1200")] };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  /** The panel on an empty page, with every URL it asks for; `index` is called at each index request. */
+  const mount = (index: () => DuoIndex = () => INDEX) => {
     const urls: string[] = [];
-    const index: DuoIndex = { weights: {}, weights_version: "v1", verdict: "x",
-      files: [{ regulation: "regNew", rating_band: "all", path: "duo_counters/regNew__all.json", duos: 2, bytes: 1 }] };
     const root = document.createElement("section");
     const update = mountDuoPanel(root, { manifest: { snapshot_date: "d", regulations: [] } as unknown as Manifest, master: MASTER,
-      base: "", fetchJson: async (u) => { urls.push(u); return u.endsWith("index.json") ? index : FILE; } });
+      base: "", fetchJson: async (u) => {
+        urls.push(u);
+        if (u.endsWith("index.json")) return index();
+        const f = INDEX.files.find((x) => x.path === u)!;
+        return { ...FILE, regulation: f.regulation, rating_band: f.rating_band };
+      } });
+    const [reg, band] = [...root.querySelectorAll("select")];
+    const pick = (select: HTMLSelectElement, value: string) => { select.value = value; select.dispatchEvent(new Event("change")); };
+    return { root, update, urls, reg, band, pick, button: root.querySelector("button")! };
+  };
+  const values = (select: HTMLSelectElement) => [...select.options].map((o) => o.value);
+
+  it("fills the pickers from the index before the check, and loads a duo file only when asked", async () => {
+    const { root, update, urls, reg, band, button } = mount();
     update(team(727));
-    expect(urls).toEqual([]);
-    root.querySelector("button")!.click();
-    await new Promise((r) => setTimeout(r, 0));
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
+    expect([values(reg), values(band)]).toEqual([["regNew", "regOther"], ["all", "1500_plus"]]);
+    expect(urls).toEqual(["duo_counters/index.json"]);
+    button.click();
+    await settle();
     expect(urls).toEqual(["duo_counters/index.json", "duo_counters/regNew__all.json"]);
     expect(root.querySelector("tbody")!.textContent).toContain("Incineroar");
+  });
+
+  it("checks the regulation and band picked before the check", async () => {
+    const { urls, reg, band, pick, button } = mount();
+    await settle();
+    pick(reg, "regOther");
+    await settle();
+    expect(values(band)).toEqual(["below_1200"]);
+    expect(urls).toEqual(["duo_counters/index.json"]);
+    button.click();
+    await settle();
+    expect(urls.slice(1)).toEqual(["duo_counters/regOther__below_1200.json"]);
+  });
+
+  it("says when the index cannot be loaded, and the button retries", async () => {
+    let calls = 0;
+    const { root, reg, button } = mount(() => { if (calls++ === 0) throw new Error("HTTP 503"); return INDEX; });
+    await settle();
+    expect(root.querySelector("[role=status]")!.textContent).toContain("HTTP 503");
+    expect(button.disabled).toBe(false);
+    button.click();
+    await settle();
+    expect(values(reg)).toEqual(["regNew", "regOther"]);
+    expect(root.querySelector("[role=status]")!.textContent).toContain("most frequent opposing duos");
   });
 });

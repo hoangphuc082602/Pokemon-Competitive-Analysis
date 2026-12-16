@@ -78,25 +78,35 @@ export function mountDuoPanel(root: HTMLElement, deps: DuoPanelDeps): (team: Tea
       status.textContent = `Could not load the duo data: ${e instanceof Error ? e.message : e}`;
     }
   };
+  /** Loads the index (once) and fills the pickers; false when the export has no duo data. */
+  const fillPickers = async (): Promise<boolean> => {
+    if (index) return index.files.length > 0;
+    index = await loadDuoIndex(deps.fetchJson, deps.base);
+    const has = new Set(index.files.map((f) => f.regulation));      // newest first, as the suggestions panel
+    const regs = [...deps.master.regulations.map((r) => r.id).filter((r) => has.has(r)),
+      ...[...has].filter((r) => !deps.master.regulations.some((m) => m.id === r))];
+    if (!regs.length) { status.textContent = "No duo counter data in this export."; return false; }
+    regSelect.replaceChildren(...regs.map((r) => el("option", { value: r, textContent: regulationLabel(deps.manifest, r) })));
+    regSelect.value = regs[0];
+    fillBands();
+    return true;
+  };
+  const unavailable = (e: unknown) => { status.textContent = `Duo data unavailable: ${e instanceof Error ? e.message : e}`; };
   start.addEventListener("click", async () => {
     start.disabled = true;
     try {
-      index ??= await loadDuoIndex(deps.fetchJson, deps.base);
-      const has = new Set(index.files.map((f) => f.regulation));      // newest first, as the suggestions panel
-      const regs = [...deps.master.regulations.map((r) => r.id).filter((r) => has.has(r)),
-        ...[...has].filter((r) => !deps.master.regulations.some((m) => m.id === r))];
-      if (!regs.length) { status.textContent = "No duo counter data in this export."; return; }
-      regSelect.replaceChildren(...regs.map((r) => el("option", { value: r, textContent: regulationLabel(deps.manifest, r) })));
-      regSelect.value = regs[0];
-      fillBands();
+      await filling;      // the first load may still be running
+      if (!await fillPickers()) return;
       start.hidden = true;
       await select();
     } catch (e) {
-      status.textContent = `Duo data unavailable: ${e instanceof Error ? e.message : e}`;
+      unavailable(e);
       start.disabled = false;
     }
   });
-  regSelect.addEventListener("change", () => { fillBands(); void select(); });
-  bandSelect.addEventListener("change", () => { void select(); });
+  // before the check a pick only changes the pickers; after it, the chosen duo file is loaded
+  regSelect.addEventListener("change", () => { fillBands(); if (start.hidden) void select(); });
+  bandSelect.addEventListener("change", () => { if (start.hidden) void select(); });
+  const filling = fillPickers().catch(unavailable);      // the button retries
   return (team: Team) => { shown = team; render(); };
 }
