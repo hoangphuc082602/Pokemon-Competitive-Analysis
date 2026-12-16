@@ -11,5 +11,6 @@ web/node_modules/
 web/dist/
 web/.vite/
 !web/public/data/
+!python/test/fixtures/showdown/data/
 .pnpm-store/
 AGENTS.md

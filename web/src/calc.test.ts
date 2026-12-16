@@ -15,7 +15,7 @@ import {
   moveLabel,
   parseCalcMaster,
   calcScope,
-  megaFormsNote,
+  rulesNote,
   withoutMegaForms,
   spreadError,
   type CalcMaster,
@@ -24,12 +24,12 @@ import {
 
 const stats = (v: number) => ({ hp: v, atk: v, def: v, spatk: v, spdef: v, spe: v });
 const MASTER: CalcMaster = {
-  schema_version: 7,
+  schema_version: 8,
   level: 50,
   regulations: [
     { id: "gen9championsvgc2026regm-a", label: "Champions Reg M-A 2026", version_group: "champions", forms: [6], mega_forms: [10034],
-      mega_forms_source: "Pokémon Showdown format data" },
-    { id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [6, 10194], mega_forms: [], mega_forms_source: null },
+      allowed_forms: [6], items: ["leftovers"], rules_source: "Pokémon Showdown format data" },
+    { id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [6, 10194], mega_forms: [], allowed_forms: null, items: null, rules_source: null },
   ],
   forms: [
     { poke_id: 6, species: "Charizard", form: "charizard", types: ["fire", "flying"], base_stats: stats(80),
@@ -81,22 +81,25 @@ describe("Mega forms (#97)", () => {
   });
   it("the team builder never sees a Mega form (battle-only: a team holds the base form and its Mega Stone)", () => {
     expect(withoutMegaForms(MASTER).forms.map((f) => f.poke_id)).toEqual([6, 10194]);
-    const withMegaInUsage = { ...MASTER, regulations: [{ ...MASTER.regulations[0], forms: [6, 10034] }] };
-    expect(withoutMegaForms(withMegaInUsage).regulations).toEqual([{ ...MASTER.regulations[0], forms: [6], mega_forms: [] }]);
+    const withMegaInUsage = { ...MASTER, regulations: [{ ...MASTER.regulations[0], forms: [6, 10034], allowed_forms: [6, 10034] }] };
+    expect(withoutMegaForms(withMegaInUsage).regulations).toEqual([{ ...MASTER.regulations[0], forms: [6], allowed_forms: [6], mega_forms: [] }]);
   });
 });
 
-describe("megaFormsNote (#131)", () => {
-  it("names the source of the Megas a regulation allows", () => {
-    expect(megaFormsNote(MASTER.regulations[0]))
-      .toBe("Mega forms: the 1 this regulation allows (Pokémon Showdown format data).");
+describe("rules of a regulation (#131, #147)", () => {
+  const unchecked = { ...MASTER.regulations[0], allowed_forms: null, items: null, rules_source: null };
+  it("lists every form it allows, or those seen in its team usage without rule data", () => {
+    const reg = { ...MASTER.regulations[0], forms: [6], allowed_forms: [6, 10194] };
+    expect(calcScope(reg)).toEqual([6, 10194, 10034]);
+    expect(calcScope({ ...reg, allowed_forms: null })).toEqual([6, 10034]);
   });
-  it("says the Megas are not checked for a regulation without a source", () => {
-    expect(megaFormsNote({ ...MASTER.regulations[0], mega_forms_source: null }))
-      .toBe("Mega forms: every Mega of the Pokémon listed; which ones this regulation allows is not checked.");
+  it("names the source of the rules", () => {
+    expect(rulesNote(MASTER.regulations[0])).toBe(
+      "Lists only the Pokémon, the 1 Mega forms and the items this regulation allows (Pokémon Showdown format data).");
   });
-  it("says nothing for a regulation without Mega forms", () => {
-    expect(megaFormsNote(MASTER.regulations[1])).toBe("");
+  it("says nothing is checked without rule data", () => {
+    expect(rulesNote(unchecked)).toBe("Not checked: no rule data for this regulation. Listed: the Pokémon seen in its team " +
+      "usage, every Mega of them and every item.");
   });
 });
 

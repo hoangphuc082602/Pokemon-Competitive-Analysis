@@ -47,9 +47,10 @@ export interface PokemonEditor {
   tera(): string;
   /** Shows this set; moves the form cannot use are left blank. Fires no change event. */
   load(side: SideInput, moves: number[], item?: string, tera?: string): void;
-  /** Lists only the forms `formIds` (null = all) and the learnsets of `versionGroup` (#37); keeps the picked form,
-   * ability and moves where they still apply. Fires no change event. */
-  setScope(versionGroup: string, formIds: number[] | null): void;
+  /** Lists only the forms `formIds` and the items `itemNames` (null = all, #147) and the learnsets of `versionGroup`
+   * (#37); keeps the picked form, ability, item and moves where they still apply. Returns what it had to change (nothing
+   * changes silently); with keepOutside the picked form, item and moves stay, marked. Fires no change event. */
+  setScope(versionGroup: string, formIds: number[] | null, itemNames?: string[] | null): string[];
 }
 
 export interface EditorOptions {
@@ -63,9 +64,15 @@ export interface EditorOptions {
   teraTypes?: readonly string[];
   /** Game whose learnsets are listed (PokéAPI version group); default: the newest regulation's. */
   versionGroup?: string;
+  /** load / setScope keep a picked form, item or move outside the scope, as an option marked OUTSIDE (team builder: a team is never
+   * changed by looking at another regulation); default: it is replaced / removed. */
+  keepOutside?: boolean;
   /** Called on every edit made by the user. */
   onChange: () => void;
 }
+
+/** Suffix of an option kept although the regulation does not allow or list it. */
+export const OUTSIDE = "not in this regulation";
 
 export function createPokemonEditor(root: HTMLElement, master: CalcMaster, opts: EditorOptions): PokemonEditor {
   const forms = [...master.forms].sort((a, b) => displayName(a.form).localeCompare(displayName(b.form)));
@@ -84,17 +91,32 @@ export function createPokemonEditor(root: HTMLElement, master: CalcMaster, opts:
   if (opts.teraTypes) {
     options(tera, [["", "— not chosen —"], ...opts.teraTypes.map((t): [string, string] => [t, displayName(t)])], "");
   }
-  if (opts.withItem) {
-    item.append(el("option", { value: "", textContent: "— no item —" }));
+  const listItems = (names: string[] | null) => {
+    item.replaceChildren(el("option", { value: "", textContent: "— no item —" }));
     const groups = new Map<string, HTMLOptGroupElement>();
+    const allowed = names && new Set(names);
     for (const it of master.items) {
+      if (allowed && !allowed.has(it.name)) continue;
       if (!groups.has(it.category)) groups.set(it.category, el("optgroup", { label: displayName(it.category) }));
       groups.get(it.category)!.append(el("option", { value: it.name, textContent: displayName(it.name) }));
     }
     item.append(...[...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, g]) => g));
-  }
+  };
+  if (opts.withItem) listItems(null);
 
   const form = (): CalcForm => byId.get(pokemon.value) ?? start;
+  /** Picks a move; one the list lacks is added marked OUTSIDE with keepOutside, else left blank (the first when required). */
+  const pickMove = (sel: HTMLSelectElement, id: string) => {
+    if (![...sel.options].some((o) => o.value === id)) {
+      const move = opts.keepOutside ? master.moves.find((m) => String(m.id) === id) : undefined;
+      if (!move) {
+        if (optional) sel.value = "";
+        return;
+      }
+      sel.append(el("option", { value: id, textContent: `${moveLabel(move)} (${OUTSIDE})` }));
+    }
+    sel.value = id;
+  };
   const refreshForm = () => {
     const f = form();
     options(ability, f.abilities.map((a) => [a, displayName(a)]), defaultSide(f).ability);
@@ -145,20 +167,39 @@ export function createPokemonEditor(root: HTMLElement, master: CalcMaster, opts:
       if (opts.withItem) item.value = held;
       if (opts.teraTypes) tera.value = teraType;
       moveSelects.forEach((sel, i) => {
-        const id = moves[i] === undefined ? "" : String(moves[i]);
-        if ([...sel.options].some((o) => o.value === id)) sel.value = id;
-        else if (optional) sel.value = "";
+        pickMove(sel, moves[i] === undefined ? "" : String(moves[i]));
       });
     },
-    setScope(group, formIds) {
+    setScope(group, formIds, itemNames = null) {
       versionGroup = group;
-      const allowed = formIds === null ? forms : forms.filter((f) => formIds.includes(f.poke_id));
+      const changes: string[] = [];
+      const ids = formIds && new Set(formIds);
+      const allowed = ids === null ? forms : forms.filter((f) => ids.has(f.poke_id));
       const shown = allowed.length > 0 ? allowed : forms;
-      const before = pokemon.value, abilityBefore = ability.value;
-      const keep = shown.find((f) => String(f.poke_id) === before) ?? shown.find((f) => f.form === opts.preferred) ?? shown[0];
-      options(pokemon, shown.map((f) => [String(f.poke_id), displayName(f.form)]), String(keep.poke_id));
+      const before = pokemon.value, abilityBefore = ability.value, itemBefore = item.value;
+      const movesBefore = moveSelects.map((s) => s.value);
+      const inScope = shown.find((f) => String(f.poke_id) === before);
+      const outside = !inScope && opts.keepOutside ? byId.get(before) : undefined;
+      const keep = inScope ?? outside ?? shown.find((f) => f.form === opts.preferred) ?? shown[0];
+      const listed = shown.map((f): [string, string] => [String(f.poke_id), displayName(f.form)]);
+      if (outside) listed.unshift([before, `${displayName(outside.form)} (${OUTSIDE})`]);
+      options(pokemon, listed, String(keep.poke_id));
+      if (pokemon.value !== before) changes.push(`${displayName(byId.get(before)!.form)} replaced by ${displayName(keep.form)}`);
       refreshForm();
       if (pokemon.value === before && [...ability.options].some((o) => o.value === abilityBefore)) ability.value = abilityBefore;
+      if (opts.keepOutside) moveSelects.forEach((sel, i) => pickMove(sel, movesBefore[i]));
+      if (opts.withItem) {
+        listItems(itemNames);
+        if (itemBefore && opts.keepOutside && itemNames && !itemNames.includes(itemBefore)) {
+          item.append(el("option", { value: itemBefore, textContent: `${displayName(itemBefore)} (${OUTSIDE})` }));
+        }
+        item.value = itemBefore;
+        if (item.value !== itemBefore) {
+          item.value = "";
+          changes.push(`${displayName(itemBefore)} removed`);
+        }
+      }
+      return changes;
     },
   };
 }
