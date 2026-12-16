@@ -3,7 +3,8 @@
 // no Pyodide; tested with Vitest. Forms, abilities, natures and moves
 // are the ids / slugs of calc_master.json (calc.ts); checking them against the master data is the page's job.
 import {
-  CALC_TERA_TYPES, defaultVersionGroup, displayName, movesFor, spreadError, STATS, type CalcForm, type CalcMaster, type SideInput, type Stats,
+  CALC_TERA_TYPES, defaultVersionGroup, displayName, listedForms, movesFor, spreadError, STATS, type CalcForm, type CalcMaster,
+  type CalcRegulation, type SideInput, type Stats,
 } from "./calc";
 
 export const MAX_MEMBERS = 6, MAX_MOVES = 4, MAX_NAME = 60;
@@ -266,14 +267,15 @@ export function browserStorage(): Storage | null {
 /**
  * Checks a team (from a link or storage) against the calculator data: Pokémon not in the data are left out, an
  * unknown ability / nature is replaced by the form's first ability / Hardy, moves outside the form's damaging-move
- * list in `versionGroup` (default: the newest regulation's game) are dropped, an item not in the item list is removed. Each change gets a note for the page to show; nothing
+ * list in `versionGroup` (default: the newest regulation's game; null: in any game) are dropped, an item not in the item list is removed. Each change gets a note for the page to show; nothing
  * is changed silently. The item clause is not repaired here: teamError reports it.
  */
-export function resolveTeam(master: CalcMaster, team: Team, versionGroup = defaultVersionGroup(master)):
+export function resolveTeam(master: CalcMaster, team: Team, versionGroup: string | null = defaultVersionGroup(master)):
   { team: Team; notes: string[] } {
   const forms = new Map(master.forms.map((f) => [f.poke_id, f]));
   const natures = new Set(master.natures.map((n) => n.name));
   const items = new Set(master.items.map((i) => i.name));
+  const games = versionGroup === null ? [...new Set(master.regulations.map((r) => r.version_group))] : [versionGroup];
   const notes: string[] = [];
   const members: TeamMember[] = [];
   for (const m of team.members) {
@@ -296,7 +298,7 @@ export function resolveTeam(master: CalcMaster, team: Team, versionGroup = defau
       notes.push(`${who}: item ${item} is not in the item list: removed.`);
       item = "";
     }
-    const known = new Set(movesFor(master, form, versionGroup).moves.map((mv) => mv.id));
+    const known = new Set(games.flatMap((g) => movesFor(master, form, g).moves.map((mv) => mv.id)));
     const moves = m.moves.filter((id) => known.has(id));
     if (moves.length < m.moves.length) {
       const n = m.moves.length - moves.length;
@@ -305,6 +307,25 @@ export function resolveTeam(master: CalcMaster, team: Team, versionGroup = defau
     members.push({ ...m, ability, nature, item, moves });
   }
   return { team: { name: team.name, members }, notes };
+}
+
+/** What in the team the regulation does not allow or list (#147), one line per Pokémon / item; [] when it all fits. Shown
+ * by the team builder; the team itself is never changed for it. */
+export function regulationNotes(master: CalcMaster, reg: CalcRegulation, team: Team): string[] {
+  const listed = new Set(listedForms(reg)), items = reg.items && new Set(reg.items);
+  const forms = new Map(master.forms.map((f) => [f.poke_id, f]));
+  return team.members.flatMap((m) => {
+    const form = forms.get(m.poke_id);
+    const who = form ? displayName(form.form) : `Pokémon #${m.poke_id}`;
+    const learned = form && new Set(movesFor(master, form, reg.version_group).moves.map((mv) => mv.id));
+    const moves = learned ? master.moves.filter((mv) => m.moves.includes(mv.id) && !learned.has(mv.id)) : [];
+    return [
+      ...(listed.has(m.poke_id) ? []
+        : [reg.allowed_forms ? `${who} is not allowed in ${reg.label}.` : `${who} is not seen in the team usage of ${reg.label}.`]),
+      ...(m.item && items && !items.has(m.item) ? [`${who}: ${displayName(m.item)} is not allowed in ${reg.label}.`] : []),
+      ...(moves.length ? [`${who}: ${moves.map((mv) => displayName(mv.name)).join(", ")} not in its learnset for ${reg.label}.`] : []),
+    ];
+  });
 }
 
 /** A calculator side (or a member editor) as a team member. */

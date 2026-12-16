@@ -2,8 +2,8 @@
 // moves), named teams saved in this browser, a share link, a Showdown paste (#20), and a link that opens a member in
 // the damage calculator.
 // Needs only calc_master.json: no Python engine. DOM only; the logic is in team.ts and showdown.ts.
-import { defaultSide, displayName, type CalcForm, type CalcMaster } from "./calc";
-import { createPokemonEditor, el } from "./pokemon-editor";
+import { defaultSide, displayName, listedForms, rulesNote, type CalcForm, type CalcMaster } from "./calc";
+import { createPokemonEditor, el, options } from "./pokemon-editor";
 import { showdownPaste } from "./showdown";
 import {
   calcLink,
@@ -14,6 +14,7 @@ import {
   MAX_MOVES,
   MAX_NAME,
   memberFromSide,
+  regulationNotes,
   TERA_TYPES,
   resolveTeam,
   sideFromMember,
@@ -33,11 +34,15 @@ export function mountTeamPanel(root: HTMLElement, master: CalcMaster, store: Tea
   const forms = new Map(master.forms.map((f) => [f.poke_id, f]));
   let team: Team = { name: "", members: [] };
   let savedId: string | null = null;
+  let reg = master.regulations[0];   // #147: the Pokémon, items and learnsets listed; not part of the team
   let dirty = false;
 
   const status = el("p", { className: "context", role: "status", ariaLive: "polite" });
   const name = el("input", { type: "text", maxLength: MAX_NAME, placeholder: UNTITLED });
-  const saved = el("select");
+  const saved = el("select"), regulation = el("select");
+  options(regulation, master.regulations.map((r) => [r.id, r.label]), reg.id);
+  const rules = el("p", { className: "note", textContent: rulesNote(reg) });
+  const illegal = el("p", { className: "down", role: "status", hidden: true });
   const button = (text: string) => el("button", { type: "button", textContent: text });
   const saveBtn = button("Save"), newBtn = button("New team"), deleteBtn = button("Delete saved team"),
     shareBtn = button("Share link"), pasteBtn = button("Showdown paste"), addBtn = button("Add Pokémon");
@@ -46,14 +51,19 @@ export function mountTeamPanel(root: HTMLElement, master: CalcMaster, store: Tea
   const list = el("ol", { className: "team-list" });
   const clause = el("p", { className: "down", role: "alert", hidden: true });
   root.append(
+    el("div", { className: "filters" }, el("label", {}, "Regulation", regulation)), rules,
     el("div", { className: "filters" }, el("label", {}, "Team name", name), el("label", {}, "Saved teams", saved)),
     el("div", { className: "team-actions" }, saveBtn, newBtn, deleteBtn, shareBtn, pasteBtn),
-    share, paste, status, clause, list,
+    share, paste, status, clause, illegal, list,
     el("div", { className: "team-actions" }, addBtn),
   );
 
-  /** Item clause shown as soon as two members hold the same item; Save and Share link refuse such a team. */
+  /** Item clause shown as soon as two members hold the same item; Save and Share link refuse such a team. What the
+   * picked regulation does not allow (#147) is named too, but such a team can be saved: it may be for another one. */
   const renderClause = () => {
+    const notes = regulationNotes(master, reg, team);
+    illegal.textContent = notes.join(" ");
+    illegal.hidden = notes.length === 0;
     const bad = itemClauseError(team);
     clause.textContent = bad ?? "";
     clause.hidden = bad === null;
@@ -93,7 +103,7 @@ export function mountTeamPanel(root: HTMLElement, master: CalcMaster, store: Tea
       const refreshLinks = () => {
         for (const side of ["attacker", "defender"] as const) calcLinks[side].href = calcUrl + calcLink(side, team.members[i]);
       };
-      const editor = createPokemonEditor(box, master, { moveSlots: MAX_MOVES, withItem: true, teraTypes: TERA_TYPES,
+      const editor = createPokemonEditor(box, master, { moveSlots: MAX_MOVES, withItem: true, teraTypes: TERA_TYPES, keepOutside: true, versionGroup: reg.version_group,
         onChange: () => {
           team.members[i] = memberFromSide(editor.read(), editor.moves(), editor.item(), editor.tera());
           edited();
@@ -103,6 +113,7 @@ export function mountTeamPanel(root: HTMLElement, master: CalcMaster, store: Tea
         } });
       // resolved team: the form is in the data
       editor.load(sideFromMember(forms.get(m.poke_id)!, m), m.moves, m.item, m.tera);
+      editor.setScope(reg.version_group, listedForms(reg), reg.items);
       refreshLinks();
       const remove = button("Remove");
       remove.addEventListener("click", () => {
@@ -129,7 +140,7 @@ export function mountTeamPanel(root: HTMLElement, master: CalcMaster, store: Tea
 
   /** Shows a team (checked against the game data); returns the notes on what had to change. */
   const open = (next: Team, id: string | null) => {
-    const r = resolveTeam(master, next);
+    const r = resolveTeam(master, next, null);   // any game's moves: the picked regulation only marks them
     team = r.team;
     savedId = id;
     dirty = r.notes.length > 0;   // a repaired team differs from what is stored
@@ -153,7 +164,13 @@ export function mountTeamPanel(root: HTMLElement, master: CalcMaster, store: Tea
     return true;
   };
   addBtn.addEventListener("click", () => {
-    addForm([...master.forms].sort((a, b) => displayName(a.form).localeCompare(displayName(b.form)))[0]);
+    const listed = new Set(listedForms(reg)), byName = [...master.forms].sort((a, b) => displayName(a.form).localeCompare(displayName(b.form)));
+    addForm(byName.find((f) => listed.has(f.poke_id)) ?? byName[0]);
+  });
+  regulation.addEventListener("change", () => {
+    reg = master.regulations.find((r) => r.id === regulation.value) ?? master.regulations[0];
+    rules.textContent = rulesNote(reg);
+    renderMembers();   // the team stays as it is: what the regulation lacks is marked and named
   });
   name.addEventListener("input", () => { team.name = name.value; edited(); });
   saved.addEventListener("change", () => {

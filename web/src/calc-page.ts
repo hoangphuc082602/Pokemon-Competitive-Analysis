@@ -3,10 +3,11 @@ import {
   buildRequest,
   calculableMaster,
   calcScope,
-  megaFormsNote,
+  rulesNote,
   uncalculableNote,
   displayName,
   hitsLabel,
+  listedForms,
   weatherDefenseLabel,
   koLabel,
   parseCalcMaster,
@@ -83,7 +84,7 @@ function showError(text: string) {
 /** Puts a team member (from a saved team or a team-builder link) on one side, checked against the learnsets of the
  * selected regulation's game; null when the data or that regulation lacks the form. */
 function loadMember(master: CalcMaster, editor: PokemonEditor, member: TeamMember, reg: CalcRegulation): string[] | null {
-  if (!reg.forms.includes(member.poke_id)) return null;
+  if (!listedForms(reg).includes(member.poke_id)) return null;
   const skipped = uncalculableNote(fullMaster, member.moves);   // named here, not as "not in its damaging-move list"
   const calculable = new Set(master.moves.map((mv) => mv.id));
   const all = new Set(fullMaster.moves.map((mv) => mv.id));
@@ -92,6 +93,10 @@ function loadMember(master: CalcMaster, editor: PokemonEditor, member: TeamMembe
   if (skipped) notes.unshift(skipped);
   if (team.members.length === 0) return null;
   const m = team.members[0];
+  if (m.item && reg.items && !reg.items.includes(m.item)) {
+    notes.push(`${displayName(m.item)} is not allowed in ${reg.label}: removed.`);
+    m.item = "";
+  }
   editor.load(sideFromMember(master.forms.find((f) => f.poke_id === m.poke_id)!, m), m.moves, m.item);
   return notes;
 }
@@ -126,7 +131,7 @@ function savedTeamPicker(root: HTMLElement, master: CalcMaster, editor: PokemonE
 }
 
 const notInData = (reg: CalcRegulation) =>
-  `This Pokémon is not in the calculator data for ${reg.label} (not seen in its team usage): pick another regulation.`;
+  `This Pokémon is ${reg.allowed_forms ? "not allowed in" : "not seen in the team usage of"} ${reg.label}: pick another regulation.`;
 
 /** Battle conditions under the sides (spread move #60, critical hit #61, weather #62 / #96, burn #63, Tera #64, stat stages #65,
  * screens #86, hits of a multi-hit move #94);
@@ -194,20 +199,20 @@ function fieldInputs(onChange: () => void): () => CalcField {
 }
 
 /** Regulation picker (#37), newest first: it sets the forms listed and the game whose learnsets are used; the
- * note under it says which Mega forms are listed (#131). */
+ * note under it says where its rules come from, or that they are not checked (#131, #147). */
 function regulationPicker(master: CalcMaster, onPick: (reg: CalcRegulation) => void) {
   const pick = el("select");
   options(pick, master.regulations.map((r) => [r.id, r.label]), master.regulations[0].id);
-  const megas = el("span", { className: "muted", textContent: megaFormsNote(master.regulations[0]) });
+  const rules = el("span", { className: "muted", textContent: rulesNote(master.regulations[0]) });
   pick.addEventListener("change", (e) => {
     e.stopPropagation();   // not an edit of a side
     const reg = master.regulations.find((r) => r.id === pick.value) ?? master.regulations[0];
-    megas.textContent = megaFormsNote(reg);
+    rules.textContent = rulesNote(reg);
     onPick(reg);
   });
   $("calc").prepend(el("div", { className: "filters calc-regulation" }, el("label", {}, "Regulation", pick),
-    el("span", { className: "muted", textContent: "Pokémon seen in its team usage; learnsets of its game (PokéAPI)." }),
-    megas));
+    el("span", { className: "muted", textContent: "Learnsets of its game (PokéAPI)." }),
+    rules));
 }
 
 async function main() {
@@ -242,12 +247,12 @@ async function main() {
   const attacker = createPokemonEditor($("attacker"), master, { ...scoped, preferred: DEFAULTS.attacker, moveSlots: 1, withItem: true });
   const defender = createPokemonEditor($("defender"), master, { ...scoped, preferred: DEFAULTS.defender, moveSlots: 0, withItem: true });
   const editors: Record<CalcSide, PokemonEditor> = { attacker, defender };
-  const scope = () => Object.values(editors).forEach((ed) => ed.setScope(reg.version_group, calcScope(reg)));
+  const scope = () => Object.values(editors).flatMap((ed) => ed.setScope(reg.version_group, calcScope(reg), reg.items));
   scope();
   regulationPicker(master, (r) => {
     reg = r;
-    scope();
-    teamNote.textContent = "";
+    const changes = scope();
+    teamNote.textContent = changes.length ? `Not in ${reg.label}: ${changes.join("; ")}.` : "";
     calculate();
   });
   savedTeamPicker($("attacker"), master, attacker, () => reg, calculate);
