@@ -13,7 +13,7 @@ export function SelectField({ label, value, options, onChange, note }: {
       <label>
         <span className="sr-only">{label}</span>
         <select value={value} onChange={(e) => onChange(e.target.value)}
-          className="min-h-10 max-w-full rounded-r2 border border-border bg-surface px-2.5 py-1.5 font-sans text-table text-text">
+          className="min-h-10 max-w-full rounded-r2 border border-control-border bg-surface px-2.5 py-1.5 font-sans text-table text-text">
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </label>
