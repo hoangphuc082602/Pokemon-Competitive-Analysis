@@ -3,7 +3,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MetaOverviewPage } from "./MetaOverviewPage";
 import { BASE, detailUrl, fixtureFetcher, MANIFEST, usageUrl } from "./meta.fixtures";
-import { readDetail, readUsage, v1Page } from "./meta.parity";
+import { readDetail, readUsage, type DetailView, type UsageView } from "./meta.parity";
+import v1Json from "./v1-meta.json";
+
+/** The v1.0 page on these fixtures, read before it was removed (#153). */
+const v1 = v1Json as unknown as {
+  header: { title: string; ledes: Piece[]; links: [string, string][] }; datasetSize: string; notes: Record<string, Piece>;
+  usage: Record<string, { view: UsageView; url: string }>; detail: Record<string, DetailView>;
+};
+interface Piece { text: string; strong: string[]; sub: string[] }
 
 afterEach(cleanup);
 /** jsdom has no scrollIntoView; the tests read which element was scrolled to. */
@@ -25,14 +33,12 @@ const usageView = (container: HTMLElement) =>
   readUsage(container, { table: "table", context: "[data-testid=usage-context]", notice: "[data-testid=unrated-note]" });
 
 describe("same usage section as the v1.0 page", () => {
-  for (const search of ["", "?reg=r1&band=all&p=2", "?reg=r1&band=all&p=99&sp=3", "?reg=r1&band=1200_1399", "?reg=r1&band=1500_plus",
-    "?reg=r2&band=all&q=filler&p=1", "?q=urshifu", "?q=zzz", "?reg=nope&band=nope&p=-1&sp=x"]) {
+  for (const [search, old] of Object.entries(v1.usage)) {
     it(`"${search}": cells, tooltips, marking, context, notice, pager and URL`, async () => {
-      const v1 = await v1Page(search, fixtureFetcher().fetchJson);
       const { container, urls } = page(search);
       await table();
-      expect(usageView(container)).toEqual(v1.view);
-      await waitFor(() => expect(urls.at(-1)).toBe(v1.url));
+      expect(usageView(container)).toEqual(old.view);
+      await waitFor(() => expect(urls.at(-1)).toBe(old.url));
     });
   }
 });
@@ -49,19 +55,69 @@ describe("same species detail as the v1.0 page", () => {
     ["no partner pair", "?sp=2"], ["a species of the table without data", "?sp=100"], ["an unknown species", "?sp=777"],
     ["partners only exported", "?reg=r2&band=all&sp=8"], ["nothing exported for the band", "?reg=r1&band=1200_1399&sp=1"]]) {
     it(`${what}: "${search}"`, async () => {
-      const v1 = await v1Page(search, fixtureFetcher().fetchJson);
       const { container } = page(search);
       await table();
       await detailSettled();
-      expect(detailView(container)).toEqual(v1.detail);
+      expect(detailView(container)).toEqual(v1.detail[search]);
     });
   }
+});
+
+const squash = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+const piece = (p: Element): Piece => ({ text: squash(p.textContent), strong: [...p.querySelectorAll("strong")].map((x) => squash(x.textContent)),
+  sub: [...p.querySelectorAll("sub")].map((x) => squash(x.textContent)) });
+
+describe("header and method notes (#153)", () => {
+  it("has the v1.0 title, question, data sentence and links, then the dataset size", async () => {
+    const fetcher = fixtureFetcher({ hold: [`${BASE}manifest.json`] });
+    page("", fetcher);
+    const header = screen.getByRole("heading", { level: 1 }).parentElement!;
+    const ledes = () => [...header.querySelectorAll("p")].slice(0, 2).map(piece);
+    expect(header.querySelector("h1")!.textContent).toBe(v1.header.title);
+    expect(ledes()).toEqual(v1.header.ledes);
+    expect([...header.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual(v1.header.links);
+    fetcher.release(`${BASE}manifest.json`);
+    await table();
+    expect(screen.getByTestId("dataset-size").textContent).toBe(v1.datasetSize);
+  });
+
+  it("leaves the dataset size empty without a manifest; the usage note stays", async () => {
+    page("", fixtureFetcher({ fail: [`${BASE}manifest.json`] }));
+    await screen.findByText(/No data has been exported yet/);
+    expect(screen.getByTestId("dataset-size").textContent).toBe("");
+    expect(screen.getByTestId("method-usage")).toBeTruthy();
+  });
+
+  it.each(Object.entries(v1.notes))("%s: the v1.0 note is in its closed disclosure, verbatim", async (id, note) => {
+    page("?sp=1");
+    await table();
+    const box = screen.getByTestId(`method-${id}`).querySelector("details")!;
+    expect(box.open).toBe(false);
+    expect(box.querySelector("summary")!.textContent).toBe("Method & caveats");
+    expect(piece(box.querySelector("p")!)).toEqual(note);
+  });
+
+  it.each([["usage", "correlation, not causation"], ["partners", "co-occurrence, not synergy"], ["matchups", "team-level, not on-field"],
+    ["tera", "not comparable (survivorship)"]])("%s: the key caveat is visible without opening the note", async (id, line) => {
+    page("?sp=1");
+    await table();
+    const caveat = [...screen.getByTestId(`method-${id}`).querySelectorAll("p")].find((p) => !p.closest("details"));
+    expect(caveat?.textContent).toContain(line);
+  });
+
+  it("a broken detail file keeps its block's caveat and note", async () => {
+    page("?sp=1", fixtureFetcher({ fail: [detailUrl("partners", "r1", "all")] }));
+    await table();
+    await detailSettled();
+    expect(document.querySelector("#d-partners [data-testid=method-partners]")).toBeTruthy();
+  });
 });
 
 const select = (name: string) => screen.getByLabelText<HTMLSelectElement>(name);
 const pickOption = (name: string, value: string) => fireEvent.change(select(name), { target: { value } });
 const typeQuery = (value: string) => fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), { target: { value } });
-const names = () => screen.getAllByRole("link").map((a) => a.textContent);
+/** Links of the usage table and the detail, without the page header's. */
+const names = () => screen.getAllByRole("link").filter((a) => !a.closest("header")).map((a) => a.textContent);
 const pager = () => within(screen.getByRole("navigation", { name: "Team usage pages" }));
 const currentPage = () => pager().getAllByRole("button").find((b) => b.getAttribute("aria-current") === "page")?.textContent;
 const context = () => screen.getByTestId("usage-context").textContent;

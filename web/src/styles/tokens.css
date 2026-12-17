@@ -1,6 +1,6 @@
 /* Design tokens (M2, docs/ui-ux/M2-DESIGN-SYSTEM.md, Gate 03 approved 2026-12-10).
    Light by default; dark from the OS unless <html data-theme="light">, or forced by <html data-theme="dark">.
-   Scoped to .vgc-ui (M4): some names (--bg, --surface, --text, --muted, --border, --up, --down, --hl, --control-border) also exist in the
+   Scoped to .vgc-ui (M4): some names (--bg, --surface, --text, --muted, --border, --up, --down, --control-border) also exist in the
    v1.0 src/style.css, most with other values, so the tokens must not reach :root while v1.0 page content is on screen. */
 .vgc-ui {
   --bg: #f5f6f8;

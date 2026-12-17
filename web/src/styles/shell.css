@@ -50,6 +50,12 @@
   --breakpoint-lg: 1080px;
 }
 
+/* No preflight, so the one reset the utilities rely on: a min-h-10 control is 40 px with its padding (#153). The v1.0
+   pages get it from style.css. In the base layer, below every utility. */
+@layer base {
+  .vgc-ui, .vgc-ui *, .vgc-ui ::before, .vgc-ui ::after { box-sizing: border-box; }
+}
+
 .vgc-ui {
   font-family: var(--font-sans);
   color: var(--text);
@@ -62,4 +68,6 @@
 body.vgc-ui {
   margin: 0;
   background: var(--bg);
+  font-size: 15px;   /* M2 §3, body text */
+  line-height: 1.5;
 }

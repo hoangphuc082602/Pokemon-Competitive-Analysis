@@ -1,4 +1,4 @@
-// Monthly usage chart of the species detail (#152), ported from the v1.0 page (src/main.ts drawTrend): same SVG geometry,
+// Monthly usage chart of the species detail (#152), ported from the v1.0 page (drawTrend): same SVG geometry,
 // gaps, hollow points and HTML tooltip (mouse, touch and keyboard focus), drawn in the design tokens. No chart library.
 import { useRef, useState, type CSSProperties } from "react";
 import type { ChartSeries, TrendPoint } from "../../../data";
