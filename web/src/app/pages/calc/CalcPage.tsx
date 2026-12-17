@@ -1,0 +1,156 @@
+// Damage calc in React (#162, #128 M5 module 3): regulation, two sides, battle conditions, and the answer of the Python
+// engine (ADR-014) in a card beside them. The page only shows; the rules are in calc-state.ts and editor-state.ts.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { displayName, rulesNote, type CalcField } from "../../../calc";
+import { PokemonEditor } from "../../../components/pokemon-editor/PokemonEditor";
+import { Button } from "../../../components/ui/Button";
+import { SelectField } from "../../../components/ui/SelectField";
+import { StatusBlock } from "../../../components/ui/StatusBlock";
+import type { FetchJson } from "../../../data";
+import type { Engine } from "../../../engine";
+import { createTeamStore, type CalcSide, type TeamMember } from "../../../team";
+import { calculate, initialState, isMemberLink, loadMember, NO_CONDITIONS, openLink, parseCalcData, pickRegulation, regulationScope, SIDE_RULES,
+  type CalcData } from "./calc-state";
+import { Conditions } from "./Conditions";
+import { ResultBar, ResultCard } from "./ResultCard";
+
+export type CalcEngine = Pick<Engine, "calculate" | "seconds" | "bytes">;
+/** The address bar's fragment: a Team builder link arrives there. `clear` drops it, `subscribe` reports a new one. */
+export interface HashSource { read(): string; clear(): void; subscribe(onChange: () => void): () => void }
+
+export interface CalcPageProps {
+  fetchJson: FetchJson;
+  base: string;
+  loadEngine: () => Promise<CalcEngine>;
+  storage: () => Storage | null;
+  hash: HashSource;
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const SIDES: [CalcSide, string][] = [["attacker", "Attacker"], ["defender", "Defender"]];
+
+type Load<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; value: T };
+
+export function CalcPage(props: CalcPageProps) {
+  const [{ fetchJson, base }] = useState(props);   // read once: an inline arrow does not refetch
+  const [data, setData] = useState<Load<CalcData>>({ status: "loading" });
+  useEffect(() => {
+    let live = true;
+    fetchJson(`${base}calc_master.json`).then(parseCalcData)
+      .then((value) => { if (live) setData({ status: "ready", value }); })
+      .catch((e: unknown) => { if (live) setData({ status: "error", message: message(e) }); });
+    return () => { live = false; };
+  }, [fetchJson, base]);
+  return (
+    <main className="mx-auto max-w-content px-4 pb-6 pt-8">
+      <h1 className="mb-3 mt-0 text-title-sm font-bold md:text-title">Damage Calculator</h1>
+      <p className="my-1.5 max-w-[70ch]">
+        One attack at level 50: damage range, share of the defender's HP and a KO estimate, computed in your browser by the
+        project's own Python engine.
+      </p>
+      {data.status === "loading" && <StatusBlock kind="loading">Loading the game data…</StatusBlock>}
+      {data.status === "error" && <StatusBlock kind="error">Could not load the game data ({data.message}). Reload the page to retry.</StatusBlock>}
+      {data.status === "ready" && <Calculator data={data.value} {...props} />}
+    </main>
+  );
+}
+
+/** The Python engine, loaded when the calculator opens; `retry` after a failure. */
+function useEngine(loadEngineArg: () => Promise<CalcEngine>): { engine: Load<CalcEngine>; retry: () => void } {
+  const [load] = useState(() => loadEngineArg);
+  const [engine, setEngine] = useState<Load<CalcEngine>>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    load().then((value) => { if (live) setEngine({ status: "ready", value }); })
+      .catch((e: unknown) => { if (live) setEngine({ status: "error", message: message(e) }); });
+    return () => { live = false; };
+  }, [load, attempt]);
+  return { engine, retry: () => { setEngine({ status: "loading" }); setAttempt((n) => n + 1); } };
+}
+
+function Calculator({ data, loadEngine, storage, hash: hashArg }: CalcPageProps & { data: CalcData }) {
+  const { master } = data;
+  const [hash] = useState(hashArg);
+  const [state, setState] = useState(() => initialState(data, hash.read()));
+  const [field, setField] = useState<CalcField>(NO_CONDITIONS);
+  const { engine, retry } = useEngine(loadEngine);
+
+  useEffect(() => {
+    if (isMemberLink(hash.read())) hash.clear();   // already opened by initialState
+    return hash.subscribe(() => {
+      const opened = hash.read();
+      setState((s) => openLink(data, s, opened));
+      if (isMemberLink(opened)) hash.clear();
+    });
+  }, [data, hash]);
+
+  const { sides, regulation } = state;
+  const scope = useMemo(() => regulationScope(regulation), [regulation]);
+  const ready = engine.status === "ready" ? engine.value : null;
+  const outcome = useMemo(() => ready && calculate(data, sides, field, ready), [data, sides, field, ready]);
+
+  return (
+    <>
+      <div className="my-4 max-w-[75ch]">
+        <SelectField showLabel label="Regulation" value={regulation.id} options={master.regulations.map((r) => ({ value: r.id, label: r.label }))}
+          onChange={(id) => setState((s) => pickRegulation(data, s, id))} />
+        <p className="mb-0 mt-1 text-label text-muted">{rulesNote(regulation)}</p>
+        <p role="status" data-testid="team-note" className="my-1 text-table empty:hidden">{state.note}</p>
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid min-w-0 gap-4 md:grid-cols-2">
+          {SIDES.map(([side, legend]) => (
+            <PokemonEditor key={side} legend={legend} master={master} scope={scope} rules={SIDE_RULES[side]} set={sides[side]}
+              onChange={(set) => setState((s) => ({ ...s, sides: { ...s.sides, [side]: set } }))}>
+              <SavedTeamPicker data={data} storage={storage} onPick={(member) => setState((s) => loadMember(data, s, side, member))} />
+            </PokemonEditor>
+          ))}
+          <div className="min-w-0 md:col-span-2"><Conditions field={field} onChange={setField} /></div>
+        </div>
+        <section id="result" aria-labelledby="result-title" className="min-w-0 rounded-r2 border border-solid border-border bg-surface p-4 shadow-panel lg:sticky lg:top-4 lg:mt-2.5">
+          <h2 id="result-title" className="mb-2 mt-0 text-section font-bold">Result</h2>
+          {outcome && ("error" in outcome ? <StatusBlock kind="error">{outcome.error}</StatusBlock> : <ResultCard {...outcome} />)}
+          <EngineStatus engine={engine} retry={retry} />
+        </section>
+      </div>
+      {outcome && "result" in outcome && <ResultBar result={outcome.result} />}
+    </>
+  );
+}
+
+function EngineStatus({ engine, retry }: { engine: Load<CalcEngine>; retry: () => void }): ReactNode {
+  if (engine.status === "loading") {
+    return <StatusBlock kind="loading">Loading the Python engine (about 5.6 MB on the first visit, then cached)…</StatusBlock>;
+  }
+  if (engine.status === "error") {
+    return <>
+      <StatusBlock kind="error">The Python engine could not be loaded ({engine.message}). Check your connection or try another browser.</StatusBlock>
+      <Button onClick={retry}>Try again</Button>
+    </>;
+  }
+  const { seconds, bytes } = engine.value;
+  return <p className="mb-0 mt-2 text-label text-muted">
+    {`Python engine ready (${seconds.toFixed(1)} s${bytes > 0 ? `, ${(bytes / 2 ** 20).toFixed(1)} MiB downloaded` : ""}).`}</p>;
+}
+
+/** "From a saved team"; nothing when this browser has no saved team. */
+function SavedTeamPicker({ data: { master }, storage, onPick }: {
+  data: CalcData; storage: () => Storage | null; onPick: (member: TeamMember) => void;
+}) {
+  const [teams] = useState(() => createTeamStore(storage).list().filter((t) => t.members.length > 0));
+  const [picked, setPicked] = useState("");
+  if (teams.length === 0) return null;
+  const name = (id: number) => { const f = master.forms.find((x) => x.poke_id === id); return f ? displayName(f.form) : `Pokémon #${id}`; };
+  return (
+    <div className="mb-3">
+      <SelectField showLabel label="From a saved team" value={picked} options={[{ value: "", label: "—" }]}
+        groups={teams.map((t) => ({ label: t.name || "Untitled team", options: t.members.map((m, i) => ({ value: `${t.id}:${i}`, label: name(m.poke_id) })) }))}
+        onChange={(key) => {
+          setPicked(key);
+          const member = teams.flatMap((t) => t.members.map((m, i) => ({ key: `${t.id}:${i}`, m }))).find((x) => x.key === key)?.m;
+          if (member) onPick(member);
+        }} />
+    </div>
+  );
+}

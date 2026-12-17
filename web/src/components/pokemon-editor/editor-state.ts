@@ -70,6 +70,8 @@ function fitMove(master: CalcMaster, list: CalcMove[], rules: EditorRules, id: n
   return rules.moveSlots === 1 ? list[0]?.id ?? null : null;
 }
 
+const moveName = (master: CalcMaster, id: number) => displayName(master.moves.find((m) => m.id === id)?.name ?? `move #${id}`);
+
 const itemListed = (master: CalcMaster, scope: EditorScope, name: string) =>
   master.items.some((i) => i.name === name) && (scope.itemNames === null || scope.itemNames.includes(name));
 
@@ -90,7 +92,7 @@ export function pickForm(master: CalcMaster, scope: EditorScope, rules: EditorRu
     moves: set.moves.map((id) => fitMove(master, list, rules, id, false)) };
 }
 
-/** Another regulation: keeps what still applies; `changes` names a Pokémon or item it had to change. */
+/** Another regulation: keeps what still applies; `changes` names a Pokémon, its move or an item it had to change. */
 export function applyScope(master: CalcMaster, scope: EditorScope, rules: EditorRules, set: PokemonSet): { set: PokemonSet; changes: string[] } {
   const changes: string[] = [];
   const forms = scopedForms(master, scope);
@@ -100,6 +102,11 @@ export function applyScope(master: CalcMaster, scope: EditorScope, rules: Editor
   const list = learned(master, scope, formId);
   const next = { ...set, formId, ability: stays ? set.ability : defaultSide(formOf(master, formId)).ability,
     moves: set.moves.map((id) => fitMove(master, list, rules, id, !!rules.keepOutside)) };
+  if (stays) set.moves.forEach((id, i) => {   // another Pokémon brings its own moves: only its name is reported
+    if (id === null || next.moves[i] === id) return;
+    const now = next.moves[i];
+    changes.push(now === null ? `${moveName(master, id)} removed` : `${moveName(master, id)} replaced by ${moveName(master, now)}`);
+  });
   if (!keepsItem(master, scope, rules, set.item)) {
     changes.push(`${displayName(set.item)} removed`);
     next.item = "";

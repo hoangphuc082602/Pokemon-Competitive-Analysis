@@ -20,7 +20,7 @@ export function SelectField({ label, value, options, groups = [], onChange, note
         <select value={value} onChange={(e) => onChange(e.target.value)}
           className="min-h-10 max-w-full rounded-r2 border border-control-border bg-surface px-2.5 py-1.5 font-sans text-table text-text">
           {list(options)}
-          {groups.map((g) => <optgroup key={g.label} label={g.label}>{list(g.options)}</optgroup>)}
+          {groups.map((g, i) => <optgroup key={i} label={g.label}>{list(g.options)}</optgroup>)}
         </select>
       </label>
       {note}

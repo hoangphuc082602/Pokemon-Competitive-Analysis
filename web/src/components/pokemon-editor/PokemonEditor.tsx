@@ -18,7 +18,7 @@ function StatInputs({ legend, max, values, onChange }: {
   legend: string; max: number; values: Record<Stat, string>; onChange: (values: Record<Stat, string>) => void;
 }) {
   return (
-    <div role="group" aria-label={legend} className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+    <div role="group" aria-label={legend} className="grid grid-cols-3 gap-2 @md:grid-cols-6">
       {STATS.map((s) => (
         <label key={s} className="flex min-w-0 flex-col gap-1 text-label text-muted">
           {STAT_LABEL[s]}
@@ -51,8 +51,9 @@ export function PokemonEditor({ legend, master, scope, rules, set, onChange, ter
   return (
     <fieldset className="m-0 min-w-0 rounded-r2 border border-border bg-surface p-4">
       <legend className="px-1 text-sub font-semibold">{legend}</legend>
+      <div className="@container">   {/* columns follow the box, not the window: the calc shows two side by side */}
       {children}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @xs:grid-cols-2">
         <SelectField showLabel label="Pokémon" value={String(set.formId)} options={forms}
           onChange={(v) => onChange(pickForm(master, scope, rules, set, Number(v)))} />
         <SelectField showLabel label="Ability" value={set.ability} onChange={(ability) => edit({ ability })}
@@ -66,7 +67,7 @@ export function PokemonEditor({ legend, master, scope, rules, set, onChange, ter
       <p className="my-2">{form.types.map((t) => <TypeBadge key={t} type={t} />)}</p>
       {form.abilities_from !== null && <p className="my-2 text-label text-muted">
         {`Abilities from ${abilitiesFrom ? displayName(abilitiesFrom.form) : form.species}: this form has none in the data.`}</p>}
-      {moves.length > 0 && <div className={`grid gap-3 ${optional ? "sm:grid-cols-2" : ""}`}>
+      {moves.length > 0 && <div className={`grid gap-3 ${optional ? "@xs:grid-cols-2" : ""}`}>
         {moves.map((list, i) => <SelectField key={i} showLabel label={optional ? `Move ${i + 1}` : "Move"}
           value={String(set.moves[i] ?? "")} options={optional ? [NONE, ...list] : list}
           onChange={(v) => edit({ moves: set.moves.map((id, j) => (j === i ? (v === "" ? null : Number(v)) : id)) })} />)}
@@ -78,6 +79,7 @@ export function PokemonEditor({ legend, master, scope, rules, set, onChange, ter
         <summary className="min-h-10 cursor-pointer py-2.5 text-label font-semibold text-primary">IVs (31 by default)</summary>
         <StatInputs legend="IVs" max={MAX_IV} values={set.ivs} onChange={(ivs) => edit({ ivs })} />
       </details>
+      </div>
     </fieldset>
   );
 }
