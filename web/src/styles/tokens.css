@@ -42,6 +42,12 @@
   --fs-badge: 11px;
   --fs-result: 40px;
   --content-max: 1240px;
+  /* chart tooltip: always dark, as in v1.0 */
+  --tip-bg: #000000;
+  --tip-text: #f2f2f2;
+  --tip-muted: #a3a6ab;
+  --tip-value: #3ddfeb;
+  --tip-line: #2a2b2e;
 }
 
 @media (prefers-color-scheme: dark) {
