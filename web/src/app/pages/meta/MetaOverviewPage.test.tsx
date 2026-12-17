@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MetaOverviewPage } from "./MetaOverviewPage";
-import { BASE, fixtureFetcher, MANIFEST, usageUrl } from "./meta.fixtures";
-import { readUsage, v1Usage } from "./meta.parity";
+import { BASE, detailUrl, fixtureFetcher, MANIFEST, usageUrl } from "./meta.fixtures";
+import { readDetail, readUsage, v1Page } from "./meta.parity";
 
 afterEach(cleanup);
+/** jsdom has no scrollIntoView; the tests read which element was scrolled to. */
+const scrolled: Element[] = [];
+beforeEach(() => {
+  scrolled.length = 0;
+  Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+});
 
 /** The page on a fake location; `urls` records every address-bar write, in order. */
 const page = (search = "", fetcher = fixtureFetcher(), hash = "") => {
@@ -14,7 +20,7 @@ const page = (search = "", fetcher = fixtureFetcher(), hash = "") => {
     replaceUrl={(u) => urls.push(u)} />);
   return { ...fetcher, urls, container };
 };
-const table = () => screen.findByRole("table");
+const table = async () => within(await screen.findByRole("region", { name: "Team usage table" })).getByRole("table");
 const usageView = (container: HTMLElement) =>
   readUsage(container, { table: "table", context: "[data-testid=usage-context]", notice: "[data-testid=unrated-note]" });
 
@@ -22,11 +28,32 @@ describe("same usage section as the v1.0 page", () => {
   for (const search of ["", "?reg=r1&band=all&p=2", "?reg=r1&band=all&p=99&sp=3", "?reg=r1&band=1200_1399", "?reg=r1&band=1500_plus",
     "?reg=r2&band=all&q=filler&p=1", "?q=urshifu", "?q=zzz", "?reg=nope&band=nope&p=-1&sp=x"]) {
     it(`"${search}": cells, tooltips, marking, context, notice, pager and URL`, async () => {
-      const v1 = await v1Usage(search, fixtureFetcher().fetchJson);
+      const v1 = await v1Page(search, fixtureFetcher().fetchJson);
       const { container, urls } = page(search);
       await table();
       expect(usageView(container)).toEqual(v1.view);
       await waitFor(() => expect(urls.at(-1)).toBe(v1.url));
+    });
+  }
+});
+
+const detailSettled = () => waitFor(() => {
+  if (/Loading…/.test(document.querySelector("#detail")!.textContent!)) throw new Error("detail still loading");
+});
+const detailView = (container: HTMLElement) => readDetail(container, { context: "[data-testid=detail-context]",
+  body: "[data-testid=detail-body]", trend: "[data-testid=trend-context]", chart: "[data-testid=trend-chart]",
+  note: "[data-testid=trend-note]", tera: "[data-testid=tera-context]" });
+
+describe("same species detail as the v1.0 page", () => {
+  for (const [what, search] of [["no species chosen", ""], ["every block filled", "?sp=1"], ["no matchups, tail months only, Tera types hidden", "?sp=3"],
+    ["no partner pair", "?sp=2"], ["a species of the table without data", "?sp=100"], ["an unknown species", "?sp=777"],
+    ["partners only exported", "?reg=r2&band=all&sp=8"], ["nothing exported for the band", "?reg=r1&band=1200_1399&sp=1"]]) {
+    it(`${what}: "${search}"`, async () => {
+      const v1 = await v1Page(search, fixtureFetcher().fetchJson);
+      const { container } = page(search);
+      await table();
+      await detailSettled();
+      expect(detailView(container)).toEqual(v1.detail);
     });
   }
 });
@@ -51,7 +78,7 @@ describe("figures of a row", () => {
   it("marks vs band only when the 95% CI excludes the band baseline (50.1%), not by the sign of the gap", async () => {
     page();
     await table();
-    const mark = (text: string) => screen.getAllByText(text)[0].getAttribute("data-vs-band");
+    const mark = (text: string) => screen.getAllByText(text)[0].getAttribute("data-mark");
     expect([mark("+2.9 pp"), mark("−5.1 pp"), mark("+1.0 pp")]).toEqual(["up", "down", null]);   // +1.0: the CI starts at 50.1%
   });
 });
@@ -71,7 +98,7 @@ describe("filters and URL", () => {
     const { urls } = page("?reg=r1&band=all&p=2");
     await table();
     pickOption("Regulation", "r2");   // 16 forms: it has a page 2 of its own
-    await screen.findByText("Reg Two Mon");
+    await screen.findByRole("link", { name: "Reg Two Mon" });
     expect(currentPage()).toBe("1");
     expect(urls.at(-1)).toBe("?reg=r2&band=all");
   });
@@ -88,7 +115,7 @@ describe("filters and URL", () => {
     const { urls } = page("?reg=r1&band=1500_plus");
     await table();
     pickOption("Regulation", "r2");
-    await screen.findByText("Reg Two Mon");
+    await screen.findByRole("link", { name: "Reg Two Mon" });
     expect(select("Rating band").value).toBe("all");
     expect(urls.at(-1)).toBe("?reg=r2&band=all");
   });
@@ -121,6 +148,234 @@ describe("filters and URL", () => {
     fireEvent.click(link);
     expect(urls.at(-1)).toBe("?reg=r1&band=all&q=filler&p=2&sp=115#detail");
     expect(currentPage()).toBe("2");
+  });
+});
+
+const region = (name: string) => within(screen.getByRole("region", { name }));
+const block = (name: string) => within(screen.getByRole("region", { name }).closest<HTMLElement>("section[id]") ?? screen.getByRole("region", { name }));
+const follow = (name: string) => fireEvent.click(screen.getByRole("link", { name }));
+const openedSpecies = () => screen.getByTestId("detail-bar").querySelector("strong")?.textContent;
+const scrolledTo = () => scrolled.map((e) => e.id || e.textContent);
+/** Opens the page and waits for the table and the four detail files. */
+const ready = async (...args: Parameters<typeof page>) => {
+  const opened = page(...args);
+  await table();
+  await detailSettled();
+  return opened;
+};
+
+describe("species detail: opening, switching, going back", () => {
+  it("a row opens its species below the table, writes sp and scrolls to the detail", async () => {
+    const { urls } = await ready("?reg=r1&band=all&q=iron");
+    expect(screen.queryByRole("navigation", { name: "Species detail sections" })).toBeNull();
+    follow("Iron Hands");
+    expect(screen.getByTestId("detail-bar").textContent).toContain("Iron Hands · Reg One · All players");
+    expect(urls.at(-1)).toBe("?reg=r1&band=all&q=iron&sp=3");
+    expect(scrolledTo()).toEqual(["detail"]);
+    expect(document.activeElement?.id).toBe("detail-title");
+  });
+
+  it("the switcher changes the species in place and can close the detail", async () => {
+    const { urls } = await ready("?reg=r1&band=all&p=2&sp=1");
+    pickOption("Species", "3");
+    expect([openedSpecies(), urls.at(-1), currentPage()]).toEqual(["Iron Hands", "?reg=r1&band=all&p=2&sp=3", "2"]);
+    pickOption("Species", "");
+    expect(urls.at(-1)).toBe("?reg=r1&band=all&p=2");
+    expect(screen.queryByRole("region", { name: "Partners table" })).toBeNull();
+    expect(scrolledTo()).toEqual([]);
+  });
+
+  it("a partner's name opens that species", async () => {
+    const { urls } = await ready("?sp=1", undefined, "#d-partners");
+    fireEvent.click(region("Partners table").getByRole("link", { name: "Iron Hands" }));
+    expect([openedSpecies(), urls.at(-1)]).toEqual(["Iron Hands", "?reg=r1&band=all&sp=3#detail"]);
+  });
+
+  it("Back to the table returns to the page and the row that was opened, not another form, and drops the fragment", async () => {
+    const { urls } = await ready("", undefined, "#detail");
+    follow("Urshifu");   // the second Urshifu row: the form never sent out
+    fireEvent.click(pager().getByRole("button", { name: "3" }));
+    follow("↑ Back to the table");
+    expect([currentPage(), urls.at(-1)]).toEqual(["1", "?reg=r1&band=all&sp=1"]);
+    expect(document.activeElement?.textContent).toBe("Urshifu");
+    expect(scrolledTo().at(-1)).toBe("Urshifu");
+  });
+
+  it("Back to the table from a link goes to the species' first row, on its page", async () => {
+    const { urls } = await ready("?reg=r1&band=all&sp=120", undefined, "#detail");
+    expect(currentPage()).toBe("1");
+    follow("↑ Back to the table");
+    expect([currentPage(), urls.at(-1), document.activeElement?.textContent]).toEqual(["2", "?reg=r1&band=all&p=2&sp=120", "Filler 21"]);
+  });
+
+  it("the switcher forgets the row that was opened: Back goes to the species' first row", async () => {
+    await ready();
+    follow("Urshifu");
+    pickOption("Species", "3");
+    pickOption("Species", "1");
+    follow("↑ Back to the table");
+    expect(document.activeElement?.textContent).toBe("Urshifu (seen in battle)");
+  });
+
+  it("in a band without detail files, still names the view and offers the way back", async () => {
+    await ready("?reg=r1&band=1200_1399&sp=7", undefined, "#d-tera");
+    expect(scrolledTo()).toEqual(["detail"]);   // the block does not exist: its link lands on the detail
+    expect(screen.getByTestId("detail-bar").textContent).toContain("Low Band Mon · Reg One · 1200–1399");
+    expect(screen.queryByRole("navigation", { name: "Species detail sections" })).toBeNull();
+    follow("↑ Back to the table");
+    expect(document.activeElement?.textContent).toBe("Low Band Mon");
+  });
+
+  it("Back to the table keeps a search that hides the species and goes to the table", async () => {
+    const { urls } = await ready("?reg=r1&band=all&q=filler&p=2&sp=1");
+    follow("↑ Back to the table");
+    expect(urls.at(-1)).toBe("?reg=r1&band=all&q=filler&p=2&sp=1");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Team usage table");
+  });
+});
+
+describe("species detail: links into it", () => {
+  for (const [hash, target] of [["#detail", "detail"], ["#d-tera", "d-tera"]]) {
+    it(`${hash} is scrolled to once, after every file is in`, async () => {
+      const url = detailUrl("tera", "r1", "all"), fetcher = fixtureFetcher({ hold: [url] });
+      page("?sp=1", fetcher, hash);
+      await table();
+      await screen.findByRole("region", { name: "Partners table" });
+      expect(scrolledTo()).toEqual([]);
+      await act(async () => fetcher.release(url));
+      expect(scrolledTo()).toEqual([target]);
+      pickOption("Rating band", "1200_1399");
+      await screen.findByText("Low Band Mon");
+      await detailSettled();
+      expect(scrolledTo()).toEqual([target]);
+    });
+  }
+
+  it("a slow file does not pull back a visitor who already moved on", async () => {
+    const url = detailUrl("tera", "r1", "all"), fetcher = fixtureFetcher({ hold: [url] });
+    page("?sp=1", fetcher, "#d-tera");
+    await table();
+    follow("↑ Back to the table");
+    const before = scrolledTo();
+    fireEvent.click(region("Team usage table").getByRole("link", { name: "Iron Hands" }));
+    follow("Matchups");
+    await act(async () => fetcher.release(url));
+    expect(scrolledTo()).toEqual([...before, "detail", "d-matchups"]);
+  });
+
+  it("leaves a Ctrl-click to the browser, so a species can open in a new tab", async () => {
+    const { urls } = await ready();
+    const link = screen.getByRole("link", { name: "Iron Hands" });
+    expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);   // default not prevented
+    expect(urls.at(-1)).toBe("?reg=r1&band=all");
+  });
+
+  it("without the fragment, or without a species, the page opens at the top", async () => {
+    await ready("?sp=1");
+    cleanup();
+    await ready("", undefined, "#detail");
+    expect(scrolledTo()).toEqual([]);
+  });
+
+  it("the sub-nav jumps to each block, moves the keyboard focus there and writes its link", async () => {
+    const { urls } = await ready("?sp=1");
+    const nav = within(screen.getByRole("navigation", { name: "Species detail sections" }));
+    for (const [name, id, title] of [["Partners", "d-partners", "Most frequent partners"], ["Matchups", "d-matchups", "Team-level matchups"],
+      ["Monthly usage", "d-trend", "Monthly usage"], ["Tera", "d-tera", "Tera"]]) {
+      fireEvent.click(nav.getByRole("link", { name }));
+      expect([urls.at(-1), scrolledTo().at(-1), document.activeElement?.textContent]).toEqual([`?reg=r1&band=all&sp=1#${id}`, id, title]);
+    }
+  });
+
+  it("follows a fragment the visitor changes", async () => {
+    const urls: string[] = [], { fetchJson } = fixtureFetcher();
+    const at = (hash: string) => <MetaOverviewPage fetchJson={fetchJson} base={BASE} search="?sp=1" hash={hash} replaceUrl={(u) => urls.push(u)} />;
+    const { rerender } = render(at("#detail"));
+    await table();
+    rerender(at("#d-trend"));
+    expect(urls.at(-1)).toBe("?reg=r1&band=all&sp=1#d-trend");
+  });
+});
+
+describe("species detail: figures, loading and errors", () => {
+  it("leaves a matchup with |z| < 4 unmarked and marks it from 4 on", async () => {
+    await ready("?sp=1");
+    const z = region("Matchups table").getAllByRole("row").slice(1).map((r) => {
+      const cell = within(r).getAllByRole("cell")[6];
+      return [cell.textContent, cell.getAttribute("data-mark")];
+    });
+    expect(z).toEqual([["4.0", "up"], ["3.9", null], ["-3.9", null], ["-4.0", "down"]]);
+  });
+
+  it("a point of the chart tells its month, n, win rate and band baseline on focus", async () => {
+    await ready("?sp=1");
+    const chart = within(screen.getByTestId("trend-chart"));
+    const point = chart.getByLabelText(/^2025-04/);
+    expect(chart.queryByRole("status")).toBeNull();
+    fireEvent.focus(point);
+    const tip = chart.getByRole("status").textContent;
+    for (const t of ["2025-04 · All players", "20.0%", "400 of 900 teams", "95% CI 48.0%–52.0%", "band baseline 49.5%", "Few battles"]) expect(tip).toContain(t);
+    fireEvent.blur(point);
+    expect(chart.queryByRole("status")).toBeNull();
+  });
+
+  it("a tooltip left open does not outlive its species", async () => {
+    await ready("?sp=1");
+    fireEvent.focus(within(screen.getByTestId("trend-chart")).getByLabelText(/^2025-01/));
+    pickOption("Species", "4");   // charted too, but not in January
+    const chart = screen.getByTestId("trend-chart");
+    fireEvent.scroll(within(chart).getByRole("region"));   // threw: the open month has no point any more
+    pickOption("Species", "1");
+    expect(within(screen.getByTestId("trend-chart")).queryByRole("status")).toBeNull();
+  });
+
+  it("each block says Loading until its own file arrives", async () => {
+    const url = detailUrl("matchups", "r1", "all"), fetcher = fixtureFetcher({ hold: [url] });
+    page("?sp=1", fetcher);
+    await table();
+    await screen.findByRole("region", { name: "Partners table" });
+    expect(block("Team-level matchups").getByRole("status").textContent).toBe("Loading…");
+    await act(async () => fetcher.release(url));
+    expect(screen.getByRole("region", { name: "Matchups table" })).toBeTruthy();
+  });
+
+  for (const dataset of ["partners", "matchups", "trend", "tera"] as const) {
+    it(`a broken ${dataset} file hides only its block; the usage table and the other three stay`, async () => {
+      const url = detailUrl(dataset, "r1", "all");
+      await ready("?sp=1", fixtureFetcher({ fail: [url] }));
+      expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([`Could not load species detail: ${url}: HTTP 500`]);
+      expect(names()).toContain("Urshifu (seen in battle)");
+      const shown = { partners: "Partners table", matchups: "Matchups table", trend: "Monthly usage table", tera: "Tera types table" };
+      for (const [d, name] of Object.entries(shown)) expect([d, !!screen.queryByRole("region", { name })]).toEqual([d, d !== dataset]);
+    });
+  }
+
+  it("does not say (no data) of a species whose files failed to load", async () => {
+    await ready("?sp=1", fixtureFetcher({ fail: (["partners", "matchups", "trend", "tera"] as const).map((d) => detailUrl(d, "r1", "all")) }));
+    expect(select("Species").selectedOptions[0].text).toBe("Urshifu");
+  });
+
+  it("names a broken file even before a species is chosen", async () => {
+    const url = detailUrl("tera", "r1", "all");
+    await ready("", fixtureFetcher({ fail: [url] }));
+    expect(screen.getByRole("alert").textContent).toBe(`Could not load species detail: ${url}: HTTP 500`);
+  });
+
+  it("a broken usage file keeps the detail", async () => {
+    page("?sp=1", fixtureFetcher({ fail: [usageUrl("r1", "all")] }));
+    expect(await screen.findByRole("region", { name: "Partners table" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/^Could not load data/);
+  });
+
+  it("drops a late detail answer for a band no longer shown", async () => {
+    const url = detailUrl("partners", "r1", "all"), fetcher = fixtureFetcher({ hold: [url] });
+    page("?sp=1", fetcher);
+    await table();
+    pickOption("Rating band", "1200_1399");
+    await screen.findByText("Low Band Mon");
+    await act(async () => fetcher.release(url));
+    expect(screen.getByTestId("detail-context").textContent).toBe("No species detail exported for Reg One / 1200–1399.");
+    expect(screen.queryByRole("region", { name: "Partners table" })).toBeNull();
   });
 });
 
