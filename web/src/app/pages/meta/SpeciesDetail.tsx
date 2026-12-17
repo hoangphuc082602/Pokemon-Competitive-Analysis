@@ -1,12 +1,14 @@
 // Species detail of the Meta Overview (#152, UX-03), below the usage table: partners, team-level matchups, monthly usage
-// and Tera of one species, with the values, rules and texts of the v1.0 page (src/main.ts). Method notes: #153.
+// and Tera of one species, with the values, rules and texts of the v1.0 page; method notes in MethodNote.tsx (#153).
 import type { ReactNode, Ref } from "react";
 import { chartPoints, speciesEntry, teraEntry, type Opponent, type PairFile, type Partner, type TeraFile,
   type TrendFile } from "../../../data";
+import { Disclosure } from "../../../components/ui/Disclosure";
 import { ScrollTable } from "../../../components/ui/ScrollTable";
 import { SelectField } from "../../../components/ui/SelectField";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
 import { fmt, pct, pp } from "../insights/format";
+import { MethodNote, type NoteId } from "./MethodNote";
 import { bandName, CiCell, ciMark, EmptyRow, follow, GapCell, HeadRow, MarkCell, NUM, type Column, type Mark } from "./table";
 import { TrendChart } from "./TrendChart";
 
@@ -131,8 +133,7 @@ function Trend({ file, species, regulation }: { file: TrendFile | null; species:
         : `No month reaches n ≥ ${file.min_n} teams for this species in this band.`}</p>
       {c.points.length > 0 && <TrendChart key={species} series={c} band={band} />}
       {notes && <p data-testid="trend-note" className="my-2 max-w-[75ch] text-label text-muted">{notes}</p>}
-      <details className="my-2 text-label text-muted">
-        <summary className="min-h-10 cursor-pointer font-semibold text-primary">Table view</summary>
+      <Disclosure summary="Table view">
         <div className="text-text">
           <ScrollTable label="Monthly usage table">
             <HeadRow columns={TREND_COLUMNS} />
@@ -151,7 +152,7 @@ function Trend({ file, species, regulation }: { file: TrendFile | null; species:
             </tbody>
           </ScrollTable>
         </div>
-      </details>
+      </Disclosure>
     </>
   );
 }
@@ -201,13 +202,15 @@ function Tera({ file, species, regulation }: { file: TeraFile | null; species: n
 const failure = (message: string) => `Could not load species detail: ${message}`;
 
 /** One block: its own loading and error state, so a broken file hides only its block. */
-function Block<T>({ id, title, file, children }: { id: string; title: string; file: Load<T>; children: (data: T) => ReactNode }) {
+function Block<T>({ note, title, file, children }: { note: NoteId; title: string; file: Load<T>; children: (data: T) => ReactNode }) {
+  const id = `d-${note}`;   // the link target, as in BLOCKS
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="mt-6 scroll-mt-40 md:scroll-mt-28 lg:scroll-mt-20">
       <h3 id={`${id}-title`} tabIndex={-1} className="mb-2 mt-0 text-sub font-bold">{title}</h3>
       {file.status === "loading" ? <StatusBlock kind="loading">Loading…</StatusBlock>
         : file.status === "error" ? <StatusBlock kind="error">{failure(file.message)}</StatusBlock>
         : children(file.data)}
+      <MethodNote id={note} />
     </section>
   );
 }
@@ -271,13 +274,13 @@ export function SpeciesDetail({ files, species, usageName, regulation, band, min
       {species === null && errors.map((m) => <StatusBlock key={m} kind="error">{failure(m)}</StatusBlock>)}
       {open && (
         <div data-testid="detail-body">
-          <Block id="d-partners" title="Most frequent partners" file={files.partners}>
+          <Block note="partners" title="Most frequent partners" file={files.partners}>
             {(file) => <Partners file={file} species={species} link={link} />}</Block>
-          <Block id="d-matchups" title="Team-level matchups" file={files.matchups}>
+          <Block note="matchups" title="Team-level matchups" file={files.matchups}>
             {(file) => <Matchups file={file} species={species} link={link} />}</Block>
-          <Block id="d-trend" title="Monthly usage" file={files.trend}>
+          <Block note="trend" title="Monthly usage" file={files.trend}>
             {(file) => <Trend file={file} species={species} regulation={regulation} />}</Block>
-          <Block id="d-tera" title="Tera" file={files.tera}>
+          <Block note="tera" title="Tera" file={files.tera}>
             {(file) => <Tera file={file} species={species} regulation={regulation} />}</Block>
         </div>
       )}

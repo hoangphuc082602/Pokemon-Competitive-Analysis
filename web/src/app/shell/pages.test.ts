@@ -1,5 +1,5 @@
 // The v1.0 pages carry the shell mounts (#128, M4) and no hand-written nav or footer text any more; the React pages
-// (duos #136, insights #138) mount the shell from their own entry.
+// (duos #136, insights #138, meta #153) mount the shell from their own entry.
 import { describe, expect, it } from "vitest";
 import calc from "../../../calc.html?raw";
 import index from "../../../index.html?raw";
@@ -8,7 +8,7 @@ import team from "../../../team.html?raw";
 import duos from "../../../duos.html?raw";
 import { THEME_BOOT_SCRIPT } from "./theme";
 
-const PAGES = { "index.html": [index, "meta"], "calc.html": [calc, "calc"], "team.html": [team, "team"] };
+const PAGES = { "calc.html": [calc, "calc"], "team.html": [team, "team"] };
 
 describe("v1.0 pages host the shell", () => {
   for (const [file, [html, page]] of Object.entries(PAGES)) {
@@ -48,5 +48,19 @@ describe("insights.html (#138)", () => {
     expect(insights).not.toContain("insights-page");
     expect(insights).not.toContain("Non-commercial fan project");   // footer text lives in AppFooter
     expect(insights.slice(0, insights.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
+  });
+});
+
+describe("index.html (#153)", () => {
+  it("is a React page: header, root and footer mounts for \"meta\", its own entry, no v1.0 script or CSS", () => {
+    expect(index).toContain(`<div id="app-header" data-page="meta"></div>`);
+    expect(index).toContain(`<div id="app-root"></div>`);
+    expect(index).toContain(`<footer id="app-footer"></footer>`);
+    expect(index).toContain(`<script type="module" src="/src/app/pages/meta/main.tsx"></script>`);
+    expect(index.match(/<script type="module"/g)).toHaveLength(1);
+    expect(index).not.toContain("/src/app/shell/mount.tsx");
+    expect(index).not.toContain("src/main.ts");
+    expect(index).not.toContain("Non-commercial fan project");   // footer text lives in AppFooter
+    expect(index.slice(0, index.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
   });
 });

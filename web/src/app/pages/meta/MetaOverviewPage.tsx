@@ -1,6 +1,6 @@
-// Meta Overview page (#150, #128 M5): the usage section (#151) and species detail (#152) of the v1.0 page (src/main.ts) in React. Same exported
+// Meta Overview page (#150, #128 M5): the v1.0 page in React: header and method notes (#153), usage section (#151), species detail (#152). Same exported
 // files, loaders and helpers (data.ts, unchanged), same figures, texts and URL contract (reg, band, q, p, sp, #detail).
-// Not mounted yet: index.html keeps the v1.0 page until #153, which adds the header and method notes.
+// Mounted on index.html by main.tsx.
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { DataError, STAT_KEYS, baseStatTotal, filterRows, formMaster, formNote, loadPairFile,
@@ -14,6 +14,8 @@ import { StatusBlock } from "../../../components/ui/StatusBlock";
 import { TypeBadge } from "../../../components/ui/TypeBadge";
 import { fmt, pct } from "../insights/format";
 import { isBlockHash, SpeciesDetail, type DetailFiles, type Load } from "./SpeciesDetail";
+import { MethodNote } from "./MethodNote";
+import { PageHeader } from "./PageHeader";
 import { bandName, CiCell, ciMark, EmptyRow, follow, GapCell, HeadRow, NUM, type Column } from "./table";
 
 const PAGE_SIZE = 15;
@@ -131,7 +133,8 @@ export function MetaOverviewPage({ fetchJson = realFetch, base = DATA_BASE, sear
   const [host] = useState(() => ({ fetcher: fetchJson, search, replaceUrl }));
   const manifest = useManifest(host.fetcher, base);
   return (
-    <main className="mx-auto max-w-content px-4 py-6">
+    <main className="mx-auto max-w-content px-4 pb-6 pt-8">
+      <PageHeader manifest={manifest} />
       {manifest.status === "ready"
         ? <MetaView manifest={manifest.manifest} fetcher={host.fetcher} base={base} search={host.search} hash={hash}
             replaceUrl={host.replaceUrl} />
@@ -151,6 +154,7 @@ function UsageFrame({ sectionRef, children }: { sectionRef?: Ref<HTMLElement>; c
     <section ref={sectionRef} aria-labelledby="usage-title">
       <h2 id="usage-title" className="mb-3 mt-0 text-section font-bold">Team usage</h2>
       {children}
+      <MethodNote id="usage" />
     </section>
   );
 }

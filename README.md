@@ -381,7 +381,7 @@ The suite needs neither MySQL nor network access:
 - the Parquet → MySQL loader (against SQLite, including `--resume`), the name mapper, every aggregate (usage, Tera, partners, trend, dimensions) and the indexed table writer
 - the web export (rows with `n < 100` dropped, bands never summed, forbidden columns fail the export) and the calculator façade (same results as the engine, JSON in / out, no pandas on the browser path)
 
-The web app has its own tests (`cd web && npm test`: data loader and selectors, team codec and storage, insights, Showdown paste, team analysis). CI runs pytest, ESLint, Vitest, the production build and the bundle budget on every pull request and deploys `web/` to GitHub Pages on `main`. The header (navigation, Tools menu, light / dark button kept in `localStorage` key `vgc-theme`) and the footer of every page are one React component (`web/src/app/shell/`, UI redesign #128); the page content below them is unchanged.
+The web app has its own tests (`cd web && npm test`: data loader and selectors, team codec and storage, insights, Showdown paste, team analysis). CI runs pytest, ESLint, Vitest, the production build and the bundle budget on every pull request and deploys `web/` to GitHub Pages on `main`. The header (navigation, Tools menu, light / dark button kept in `localStorage` key `vgc-theme`) and the footer of every page are one React component (`web/src/app/shell/`, UI redesign #128). Meta Overview, Insights and Duo counters are React pages (`web/src/app/pages/`); the Damage Calculator and Team Builder still run the v1.0 page code.
 
 ## Known limitations
 

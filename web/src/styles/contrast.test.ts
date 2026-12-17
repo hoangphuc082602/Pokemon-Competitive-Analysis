@@ -36,7 +36,7 @@ const FILES = {
     light: colours(v1Css, ":root"),
     osDark: colours(v1Css, ':root:not([data-theme="light"])'),
     dark: colours(v1Css, ':root[data-theme="dark"]'),
-    pairs: [["hl", 4.5], ["notice-hl", 4.5], ["up", 4.5], ["down", 4.5], ["accent", 4.5], ["notice-line", 3], ["control-border", 3]] as Pair[],
+    pairs: [["up", 4.5], ["down", 4.5], ["accent", 4.5], ["notice-line", 3], ["control-border", 3]] as Pair[],
   },
 };
 
