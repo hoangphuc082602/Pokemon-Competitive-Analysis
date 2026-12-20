@@ -262,12 +262,15 @@ export function defaultSide(form: CalcForm): SideInput {
   return { form, ability: form.abilities[0] ?? "", nature: "hardy", evs: fill(0), ivs: fill(MAX_IV) };
 }
 
+/** One EV / IV box: a whole number from 0 to `max`. */
+export const validSpreadValue = (v: number, max: number) => Number.isInteger(v) && v >= 0 && v <= max;
+
 /** Same limits as the façade (which refuses them too); null when the spread is legal. */
 export function spreadError(evs: Stats, ivs: Stats): string | null {
-  if (STATS.some((s) => !Number.isInteger(evs[s]) || evs[s] < 0 || evs[s] > MAX_EV)) return `Each EV must be 0–${MAX_EV}.`;
+  if (STATS.some((s) => !validSpreadValue(evs[s], MAX_EV))) return `Each EV must be 0–${MAX_EV}.`;
   const total = STATS.reduce((t, s) => t + evs[s], 0);
   if (total > MAX_EV_TOTAL) return `EVs total ${total}; the limit is ${MAX_EV_TOTAL}.`;
-  if (STATS.some((s) => !Number.isInteger(ivs[s]) || ivs[s] < 0 || ivs[s] > MAX_IV)) return `Each IV must be 0–${MAX_IV}.`;
+  if (STATS.some((s) => !validSpreadValue(ivs[s], MAX_IV))) return `Each IV must be 0–${MAX_IV}.`;
   return null;
 }
 

@@ -1,12 +1,11 @@
 // One Pokémon's set as form controls (#161): the calc's two sides (one move, none) and, with #128 M5 module 4, a team
 // member (four moves, Tera type). Controlled: the page holds the set; the rules are in editor-state.ts.
 import { useMemo, type ReactNode } from "react";
-import { displayName, learnsetNote, MAX_EV, MAX_IV, STATS, type CalcMaster, type Nature, type Stat } from "../../calc";
+import { displayName, learnsetNote, MAX_EV, MAX_IV, STATS, validSpreadValue, type CalcMaster, type Nature, type Stat } from "../../calc";
 import { SelectField } from "../ui/SelectField";
 import { TypeBadge } from "../ui/TypeBadge";
-import { formChoices, formOf, itemChoices, moveChoices, pickForm, type EditorRules, type EditorScope, type PokemonSet } from "./editor-state";
+import { formChoices, formOf, itemChoices, moveChoices, pickForm, STAT_LABEL, type EditorRules, type EditorScope, type PokemonSet } from "./editor-state";
 
-const STAT_LABEL: Record<Stat, string> = { hp: "HP", atk: "Atk", def: "Def", spatk: "SpA", spdef: "SpD", spe: "Spe" };
 const NONE = { value: "", label: "—" };
 
 function natureLabel({ name, increased, decreased }: Nature): string {
@@ -23,8 +22,9 @@ function StatInputs({ legend, max, values, onChange }: {
         <label key={s} className="flex min-w-0 flex-col gap-1 text-label text-muted">
           {STAT_LABEL[s]}
           <input type="number" inputMode="numeric" min={0} max={max} step={1} aria-label={`${legend} ${STAT_LABEL[s]}`}
+            aria-invalid={!validSpreadValue(Number(values[s]), max) || undefined}
             value={values[s]} onChange={(e) => onChange({ ...values, [s]: e.target.value })}
-            className="min-h-10 w-full min-w-0 rounded-r2 border border-control-border bg-surface px-2 py-1.5 font-sans text-table text-text tabular-nums" />
+            className="min-h-10 w-full min-w-0 rounded-r2 border border-control-border bg-surface px-2 py-1.5 font-sans text-[16px] text-text tabular-nums aria-invalid:border-down" />
         </label>
       ))}
     </div>

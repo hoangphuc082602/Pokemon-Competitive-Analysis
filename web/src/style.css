@@ -71,18 +71,11 @@ tbody tr:last-child td { border-bottom: 0; }
 .muted { color: var(--muted); }
 .up { color: var(--up); }
 .down { color: var(--down); }
-.notice {
-  margin: 0 0 12px; padding: 8px 12px; font-size: 0.85rem; color: var(--text); background: var(--surface);
-  border: 1px solid var(--notice-line); border-radius: 0; max-width: 75ch;
-}
-.notice::before { content: "ℹ "; color: var(--notice-line); }
 .note { color: var(--muted); font-size: 0.85rem; max-width: 75ch; }
-.note strong { color: var(--text); }
 h3 { font-size: 1.05rem; margin: 20px 0 8px; }
 footer { color: var(--muted); font-size: 0.85rem; padding: 24px 16px 40px; }
 
-/* Damage calc (#16) */
-.calc { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+/* Team member editor (pokemon-editor.ts) */
 .side { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 8px 12px 12px; min-width: 0; }
 .side > legend { font-weight: 600; padding: 0 4px; }
 .side select { max-width: 100%; }
@@ -91,7 +84,6 @@ footer { color: var(--muted); font-size: 0.85rem; padding: 24px 16px 40px; }
 .spread label { display: flex; flex-direction: column; font-size: 0.75rem; color: var(--muted); gap: 2px; }
 .spread input { width: 100%; min-width: 0; box-sizing: border-box; }
 .side details { margin-top: 8px; font-size: 0.85rem; color: var(--muted); }
-.result-main { font-size: 1.1rem; margin: 4px 0; }
 .team-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .team button {
   font: inherit; font-size: 0.9rem; color: var(--text); background: var(--surface); cursor: pointer;
