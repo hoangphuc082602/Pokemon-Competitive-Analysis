@@ -147,3 +147,22 @@ def test_committed_overrides_are_well_formed():
     # for the other forme. They are fixed at parser level instead.
     assert not df.showdown_name.str.contains(r"\*").any()
     assert (df.pokemon == df.pokemon.map(normalize_name)).all(), "override targets must already be slugs"
+
+
+def test_artisan_poltchageist_is_not_counted_as_polteageist():
+    # #155: "Poltchageist-Artisan" (#1012, Grass / Ghost) was mapped to polteageist (#855, Ghost).
+    committed = load_overrides()
+    overrides = {name: committed[name] for name in ("Poltchageist-Artisan", "Polteageist-Antique")}
+    master = pd.DataFrame([(855, "polteageist", 855), (1012, "poltchageist", 1012)],
+                          columns=["poke_id", "pokemon", "species_id"])
+    mapping, unmatched = build_mapping(Counter({"Poltchageist-Artisan": 2, "Polteageist-Antique": 1}), master, overrides)
+    assert unmatched.empty
+    assert dict(zip(mapping.showdown_name, mapping.species_id)) == {"Poltchageist-Artisan": 1012,
+                                                                    "Polteageist-Antique": 855}
+
+
+def test_committed_overrides_stay_in_the_same_species_family():
+    # An override picks a form of the same species (#155). Compares the first word only: a swap inside "iron-*" passes.
+    wrong = {name: slug for name, slug in load_overrides().items()
+             if normalize_name(name).split("-")[0] != slug.split("-")[0]}
+    assert wrong == {}
