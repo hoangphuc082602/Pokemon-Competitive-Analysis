@@ -7,6 +7,7 @@ import type { HashSource } from "../calc/CalcPage";
 import raw from "../calc/calc-master.fixture.json";
 import { TeamPage } from "./TeamPage";
 import v1 from "./v1-team.json";
+import { pickValue, valueOf } from "../../../components/ui/combobox.testing";
 
 afterEach(cleanup);
 const PAGE = "https://example.test/team.html";
@@ -40,8 +41,8 @@ const teamRegulation = () => within(screen.getByRole("region", { name: "Team" })
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const member = (n: number) => within(screen.getByRole("group", { name: `Pokémon ${n}` }));
 function choose(el: HTMLElement, value: string) {
-  fireEvent.change(el, { target: { value } });
-  expect((el as HTMLSelectElement).value).toBe(value);
+  pickValue(el, value);
+  expect(valueOf(el)).toBe(value);
 }
 const status = () => screen.getByTestId("team-status").textContent;
 const shareValue = () => (screen.getByLabelText("Share link") as HTMLInputElement).value;
@@ -82,7 +83,7 @@ describe("Team builder in React", () => {
     choose(member(2).getByLabelText("Pokémon"), "987");
     click("Remove Pokémon 1");
     expect(screen.getAllByRole("group", { name: /^Pokémon \d$/ })).toHaveLength(5);
-    expect((member(1).getByLabelText("Pokémon") as HTMLSelectElement).value).toBe("987");   // the next member moved up, kept
+    expect(valueOf(member(1).getByLabelText("Pokémon"))).toBe("987");   // the next member moved up, kept
   });
 
   it("gives the same share link and Showdown paste as v1.0 for the same team", async () => {
@@ -146,7 +147,7 @@ describe("Team builder in React", () => {
     choose(member(1).getByLabelText("Pokémon"), "987");
     choose(member(1).getByLabelText("Item"), "life-orb");
     choose(teamRegulation(), "gen9championsvgc2026regm-a");
-    expect((member(1).getByLabelText("Pokémon") as HTMLSelectElement).value).toBe("987");   // the team is not changed
+    expect(valueOf(member(1).getByLabelText("Pokémon"))).toBe("987");   // the team is not changed
     expect(screen.getByTestId("team-outside").textContent)
       .toBe("Flutter-Mane is not allowed in Champions Reg M-A 2026. Flutter-Mane: Life-Orb is not allowed in Champions Reg M-A 2026.");
     click("Save");
@@ -249,7 +250,7 @@ describe("team.html?add=<poke_id> (#171)", () => {
   const saved = (members: number[]) => memoryStorage({ [TEAMS_KEY]: JSON.stringify([{ id: "a", saved_at: "2026-01-01T00:00:00Z", name: "Mine",
     members: members.map((poke_id) => ({ poke_id, ability: poke_id === 727 ? "intimidate" : "multiscale", item: "", tera: "", nature: "hardy",
       evs: { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spe: 0 }, ivs: { hp: 31, atk: 31, def: 31, spatk: 31, spdef: 31, spe: 31 }, moves: [] })) }]) });
-  const forms = () => screen.getAllByRole("group", { name: /^Pokémon \d$/ }).map((g) => (within(g).getByLabelText("Pokémon") as HTMLSelectElement).value);
+  const forms = () => screen.getAllByRole("group", { name: /^Pokémon \d$/ }).map((g) => valueOf(within(g).getByLabelText("Pokémon")));
 
   it("adds the form to the team shown, keeps the team, and drops the parameter", async () => {
     const { query } = page({ search: "?add=987&x=1", storage: saved([727]) });

@@ -6,6 +6,7 @@ import calcHtml from "../../../../calc.html?raw";
 import { SCENARIOS } from "./calc.scenarios";
 import master from "./calc-master.fixture.json";
 import v1 from "./v1-calc.json";
+import { valueOf } from "../../../components/ui/combobox.testing";
 
 vi.mock("../../../engine", () => ({ pythonErrorMessage: String,
   loadEngine: async () => ({ seconds: 1, bytes: 0, calculate: () => v1["a Team builder link"].result }) }));
@@ -24,7 +25,7 @@ async function open(url: string) {
   await act(async () => { await import("./main"); });
   await screen.findByText(/^Python engine ready/);
 }
-const pokemon = (side: string) => (within(screen.getByRole("group", { name: side })).getByLabelText("Pokémon") as HTMLSelectElement).value;
+const pokemon = (side: string) => valueOf(within(screen.getByRole("group", { name: side })).getByLabelText("Pokémon"));
 
 it("opens a Team builder link on its side and drops it from the address bar, on arrival and while on screen", async () => {
   await open(`/calc.html?x=1${LINK}`);

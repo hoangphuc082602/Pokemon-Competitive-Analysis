@@ -1,7 +1,8 @@
-// One Pokémon's set as form controls (#161): the calc's two sides (one move, none) and, with #128 M5 module 4, a team
+// One Pokémon's set as form controls (#161; the Pokémon is a searchable field since #174): the calc's two sides (one move, none) and, with #128 M5 module 4, a team
 // member (four moves, Tera type). Controlled: the page holds the set; the rules are in editor-state.ts.
 import { useMemo, type ReactNode } from "react";
 import { displayName, learnsetNote, MAX_EV, MAX_IV, STATS, validSpreadValue, type CalcMaster, type Nature, type Stat } from "../../calc";
+import { Combobox } from "../ui/Combobox";
 import { SelectField } from "../ui/SelectField";
 import { TypeBadge } from "../ui/TypeBadge";
 import { formChoices, formOf, itemChoices, moveChoices, pickForm, STAT_LABEL, type EditorRules, type EditorScope, type PokemonSet } from "./editor-state";
@@ -54,7 +55,7 @@ export function PokemonEditor({ legend, master, scope, rules, set, onChange, ter
       <div className="@container">   {/* columns follow the box, not the window: the calc shows two side by side */}
       {children}
       <div className="grid gap-3 @xs:grid-cols-2">
-        <SelectField showLabel label="Pokémon" value={String(set.formId)} options={forms}
+        <Combobox label="Pokémon" value={String(set.formId)} options={forms}
           onChange={(v) => onChange(pickForm(master, scope, rules, set, Number(v)))} />
         <SelectField showLabel label="Ability" value={set.ability} onChange={(ability) => edit({ ability })}
           options={form.abilities.map((a) => ({ value: a, label: displayName(a) }))} />
