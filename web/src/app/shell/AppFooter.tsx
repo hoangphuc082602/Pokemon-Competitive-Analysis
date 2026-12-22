@@ -21,6 +21,8 @@ const SOURCES: Record<FooterPageId, ReactNode> = {
   team: <>Game data from {pokeApi}.</>,
   speed: <>Game data from {pokeApi}. Python runtime: <a href="https://pyodide.org/">Pyodide</a> (MPL-2.0), loaded from the jsDelivr CDN
     when you ask for the comparison.</>,
+  compare: <>Game data from {pokeApi}. Python runtime: <a href="https://pyodide.org/">Pyodide</a> (MPL-2.0), loaded from the jsDelivr CDN
+    when you ask for the comparison. Teams are read from this browser or a link, never sent anywhere.</>,
   pokemon: <>Game data from {pokeApi}; observed figures from public {showdown} replays (snapshot date above). No usernames, replay ids or
     individual battles are published.</>,
 };
