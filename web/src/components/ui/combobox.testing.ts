@@ -14,7 +14,8 @@ export function pickValue(el: HTMLElement, value: string): void {
     fireEvent.change(el, { target: { value } });
     return;
   }
-  fireEvent.change(el, { target: { value: "" } });
+  fireEvent.change(el, { target: { value: "" } });   // the whole list (no change event when the field is empty already)
+  if (el.getAttribute("aria-expanded") !== "true") fireEvent.keyDown(el, { key: "ArrowDown" });
   const list = document.getElementById(el.getAttribute("aria-controls") ?? "");
   const option = [...(list?.querySelectorAll<HTMLElement>("[role=option]") ?? [])].find((o) => o.dataset.value === value);
   if (!option) throw new Error(`option ${value} is not listed`);
