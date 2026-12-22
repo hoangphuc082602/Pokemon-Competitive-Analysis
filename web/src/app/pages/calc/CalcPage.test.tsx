@@ -7,6 +7,7 @@ import { CalcPage, type CalcEngine, type HashSource } from "./CalcPage";
 import master from "./calc-master.fixture.json";
 import { SAVED, SCENARIOS, type Condition, type Step } from "./calc.scenarios";
 import v1 from "./v1-calc.json";
+import { pickValue, valueOf } from "../../../components/ui/combobox.testing";
 
 afterEach(cleanup);
 
@@ -57,8 +58,8 @@ const CONDITION: Record<Condition, string> = {
 };
 const side = (s: "attacker" | "defender") => within(screen.getByRole("group", { name: s === "attacker" ? "Attacker" : "Defender" }));
 function choose(el: HTMLElement, value: string) {
-  fireEvent.change(el, { target: { value } });
-  expect((el as HTMLSelectElement).value).toBe(value);
+  pickValue(el, value);
+  expect(valueOf(el)).toBe(value);
 }
 function perform(step: Step) {
   if ("regulation" in step) choose(screen.getByLabelText("Regulation"), step.regulation);
@@ -132,7 +133,7 @@ describe("CalcPage beyond v1.0", () => {
     perform({ regulation: "gen9vgc2025regi" });
     expect((side("attacker").getByLabelText("From a saved team") as HTMLSelectElement).value).toBe("");
     perform({ saved: "attacker", value: "t1:0" });
-    expect((side("attacker").getByLabelText("Pokémon") as HTMLSelectElement).value).toBe("901");
+    expect(valueOf(side("attacker").getByLabelText("Pokémon"))).toBe("901");
   });
 
   it("loads a Team builder link opened while the page is on screen", async () => {
@@ -140,7 +141,7 @@ describe("CalcPage beyond v1.0", () => {
     await ready();
     const step = SCENARIOS["a Team builder link"][0] as { hash: string };
     location.go(step.hash);
-    expect((side("defender").getByLabelText("Pokémon") as HTMLSelectElement).value).toBe("149");
+    expect(valueOf(side("defender").getByLabelText("Pokémon"))).toBe("149");
     expect(location.current()).toBe("");
   });
 
@@ -190,7 +191,7 @@ describe("calc.html?attacker= / ?defender= (#171, from the Meta Overview)", () =
   it("opens the form with the default set on its side, in a regulation that lists it, and drops the parameters", async () => {
     const { query } = page({ search: "?defender=987&x=1" });   // Flutter Mane: not in Reg M-A, the newest regulation
     await ready();
-    expect((side("defender").getByLabelText("Pokémon") as HTMLSelectElement).value).toBe("987");
+    expect(valueOf(side("defender").getByLabelText("Pokémon"))).toBe("987");
     expect((screen.getByLabelText("Regulation") as HTMLSelectElement).value).toBe("gen9vgc2025regi");
     expect(screen.getByTestId("team-note").textContent).toContain("Flutter-Mane opened as defender with the default set.");
     expect(query.clear).toHaveBeenCalledWith(["attacker", "defender"]);
@@ -204,7 +205,7 @@ describe("calc.html?attacker= / ?defender= (#171, from the Meta Overview)", () =
 });
 
 describe("swap attacker and defender (#173)", () => {
-  const pokemonOf = (s: "attacker" | "defender") => (side(s).getByLabelText("Pokémon") as HTMLSelectElement).value;
+  const pokemonOf = (s: "attacker" | "defender") => valueOf(side(s).getByLabelText("Pokémon"));
   it("swaps from the keyboard, recalculates, and swaps back", async () => {
     const { sent, engine } = recordedEngine();
     page({ engine });

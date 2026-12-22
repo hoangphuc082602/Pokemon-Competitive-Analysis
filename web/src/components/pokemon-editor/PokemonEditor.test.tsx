@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { MASTER } from "./editor.fixtures";
 import { initialSet, setSide, type EditorRules, type PokemonSet } from "./editor-state";
 import { PokemonEditor } from "./PokemonEditor";
+import { pickValue } from "../ui/combobox.testing";
 
 afterEach(cleanup);
 
@@ -20,8 +21,11 @@ function editor(rules: EditorRules, teraTypes?: readonly string[]) {
   render(<Host />);
   return () => current;
 }
-const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const shown = (label: string) => (screen.getByLabelText(label) as HTMLSelectElement).selectedOptions[0].textContent;
+const pick = (label: string, value: string) => pickValue(screen.getByLabelText(label), value);
+const shown = (label: string) => {
+  const el = screen.getByLabelText(label);
+  return el.getAttribute("role") === "combobox" ? (el as HTMLInputElement).value : (el as HTMLSelectElement).selectedOptions[0].textContent;
+};
 
 describe("PokemonEditor", () => {
   it("shows the set under its legend: Pokémon, types, ability, nature, item, move, EVs and IVs", () => {
