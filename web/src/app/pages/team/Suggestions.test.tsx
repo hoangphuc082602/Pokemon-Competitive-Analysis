@@ -117,7 +117,7 @@ describe("suggestions", () => {
     await mount(engine);
     await waitFor(() => expect(candidates()).toHaveLength(1));
     expect(requests.at(-1)!.team).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "Add Incineroar to the team" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to team: Incineroar" }));
     await waitFor(() => expect(requests.at(-1)!.team).toEqual([[727, 727]]));
     expect(candidates()).toHaveLength(0);
     expect(screen.getByText("Added Incineroar to the team.")).toBeTruthy();

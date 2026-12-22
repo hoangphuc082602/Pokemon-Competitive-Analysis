@@ -209,7 +209,7 @@ export function Suggestions({ master, manifest, fetchJson, base, engine, team, o
                     <h3 className="m-0 text-sub font-semibold">{`${i + 1}. ${label} `}<span className="text-label font-normal text-muted">{`score ${c.score.toFixed(3)}`}</span></h3>
                     <Explanation file={file} c={c} team={team} label={`Score parts of ${label}`} />
                     <CommonSet file={file} c={c} />
-                    <Button title={title} aria-label={`Add ${label} to the team`} disabled={!pick || team.members.length >= MAX_MEMBERS}
+                    <Button title={title} aria-label={`Add to team: ${label}`} disabled={!pick || team.members.length >= MAX_MEMBERS}
                       onClick={() => { if (pick && onAdd(pick.form)) setAdded(`Added ${displayName(pick.form.form)} to the team.`); }}>Add to team</Button>
                     <span className="ml-3"><MetaAnchor link={{ href: metaDetailUrl(file.regulation, file.rating_band, c.species_id),
                       scope: `${regLabel(file.regulation)}, ${BAND_LABEL[file.rating_band] ?? file.rating_band}` }} /></span>
