@@ -1,15 +1,25 @@
-// Team builder page in React (#168, #128 M5 module 4): loads the game data, then the builder. Analysis and suggestions
-// (#169) and the meta duos (#170) join it; until #170 mounts it, team.html keeps the v1.0 page.
+// Team builder page in React (#168, #128 M5 module 4): loads the game data, then the builder; one Python engine load
+// serves the team analysis and the suggestions (#169, UX-06). The meta duos (#170) join it; until #170 mounts it,
+// team.html keeps the v1.0 page.
 import { useEffect, useState } from "react";
 import { parseCalcMaster, withoutMegaForms, type CalcMaster } from "../../../calc";
+import { Button } from "../../../components/ui/Button";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
 import type { FetchJson } from "../../../data";
+import { useManifest } from "../../../services/manifest";
+import { Suggestions } from "./Suggestions";
+import { TeamAnalysis } from "./TeamAnalysis";
 import { TeamBuilder, useTeamBuilder, type BuilderEnv } from "./TeamBuilder";
+import { useDebounced, useTeamEngine, type EngineLoad, type TeamEngine } from "./useTeamEngine";
 
 export interface TeamPageProps extends BuilderEnv {
   fetchJson: FetchJson;
   base: string;
+  /** The Python engine (Pyodide), called only when the visitor asks. */
+  loadEngine: () => Promise<TeamEngine>;
 }
+
+const DEBOUNCE_MS = 250;
 
 type Load<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; value: T };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -37,12 +47,55 @@ export function TeamPage(props: TeamPageProps) {
       </p>
       {data.status === "loading" && <StatusBlock kind="loading">Loading the game data…</StatusBlock>}
       {data.status === "error" && <StatusBlock kind="error">Could not load the game data ({data.message}). Reload the page to retry.</StatusBlock>}
-      {data.status === "ready" && <Builder master={data.value} env={props} />}
+      {data.status === "ready" && <Builder master={data.value} {...props} />}
     </main>
   );
 }
 
-function Builder({ master, env }: { master: CalcMaster; env: BuilderEnv }) {
-  const api = useTeamBuilder(master, env);
-  return <TeamBuilder master={master} api={api} env={env} />;
+function Builder({ master, ...props }: TeamPageProps & { master: CalcMaster }) {
+  const api = useTeamBuilder(master, props);
+  const { load, start } = useTeamEngine(props.loadEngine);
+  const manifest = useManifest(props.fetchJson, props.base);
+  const team = useDebounced(api.team, DEBOUNCE_MS);
+  const engine = load.status === "ready" ? load.engine : null;
+  return (
+    <>
+      <TeamBuilder master={master} api={api} env={props} />
+      <section aria-labelledby="engine-title" className="my-6">
+        <h2 id="engine-title" className="mb-2 mt-0 text-section font-bold">Analysis and suggestions</h2>
+        <EngineControl load={load} start={start} />
+      </section>
+      <section aria-labelledby="analysis-title" className="my-6">
+        <h2 id="analysis-title" className="mb-2 mt-0 text-section font-bold">Team analysis</h2>
+        {engine ? <TeamAnalysis master={master} team={team} engine={engine} />
+          : <p className="my-1.5 text-label text-muted">Speed tiers, roles, type weaknesses and a synergy tally, once the engine is loaded.</p>}
+      </section>
+      <section aria-labelledby="suggest-title" className="my-6">
+        <h2 id="suggest-title" className="mb-2 mt-0 text-section font-bold">Suggestions for the next slot</h2>
+        {manifest.status === "loading" && <StatusBlock kind="loading">Loading the data manifest…</StatusBlock>}
+        {manifest.status === "error" && <StatusBlock kind="error">
+          {`Suggestions unavailable: the data manifest could not be loaded (${manifest.message}).`}</StatusBlock>}
+        {manifest.status === "ready" && <Suggestions master={master} manifest={manifest.manifest} fetchJson={props.fetchJson} base={props.base}
+          engine={engine} team={team} onAdd={api.addForm} />}
+      </section>
+    </>
+  );
+}
+
+/** One button for the analysis and the suggestions: idle, loading, ready, error + retry. */
+function EngineControl({ load, start }: { load: EngineLoad; start: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {(load.status === "idle" || load.status === "error") &&
+        <Button variant="primary" onClick={start}>{load.status === "error" ? "Try again" : "Analyse and suggest"}</Button>}
+      <p role="status" aria-live="polite" className="m-0 text-label text-muted">
+        {load.status === "idle" && "Runs the project's Python engine in the browser (Pyodide, about 5.6 MB on the first use, then cached); " +
+          "the team analysis and the suggestions share it."}
+        {load.status === "loading" && "Loading the Python engine…"}
+        {load.status === "ready" && `Python engine ready (loaded in ${load.engine.seconds.toFixed(1)} s). ` +
+          "The analysis and the suggestions follow every change to the team."}
+        {load.status === "error" && `The Python engine could not be loaded (${load.message}). Press the button to retry.`}
+      </p>
+    </div>
+  );
 }
