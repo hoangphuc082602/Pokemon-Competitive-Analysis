@@ -44,7 +44,7 @@ Bundle budgets (gzip JS per page, `npm run check:bundle`, enforced in CI): light
 duos 78.3, pokemon 85.0); engine pages 130 KB (calc 123.5, speed 121.3, compare 120.0) and team 135 KB (131.8). The
 Pyodide runtime itself is downloaded from the CDN and is not part of the budget.
 
-## Targets (owner-approved from this baseline, #182)
+## Targets (set from this baseline, #182; approved by the AI under the owner's delegation for the M6–M8 batch, owner to confirm)
 
 Checked by `npm run perf` (`PERF_TARGETS` in `e2e/perf.e2e.ts`), on the setup above:
 

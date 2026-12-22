@@ -2,7 +2,7 @@
 // the same page reloaded. Measured: DOMContentLoaded and load (navigation timing), the time its last data file (calc: last
 // Pyodide file) arrived, after the network went idle with no "Loading…" left, JS and data bytes transferred, the JS heap after load, and for the engine pages the engine
 // start-up and one calculation. Run with `npm run perf` (not part of `npm run e2e`): it prints one JSON line per page
-// and checks the targets of PERF_TARGETS (owner-approved from this baseline, #182).
+// and checks the targets of PERF_TARGETS (set from this baseline, #182; delegated approval, owner to confirm).
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
