@@ -52,9 +52,15 @@ test.describe("v1.0 links and saved teams", () => {
 const PAGES = ["", "insights.html", "duos.html", "pokemon.html?form=727&reg=gen9vgc2025regi", "calc.html", "team.html", "speed.html", "compare.html"];
 const VIEWPORTS = [{ width: 360, height: 800 }, { width: 1280, height: 800 }];
 
-async function noSidewaysScroll(page: Page) {
-  const { scroll, view } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, view: window.innerWidth }));
-  expect(scroll, "the page itself must not scroll sideways").toBeLessThanOrEqual(view + 1);
+async function noSidewaysScroll(page: Page, path: string) {
+  const { scroll, view, wide } = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth, view: window.innerWidth,
+    // the outermost elements past the right edge (not inside a box that scrolls on its own), named in the failure
+    wide: [...document.querySelectorAll<HTMLElement>("body *")]
+      .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && !e.closest("[tabindex][role=region]"))
+      .slice(0, 3).map((e) => `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 50)} "${(e.textContent ?? "").slice(0, 30)}"`),
+  }));
+  expect(scroll, `${path || "index.html"} must not scroll sideways; past the edge: ${wide.join(" | ")}`).toBeLessThanOrEqual(view + 1);
 }
 
 for (const theme of ["light", "dark"] as const) {
@@ -67,7 +73,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.waitForLoadState("networkidle");
         await expect(page.getByRole("status").filter({ hasText: /^Loading/ })).toHaveCount(0, { timeout: 30_000 });
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-        await noSidewaysScroll(page);
+        await noSidewaysScroll(page, path);
         await info.attach(`${(path || "index.html").split("?")[0]}-${vp.width}-${theme}.png`,
           { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
       }
