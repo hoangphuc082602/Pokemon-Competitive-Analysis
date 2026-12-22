@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTeamStore, decodeTeam, encodeTeam, TEAMS_KEY, type Team } from "../../../team";
 import { mountTeamPanel } from "../../../team-panel";
+import { manifestFixture } from "../../../services/manifest.fixtures";
 import type { HashSource } from "../calc/CalcPage";
 import raw from "../calc/calc-master.fixture.json";
 import { parseTeamMaster, TeamPage } from "./TeamPage";
@@ -26,11 +27,11 @@ function fakeHash(start = "") {
 }
 
 function page({ hash = "", storage = memoryStorage() as Storage | null, confirm = (_message: string): boolean => true, copy = (): Promise<void> | undefined => undefined,
-  fetchJson = async (): Promise<unknown> => structuredClone(raw) } = {}) {
+  fetchJson = async (url: string): Promise<unknown> => structuredClone(url.endsWith("manifest.json") ? manifestFixture() : raw) } = {}) {
   const location = fakeHash(hash);
   const ask = vi.fn(confirm);
   render(<TeamPage fetchJson={fetchJson} base="data/" storage={() => storage} hash={location.source} pageUrl={() => PAGE}
-    confirm={ask} copy={copy} calcUrl="./calc.html" />);
+    confirm={ask} copy={copy} calcUrl="./calc.html" loadEngine={() => Promise.reject(new Error("not in these tests"))} />);
   return { location, ask, storage };
 }
 
