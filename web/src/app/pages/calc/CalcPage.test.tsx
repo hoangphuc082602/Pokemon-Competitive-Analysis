@@ -68,6 +68,7 @@ function perform(step: Step) {
   else if ("side" in step) choose(side(step.side).getByLabelText(step.field), step.value);
 }
 const plain = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+const bar = () => screen.getByRole("link", { name: /See the result/ });
 const result = () => screen.getByRole("region", { name: "Result" });
 
 describe("same requests and figures as the v1.0 calc", () => {
@@ -113,10 +114,24 @@ describe("CalcPage beyond v1.0", () => {
     expect(plain(screen.getByTestId("team-note"))).toBe("Not in Champions Reg M-A 2026: Knock-Off replaced by Facade.");
   });
 
-  it("repeats the range and the KO estimate in the bottom bar of small screens", async () => {
+  it("repeats the range and the KO estimate, or the error, in the bottom bar of small screens", async () => {
     page();
     await ready();
-    expect(plain(screen.getByRole("link", { name: /See the result/ }))).toContain("30–35.3% No roll does half the HP");
+    expect(plain(bar())).toBe("See the result: 30–35.3% No roll does half the HP");
+    perform({ side: "defender", field: "EVs HP", value: "300" });
+    expect(plain(bar())).toBe("See the result: Each EV must be 0–252.");
+    expect(side("defender").getByLabelText("EVs HP").getAttribute("aria-invalid")).toBe("true");
+    expect(side("defender").getByLabelText("EVs Atk").hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("loads a refused saved member again once its regulation is picked", async () => {
+    page();
+    await ready();
+    perform({ saved: "attacker", value: "t1:0" });
+    perform({ regulation: "gen9vgc2025regi" });
+    expect((side("attacker").getByLabelText("From a saved team") as HTMLSelectElement).value).toBe("");
+    perform({ saved: "attacker", value: "t1:0" });
+    expect((side("attacker").getByLabelText("Pokémon") as HTMLSelectElement).value).toBe("901");
   });
 
   it("loads a Team builder link opened while the page is on screen", async () => {
@@ -141,9 +156,11 @@ describe("loading and errors", () => {
     page({ load: () => new Promise((resolve) => { done = resolve; }) });
     expect(screen.getByText("Loading the game data…")).toBeTruthy();
     expect(await screen.findByLabelText("Regulation")).toBeTruthy();
-    expect(plain(within(result()).getByRole("status"))).toBe("Loading the Python engine (about 5.6 MB on the first visit, then cached)…");
+    expect(screen.getByText("Loading the Python engine (about 5.6 MB on the first visit, then cached)…")).toBeTruthy();
+    expect(plain(bar())).toBe("See the result: Waiting for the Python engine…");
+    const live = screen.getByText("Waiting for the Python engine…", { selector: "p" }).closest("[aria-live]")!;
     await act(async () => done(recordedEngine().engine));
-    expect(screen.getByTestId("ko")).toBeTruthy();
+    expect(live.contains(screen.getByTestId("ko"))).toBe(true);   // the same region: the first result is announced
   });
 
   it("names a game-data failure and does not load the engine", async () => {

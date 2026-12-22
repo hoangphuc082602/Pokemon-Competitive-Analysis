@@ -1,5 +1,5 @@
-// One Pokémon's set (form, ability, nature, EVs / IVs, moves) as form controls. Shared by the damage calculator
-// (calc-page.ts: attacker with one move, defender with none) and the team builder (team-panel.ts: four moves, item).
+// One Pokémon's set (form, ability, nature, EVs / IVs, moves) as form controls, for the team builder (team-panel.ts: four
+// moves, item). The damage calc uses the React version (components/pokemon-editor, #161), which replaces this one in #128 M5 module 4.
 // DOM only; the rules (spread limits, learnsets) are in calc.ts.
 import {
   defaultSide, defaultVersionGroup, displayName, learnsetNote, moveLabel, movesFor, STATS, type CalcForm, type CalcMaster, type SideInput,

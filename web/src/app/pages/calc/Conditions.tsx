@@ -59,7 +59,7 @@ export function Conditions({ field, onChange }: { field: CalcField; onChange: (f
         </Group>
       </div>
       <p className="mb-1 mt-4 text-label font-semibold text-muted">Defender's screens</p>
-      <Group hint="×0.67 in doubles, ×0.5 in singles; a critical hit ignores them.">
+      <Group hint="Reflect: physical; Light Screen: special; Aurora Veil: both. ×0.67 in doubles, ×0.5 in singles; a critical hit ignores them.">
         {CALC_SCREENS.map((s) => <Check key={s} label={displayName(s)} checked={field.defender_screens.includes(s)}
           onChange={(on) => edit({ defender_screens: CALC_SCREENS.filter((x) => (x === s ? on : field.defender_screens.includes(x))) })} />)}
         <Check label="Singles battle" checked={!field.doubles} onChange={(singles) => edit({ doubles: !singles })} />

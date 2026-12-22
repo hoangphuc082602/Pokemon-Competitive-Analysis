@@ -1,6 +1,6 @@
 // Damage calc in React (#162, #128 M5 module 3): regulation, two sides, battle conditions, and the answer of the Python
 // engine (ADR-014) in a card beside them. The page only shows; the rules are in calc-state.ts and editor-state.ts.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { displayName, rulesNote, type CalcField } from "../../../calc";
 import { PokemonEditor } from "../../../components/pokemon-editor/PokemonEditor";
 import { Button } from "../../../components/ui/Button";
@@ -12,7 +12,8 @@ import { createTeamStore, type CalcSide, type TeamMember } from "../../../team";
 import { calculate, initialState, isMemberLink, loadMember, NO_CONDITIONS, openLink, parseCalcData, pickRegulation, regulationScope, SIDE_RULES,
   type CalcData } from "./calc-state";
 import { Conditions } from "./Conditions";
-import { ResultBar, ResultCard } from "./ResultCard";
+import { MethodNote } from "./MethodNote";
+import { ResultBar, ResultDetails, ResultHeadline } from "./ResultCard";
 
 export type CalcEngine = Pick<Engine, "calculate" | "seconds" | "bytes">;
 /** The address bar's fragment: a Team builder link arrives there. `clear` drops it, `subscribe` reports a new one. */
@@ -46,8 +47,9 @@ export function CalcPage(props: CalcPageProps) {
       <h1 className="mb-3 mt-0 text-title-sm font-bold md:text-title">Damage Calculator</h1>
       <p className="my-1.5 max-w-[70ch]">
         One attack at level 50: damage range, share of the defender's HP and a KO estimate, computed in your browser by the
-        project's own Python engine.
+        project's own Python engine. Either side can be filled from a team saved in the <a className="text-primary" href="./team.html">Team builder</a>.
       </p>
+      <MethodNote />
       {data.status === "loading" && <StatusBlock kind="loading">Loading the game data…</StatusBlock>}
       {data.status === "error" && <StatusBlock kind="error">Could not load the game data ({data.message}). Reload the page to retry.</StatusBlock>}
       {data.status === "ready" && <Calculator data={data.value} {...props} />}
@@ -90,49 +92,55 @@ function Calculator({ data, loadEngine, storage, hash: hashArg }: CalcPageProps 
   const ready = engine.status === "ready" ? engine.value : null;
   const outcome = useMemo(() => ready && calculate(data, sides, field, ready), [data, sides, field, ready]);
 
+  const waiting = engine.status === "error" ? "The Python engine could not be loaded." : "Waiting for the Python engine…";
   return (
     <>
+      <EngineStatus engine={engine} retry={retry} />
       <div className="my-4 max-w-[75ch]">
         <SelectField showLabel label="Regulation" value={regulation.id} options={master.regulations.map((r) => ({ value: r.id, label: r.label }))}
           onChange={(id) => setState((s) => pickRegulation(data, s, id))} />
         <p className="mb-0 mt-1 text-label text-muted">{rulesNote(regulation)}</p>
-        <p role="status" data-testid="team-note" className="my-1 text-table empty:hidden">{state.note}</p>
+        <div role="status" data-testid="team-note">{state.note && <p className="my-1 text-table">{state.note}</p>}</div>
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
           {SIDES.map(([side, legend]) => (
             <PokemonEditor key={side} legend={legend} master={master} scope={scope} rules={SIDE_RULES[side]} set={sides[side]}
               onChange={(set) => setState((s) => ({ ...s, sides: { ...s.sides, [side]: set } }))}>
-              <SavedTeamPicker data={data} storage={storage} onPick={(member) => setState((s) => loadMember(data, s, side, member))} />
+              {/* keyed: after another regulation the same member can be picked again */}
+              <SavedTeamPicker key={regulation.id} data={data} storage={storage} onPick={(member) => setState((s) => loadMember(data, s, side, member))} />
             </PokemonEditor>
           ))}
           <div className="min-w-0 md:col-span-2"><Conditions field={field} onChange={setField} /></div>
         </div>
         <section id="result" aria-labelledby="result-title" className="min-w-0 rounded-r2 border border-solid border-border bg-surface p-4 shadow-panel lg:sticky lg:top-4 lg:mt-2.5">
           <h2 id="result-title" className="mb-2 mt-0 text-section font-bold">Result</h2>
-          {outcome && ("error" in outcome ? <StatusBlock kind="error">{outcome.error}</StatusBlock> : <ResultCard {...outcome} />)}
-          <EngineStatus engine={engine} retry={retry} />
+          <div aria-live="polite">
+            {!outcome ? <p className="m-0 text-muted">{waiting}</p>
+              : "error" in outcome ? <StatusBlock kind="error">{outcome.error}</StatusBlock> : <ResultHeadline {...outcome} />}
+          </div>
+          {outcome && "result" in outcome && <ResultDetails {...outcome} />}
         </section>
       </div>
-      {outcome && "result" in outcome && <ResultBar result={outcome.result} />}
+      <ResultBar outcome={outcome} waiting={waiting} />
     </>
   );
 }
 
-function EngineStatus({ engine, retry }: { engine: Load<CalcEngine>; retry: () => void }): ReactNode {
-  if (engine.status === "loading") {
-    return <StatusBlock kind="loading">Loading the Python engine (about 5.6 MB on the first visit, then cached)…</StatusBlock>;
-  }
+/** One line above the form, as in v1.0; loading and ready take the same room, so nothing jumps. */
+function EngineStatus({ engine, retry }: { engine: Load<CalcEngine>; retry: () => void }) {
   if (engine.status === "error") {
     return <>
       <StatusBlock kind="error">The Python engine could not be loaded ({engine.message}). Check your connection or try another browser.</StatusBlock>
       <Button onClick={retry}>Try again</Button>
     </>;
   }
-  const { seconds, bytes } = engine.value;
-  return <p className="mb-0 mt-2 text-label text-muted">
-    {`Python engine ready (${seconds.toFixed(1)} s${bytes > 0 ? `, ${(bytes / 2 ** 20).toFixed(1)} MiB downloaded` : ""}).`}</p>;
+  return <p role="status" className="my-2 text-label text-muted">
+    {engine.status === "loading" ? "Loading the Python engine (about 5.6 MB on the first visit, then cached)…" : readyText(engine.value)}</p>;
 }
+
+const readyText = ({ seconds, bytes }: CalcEngine) =>
+  `Python engine ready (${seconds.toFixed(1)} s${bytes > 0 ? `, ${(bytes / 2 ** 20).toFixed(1)} MiB downloaded` : ""}).`;
 
 /** "From a saved team"; nothing when this browser has no saved team. */
 function SavedTeamPicker({ data: { master }, storage, onPick }: {
@@ -141,14 +149,15 @@ function SavedTeamPicker({ data: { master }, storage, onPick }: {
   const [teams] = useState(() => createTeamStore(storage).list().filter((t) => t.members.length > 0));
   const [picked, setPicked] = useState("");
   if (teams.length === 0) return null;
+  const key = (team: string, i: number) => `${team}:${i}`;
   const name = (id: number) => { const f = master.forms.find((x) => x.poke_id === id); return f ? displayName(f.form) : `Pokémon #${id}`; };
   return (
     <div className="mb-3">
       <SelectField showLabel label="From a saved team" value={picked} options={[{ value: "", label: "—" }]}
-        groups={teams.map((t) => ({ label: t.name || "Untitled team", options: t.members.map((m, i) => ({ value: `${t.id}:${i}`, label: name(m.poke_id) })) }))}
-        onChange={(key) => {
-          setPicked(key);
-          const member = teams.flatMap((t) => t.members.map((m, i) => ({ key: `${t.id}:${i}`, m }))).find((x) => x.key === key)?.m;
+        groups={teams.map((t) => ({ label: t.name || "Untitled team", options: t.members.map((m, i) => ({ value: key(t.id, i), label: name(m.poke_id) })) }))}
+        onChange={(value) => {
+          setPicked(value);
+          const member = teams.flatMap((t) => t.members.filter((_, i) => key(t.id, i) === value))[0];
           if (member) onPick(member);
         }} />
     </div>

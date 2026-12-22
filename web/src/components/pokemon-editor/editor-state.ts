@@ -7,6 +7,8 @@ import {
 /** Suffix of a choice kept although the regulation does not allow or list it. */
 export const OUTSIDE = "not in this regulation";
 
+export const STAT_LABEL: Record<Stat, string> = { hp: "HP", atk: "Atk", def: "Def", spatk: "SpA", spdef: "SpD", spe: "Spe" };
+
 /** What the editor holds. EVs / IVs stay as typed, so a box can be emptied; `setSide` reads them as numbers. */
 export interface PokemonSet {
   formId: number;

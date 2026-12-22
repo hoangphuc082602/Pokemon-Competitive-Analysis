@@ -18,8 +18,8 @@ const footer = document.getElementById("app-footer");   // same page as the head
 const page = header?.dataset.page;
 if (!header || !footer || !isPageId(page)) {
   console.error(`[shell] missing #app-header / #app-footer or unknown data-page ${JSON.stringify(page)}`);
-} else if (page !== "calc" && page !== "team") {
-  // the React pages (M5: duos #136, insights #138, meta #153) mount the shell from their own entry, src/app/pages/<page>/main.tsx
+} else if (page !== "team") {
+  // the React pages (M5: duos #136, insights #138, meta #153, calc #163) mount the shell from their own entry, src/app/pages/<page>/main.tsx
   console.error(`[shell] ${page} mounts its shell from src/app/pages/${page}/main.tsx, not from mount.tsx`);
 } else {
   const osScheme = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
