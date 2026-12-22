@@ -1,0 +1,31 @@
+// Shared e2e helpers (#180): every page is opened with a console and network watch; a test fails on a console error,
+// a page error or a failed same-site request, and can assert that no Pyodide file was requested.
+import { test as base, expect, type Page } from "@playwright/test";
+
+export const PYODIDE = "cdn.jsdelivr.net/pyodide";
+
+export interface Watch {
+  errors: string[];
+  pyodideRequests: string[];
+}
+
+export const test = base.extend<{ watch: Watch }>({
+  watch: async ({ page }, use) => {
+    const watch: Watch = { errors: [], pyodideRequests: [] };
+    page.on("console", (m) => { if (m.type() === "error") watch.errors.push(`console: ${m.text()}`); });
+    page.on("pageerror", (e) => watch.errors.push(`page: ${e.message}`));
+    page.on("request", (r) => { if (r.url().includes(PYODIDE)) watch.pyodideRequests.push(r.url()); });
+    page.on("requestfailed", (r) => { if (r.url().startsWith("http://127.0.0.1")) watch.errors.push(`request failed: ${r.url()}`); });
+    page.on("response", (r) => { if (r.url().startsWith("http://127.0.0.1") && r.status() >= 400) watch.errors.push(`HTTP ${r.status()}: ${r.url()}`); });
+    await use(watch);
+    expect(watch.errors, "console / page / request errors").toEqual([]);
+  },
+});
+
+export { expect };
+
+/** The page's main content, once its first heading is shown. */
+export async function open(page: Page, path: string, heading: string | RegExp) {
+  await page.goto(path);
+  await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+}
