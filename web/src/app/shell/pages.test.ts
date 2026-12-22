@@ -6,6 +6,7 @@ import index from "../../../index.html?raw";
 import insights from "../../../insights.html?raw";
 import team from "../../../team.html?raw";
 import duos from "../../../duos.html?raw";
+import pokemon from "../../../pokemon.html?raw";
 import { THEME_BOOT_SCRIPT } from "./theme";
 
 describe("duos.html (#136)", () => {
@@ -72,5 +73,16 @@ describe("team.html (#170)", () => {
     expect(team).not.toContain("team-page.ts");
     expect(team).not.toContain("Non-commercial fan project");   // footer text lives in AppFooter
     expect(team.slice(0, team.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
+  });
+});
+
+describe("pokemon.html (#175)", () => {
+  it("is a React page: header, root and footer mounts for \"pokemon\", its own entry", () => {
+    expect(pokemon).toContain(`<div id="app-header" data-page="pokemon"></div>`);
+    expect(pokemon).toContain(`<div id="app-root"></div>`);
+    expect(pokemon).toContain(`<footer id="app-footer"></footer>`);
+    expect(pokemon).toContain(`<script type="module" src="/src/app/pages/pokemon/main.tsx"></script>`);
+    expect(pokemon.match(/<script type="module"/g)).toHaveLength(1);
+    expect(pokemon.slice(0, pokemon.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
   });
 });

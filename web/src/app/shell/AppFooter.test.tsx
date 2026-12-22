@@ -11,14 +11,16 @@ import teamV1 from "./v1-footers/team.html.txt?raw";
 afterEach(cleanup);
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
-const FILE: Record<FooterPageId, string> = { meta: "index.html", insights: "insights.html", calc: "calc.html", team: "team.html" };
+/** The pages that had a v1.0 footer; the Pokémon explorer (#175) is new. */
+type V1Page = Exclude<FooterPageId, "pokemon">;
+const FILE: Record<V1Page, string> = { meta: "index.html", insights: "insights.html", calc: "calc.html", team: "team.html" };
 
 /** The v1.0 footer paragraphs of each page (text of each <p>, extracted from the HTML before M4 moved it here). */
-const V1: Record<FooterPageId, string> = { meta: indexV1, insights: insightsV1, calc: calcV1, team: teamV1 };
-const v1Paragraphs = (page: FooterPageId) => V1[page].trim().split("\n");
+const V1: Record<V1Page, string> = { meta: indexV1, insights: insightsV1, calc: calcV1, team: teamV1 };
+const v1Paragraphs = (page: V1Page) => V1[page].trim().split("\n");
 
 describe("AppFooter", () => {
-  for (const page of Object.keys(FILE) as FooterPageId[]) {
+  for (const page of Object.keys(FILE) as V1Page[]) {
     it(`keeps the v1.0 footer text of ${FILE[page]} word for word`, () => {
       const { container } = render(<AppFooter page={page} />);
       expect([...container.querySelectorAll("p")].map((p) => squash(p.textContent ?? ""))).toEqual(v1Paragraphs(page));
@@ -35,5 +37,6 @@ describe("AppFooter", () => {
     expect(hrefs("meta")).toEqual(["https://replay.pokemonshowdown.com/", "https://pokeapi.co/", "data/LICENSE-POKEAPI.txt"]);
     expect(hrefs("calc")).toContain("https://pyodide.org/");
     expect(hrefs("team")).not.toContain("https://pyodide.org/");
+    expect(hrefs("pokemon")).toEqual(["https://pokeapi.co/", "data/LICENSE-POKEAPI.txt", "https://replay.pokemonshowdown.com/"]);
   });
 });

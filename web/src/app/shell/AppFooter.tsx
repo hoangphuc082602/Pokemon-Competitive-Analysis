@@ -19,6 +19,8 @@ const SOURCES: Record<FooterPageId, ReactNode> = {
   calc: <>Game data from {pokeApi}. Python runtime: <a href="https://pyodide.org/">Pyodide</a> (MPL-2.0), loaded from the
     jsDelivr CDN on this page only.</>,
   team: <>Game data from {pokeApi}.</>,
+  pokemon: <>Game data from {pokeApi}; observed figures from public {showdown} replays (snapshot date above). No usernames, replay ids or
+    individual battles are published.</>,
 };
 
 export const DISCLAIMER = "Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, " +
