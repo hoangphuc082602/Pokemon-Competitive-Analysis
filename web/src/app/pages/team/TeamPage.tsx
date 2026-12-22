@@ -1,12 +1,13 @@
 // Team builder page in React (#168, #128 M5 module 4): loads the game data, then the builder; one Python engine load
-// serves the team analysis and the suggestions (#169, UX-06). The meta duos (#170) join it; until #170 mounts it,
-// team.html keeps the v1.0 page.
+// serves the team analysis and the suggestions (#169, UX-06); "Against the meta duos" reads its own files, no engine
+// (#170). Mounted on team.html by main.tsx (#170).
 import { useEffect, useState } from "react";
 import { parseCalcMaster, withoutMegaForms, type CalcMaster } from "../../../calc";
 import { Button } from "../../../components/ui/Button";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
 import type { FetchJson } from "../../../data";
 import { useManifest } from "../../../services/manifest";
+import { DuoPanel } from "./DuoPanel";
 import { Suggestions } from "./Suggestions";
 import { TeamAnalysis } from "./TeamAnalysis";
 import { TeamBuilder, useTeamBuilder, type BuilderEnv } from "./TeamBuilder";
@@ -78,6 +79,10 @@ function Builder({ master, ...props }: TeamPageProps & { master: CalcMaster }) {
         {manifest.status === "ready" && <Suggestions master={master} manifest={manifest.manifest} fetchJson={props.fetchJson} base={props.base}
           engine={engine} team={team} onAdd={api.addForm} />}
       </section>
+      {manifest.status === "ready" && <section aria-labelledby="duos-title" className="my-6">
+        <h2 id="duos-title" className="mb-2 mt-0 text-section font-bold">Against the meta duos</h2>
+        <DuoPanel manifest={manifest.manifest} master={master} fetchJson={props.fetchJson} base={props.base} team={team} />
+      </section>}
     </>
   );
 }

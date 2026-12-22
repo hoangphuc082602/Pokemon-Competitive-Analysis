@@ -2,14 +2,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTeamStore, decodeTeam, encodeTeam, TEAMS_KEY, type Team } from "../../../team";
-import { mountTeamPanel } from "../../../team-panel";
 import { manifestFixture } from "../../../services/manifest.fixtures";
 import type { HashSource } from "../calc/CalcPage";
 import raw from "../calc/calc-master.fixture.json";
-import { parseTeamMaster, TeamPage } from "./TeamPage";
+import { TeamPage } from "./TeamPage";
+import v1 from "./v1-team.json";
 
 afterEach(cleanup);
-const master = parseTeamMaster(structuredClone(raw));
 const PAGE = "https://example.test/team.html";
 
 function memoryStorage(start: Record<string, string> = {}) {
@@ -36,6 +35,7 @@ function page({ hash = "", storage = memoryStorage() as Storage | null, confirm 
 }
 
 const loaded = () => screen.findByRole("region", { name: "Team" });
+const teamRegulation = () => within(screen.getByRole("region", { name: "Team" })).getByLabelText("Regulation");
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const member = (n: number) => within(screen.getByRole("group", { name: `Pokémon ${n}` }));
 function choose(el: HTMLElement, value: string) {
@@ -48,7 +48,7 @@ const pasteValue = () => (screen.getByLabelText("Showdown paste") as HTMLTextAre
 
 /** Flutter Mane with a Tera type, an item and two moves, Incineroar with Sitrus Berry. */
 function buildTeam() {
-  choose(screen.getByLabelText("Regulation"), "gen9vgc2025regi");
+  choose(teamRegulation(), "gen9vgc2025regi");
   click("Add Pokémon");
   choose(member(1).getByLabelText("Pokémon"), "987");
   choose(member(1).getByLabelText("Item"), "focus-sash");
@@ -74,7 +74,7 @@ describe("Team builder in React", () => {
     page();
     await loaded();
     expect(screen.getByText("No Pokémon yet: press “Add Pokémon”.")).toBeTruthy();
-    choose(screen.getByLabelText("Regulation"), "gen9vgc2025regi");
+    choose(teamRegulation(), "gen9vgc2025regi");
     for (let i = 0; i < 6; i++) click("Add Pokémon");
     expect(screen.getAllByRole("group", { name: /^Pokémon \d$/ })).toHaveLength(6);
     expect((screen.getByRole("button", { name: "Add Pokémon" }) as HTMLButtonElement).disabled).toBe(true);
@@ -99,17 +99,9 @@ describe("Team builder in React", () => {
     expect(team.members.map((m) => [m.poke_id, m.item, m.tera, m.moves, m.nature, m.evs.spe])).toEqual([
       [987, "focus-sash", "fairy", [585, 247], "timid", 252], [727, "sitrus-berry", "", [], "hardy", 0]]);
 
-    // v1.0 opens the same team and makes the same link and paste
-    const root = document.createElement("div");
-    document.body.append(root);
-    history.replaceState(null, "", `${location.pathname}#team=${encodeTeam(team)}`);
-    mountTeamPanel(root, master, createTeamStore(() => null), "./calc.html");
-    const button = (t: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === t)!;
-    button("Share link").click();
-    expect(root.querySelector<HTMLInputElement>("input[readonly]")!.value.split("#team=")[1]).toBe(link.split("#team=")[1]);
-    button("Showdown paste").click();
-    expect(root.querySelector("textarea")!.value).toBe(paste);
-    root.remove();
+    // v1.0's panel gave this link and paste for the same team (v1-team.json, read before its code was removed, #170)
+    expect(link.split("#team=")[1]).toBe(v1.shared.link);
+    expect(paste).toBe(v1.shared.paste);
   });
 
   it("hides the link and paste shown as soon as the team changes", async () => {
@@ -148,16 +140,33 @@ describe("Team builder in React", () => {
   it("names what the picked regulation does not allow, and still saves the team", async () => {
     page();
     await loaded();
-    choose(screen.getByLabelText("Regulation"), "gen9vgc2025regi");
+    choose(teamRegulation(), "gen9vgc2025regi");
     click("Add Pokémon");
     choose(member(1).getByLabelText("Pokémon"), "987");
     choose(member(1).getByLabelText("Item"), "life-orb");
-    choose(screen.getByLabelText("Regulation"), "gen9championsvgc2026regm-a");
+    choose(teamRegulation(), "gen9championsvgc2026regm-a");
     expect((member(1).getByLabelText("Pokémon") as HTMLSelectElement).value).toBe("987");   // the team is not changed
     expect(screen.getByTestId("team-outside").textContent)
       .toBe("Flutter-Mane is not allowed in Champions Reg M-A 2026. Flutter-Mane: Life-Orb is not allowed in Champions Reg M-A 2026.");
     click("Save");
     expect(status()).toBe("Saved “Untitled team” in this browser.");
+  });
+
+  it("keeps every move when the regulation switches to another game and back (#147)", async () => {
+    page();
+    await loaded();
+    choose(teamRegulation(), "gen9vgc2025regi");
+    click("Add Pokémon");
+    choose(member(1).getByLabelText("Pokémon"), "727");
+    choose(member(1).getByLabelText("Move 1"), "282");     // Knock Off: Scarlet / Violet only in the fixture
+    choose(teamRegulation(), "gen9championsvgc2026regm-a");
+    expect(screen.getByTestId("team-outside").textContent).toContain("Incineroar: Knock-Off not in its learnset for Champions Reg M-A 2026.");
+    choose(member(1).getByLabelText("Nature"), "timid");   // an edit keeps the move
+    expect((member(1).getByLabelText("Move 1") as HTMLSelectElement).value).toBe("282");
+    click("Share link");
+    expect(decodeTeam(shareValue().split("#team=")[1]).members[0].moves).toEqual([282]);
+    choose(teamRegulation(), "gen9vgc2025regi");
+    expect(screen.getByTestId("team-outside").textContent).toBe("");
   });
 
   it("saves, opens, creates and deletes named teams with the confirmations", async () => {

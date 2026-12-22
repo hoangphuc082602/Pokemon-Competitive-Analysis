@@ -18,3 +18,13 @@ export const TEAMS: Record<string, Team> = {
     m(901, "guts", "", "brave", [838], evs(0, 252))] },
   empty: { name: "", members: [] },
 };
+
+/** What the share-link test builds on the page (TeamPage.test.tsx buildTeam). */
+export const SHARED: Team = { name: "Sun core", members: [
+  { ...m(987, "protosynthesis", "focus-sash", "timid", [585, 247], { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spe: 252 }), tera: "fairy" },
+  { ...m(727, "blaze", "sitrus-berry", "hardy", [], { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spe: 0 }) }] };
+
+/** The duo counter file of the parity test (public/data/duo_counters) and a team on it: Charizard and Incineroar have
+ *  duo data, Dragonite does not. */
+export const DUO = { regulation: "gen9championsvgc2026regm-a", band: "1200_1399",
+  team: { name: "Duo", members: [m(6, "blaze", "", "timid", []), m(727, "intimidate", "", "adamant", []), m(149, "multiscale", "", "adamant", [])] } as Team };

@@ -1,7 +1,7 @@
-// WCAG AA contrast of the data highlights and accents in both themes (#141), read from the CSS files themselves:
+// WCAG AA contrast of the data highlights and accents in both themes (#141), read from the CSS file itself (the v1.0
+// style.css went with the last v1.0 page, #170):
 // 4.5:1 for text, 3:1 for control borders and the notice frame.
 import { describe, expect, it } from "vitest";
-import v1Css from "../style.css?raw";
 import tokensCss from "./tokens.css?raw";
 
 type Vars = Record<string, string>;
@@ -31,12 +31,6 @@ const FILES = {
     osDark: colours(tokensCss, ':root:not([data-theme="light"]) .vgc-ui'),
     dark: colours(tokensCss, ':root[data-theme="dark"] .vgc-ui'),
     pairs: [["hl", 4.5], ["up", 4.5], ["down", 4.5], ["primary", 4.5], ["control-border", 3]] as Pair[],
-  },
-  "style.css": {
-    light: colours(v1Css, ":root"),
-    osDark: colours(v1Css, ':root:not([data-theme="light"])'),
-    dark: colours(v1Css, ':root[data-theme="dark"]'),
-    pairs: [["up", 4.5], ["down", 4.5], ["accent", 4.5], ["notice-line", 3], ["control-border", 3]] as Pair[],
   },
 };
 
