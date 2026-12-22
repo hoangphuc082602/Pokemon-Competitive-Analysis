@@ -7,6 +7,7 @@ import insights from "../../../insights.html?raw";
 import team from "../../../team.html?raw";
 import duos from "../../../duos.html?raw";
 import pokemon from "../../../pokemon.html?raw";
+import speed from "../../../speed.html?raw";
 import { THEME_BOOT_SCRIPT } from "./theme";
 
 describe("duos.html (#136)", () => {
@@ -84,5 +85,15 @@ describe("pokemon.html (#175)", () => {
     expect(pokemon).toContain(`<script type="module" src="/src/app/pages/pokemon/main.tsx"></script>`);
     expect(pokemon.match(/<script type="module"/g)).toHaveLength(1);
     expect(pokemon.slice(0, pokemon.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
+  });
+});
+
+describe("speed.html (#177)", () => {
+  it("is a React page: header, root and footer mounts for \"speed\", its own entry", () => {
+    expect(speed).toContain(`<div id="app-header" data-page="speed"></div>`);
+    expect(speed).toContain(`<footer id="app-footer"></footer>`);
+    expect(speed).toContain(`<script type="module" src="/src/app/pages/speed/main.tsx"></script>`);
+    expect(speed.match(/<script type="module"/g)).toHaveLength(1);
+    expect(speed.slice(0, speed.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
   });
 });
