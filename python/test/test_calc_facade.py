@@ -149,12 +149,21 @@ def _engine_closure(modules=("python.calculations.calc_facade", "python.recommen
     return seen | inits
 
 
-def test_the_browser_bundles_exactly_the_modules_the_facade_imports():
+def _bundled(ts_file):
     import re
-    engine_ts = (REPO_ROOT / "web" / "src" / "engine.ts").read_text(encoding="utf-8")
-    bundled = set(re.findall(r'^import \w+ from "\.\./\.\./(python/[\w/]+\.py)\?raw";', engine_ts, re.M))
-    listed = set(re.findall(r'^  "(python/[\w/]+\.py)": \w+,', engine_ts, re.M))
-    assert bundled == listed == _engine_closure()
+    text = (REPO_ROOT / "web" / "src" / ts_file).read_text(encoding="utf-8")
+    bundled = set(re.findall(r'^import \w+ from "\.\./\.\./(python/[\w/]+\.py)\?raw";', text, re.M))
+    listed = set(re.findall(r'^  "(python/[\w/]+\.py)": \w+,', text, re.M))
+    assert bundled == listed
+    return listed
+
+
+def test_the_browser_bundles_exactly_the_modules_the_facade_imports():
+    assert _bundled("engine.ts") == _engine_closure()
+
+
+def test_the_speed_page_adds_exactly_the_modules_its_facade_needs_beyond_the_engine():   # #177
+    assert _bundled("speed-engine.ts") == _engine_closure(("python.calculations.speed_facade",)) - _engine_closure()
 
 
 # ---- Team summary (#19): speed tiers, roles, type weakness table, synergy score ----
@@ -235,3 +244,52 @@ def test_team_summary_refuses_more_than_six_members(type_chart_df):
     from python.calculations.calc_facade import team_summary
     with pytest.raises(ValueError, match="at most 6"):
         team_summary(summary_request([member("x", ["fire"], [100] * 6)] * 7, type_chart_df))
+
+
+# --- speed_compare (#177) ---------------------------------------------------------------------------------------------
+from python.calculations.speed_facade import SPEED_SPREADS, speed_compare, speed_compare_json   # noqa: E402
+from python.calculations.speed_calc import calculate_speed   # noqa: E402
+
+
+def _subject(base_spe=135, nature="timid", spe_ev=252, item=""):
+    s = side(["ghost", "fairy"], [55, 55, 55, 135, 135, base_spe], nature, evs=_spread(spe=spe_ev))
+    return {**s, "name": "Flutter-Mane", "item": item}
+
+
+def test_speed_compare_equals_speed_calc_for_the_subject_and_every_spread():
+    out = speed_compare({"subject": _subject(), "others": [{"name": "Incineroar", "base_spe": 60}]})
+    assert out["speed"] == calculate_speed(135, 31, 252, 50, 1.1) == 205
+    assert [sp["id"] for sp in out["spreads"]] == ["max", "neutral", "none", "min"]
+    expected = [calculate_speed(60, sp["iv"], sp["ev"], 50, sp["nature"]) for sp in SPEED_SPREADS]
+    assert out["others"][0]["speeds"] == expected
+    assert out["others"][0]["verdicts"] == ["faster"] * 4
+
+
+def test_speed_compare_spreads_by_hand():
+    out = speed_compare({"subject": _subject(), "others": [{"name": "Incineroar", "base_spe": 60}]})
+    # level 50: floor((2*60 + 31 + 63) * 50 / 100) + 5 = 112 -> x1.1 = 123; 112 neutral; no EVs 80; 0 IVs and x0.9: 65 * 0.9 = 58
+    assert out["others"][0]["speeds"] == [123, 112, 80, 58]
+
+
+def test_speed_compare_held_items_and_verdicts_tie_and_slower():
+    scarf = speed_compare({"subject": _subject(base_spe=60, nature="adamant", item="choice-scarf"),
+                           "others": [{"name": "Incineroar", "base_spe": 60}, {"name": "Flutter-Mane", "base_spe": 135}]})
+    assert scarf["speed"] == int(112 * 1.5) == 168
+    assert scarf["others"][1]["speeds"] == [205, 187, 155, 126]
+    assert scarf["others"][1]["verdicts"] == ["slower", "slower", "faster", "faster"]
+    ball = speed_compare({"subject": _subject(base_spe=60, nature="adamant", item="Iron Ball"),
+                          "others": [{"name": "Incineroar", "base_spe": 60}]})
+    assert ball["speed"] == 56
+    tie = speed_compare({"subject": _subject(base_spe=60, nature="adamant"), "others": [{"name": "Incineroar", "base_spe": 60}]})
+    assert tie["others"][0]["verdicts"] == ["slower", "tie", "faster", "faster"]
+
+
+def test_speed_compare_refuses_bad_input_and_has_a_json_entry_point():
+    with pytest.raises(ValueError):
+        speed_compare({"subject": _subject(), "others": [{"name": "x", "base_spe": 0}]})
+    with pytest.raises(ValueError):
+        speed_compare({"subject": _subject(), "others": [{"name": "x", "base_spe": 50}] * 2001})
+    with pytest.raises(ValueError):
+        speed_compare({"subject": _subject(spe_ev=300), "others": []})
+    out = json.loads(speed_compare_json(json.dumps({"subject": _subject(), "others": []})))
+    assert out == {"speed": 205, "spreads": [{"id": sp["id"], "label": sp["label"]} for sp in SPEED_SPREADS], "others": []}

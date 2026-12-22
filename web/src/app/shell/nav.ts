@@ -1,7 +1,7 @@
 // Site navigation (#128, M4; Gate 02: Meta Overview · Insights · Tools ▾). Relative URLs: the site lives under
 // https://<user>.github.io/<repo>/ (vite base "./"); every page stays its own HTML file (ADR-023, no router).
 
-export const PAGE_IDS = ["meta", "insights", "calc", "team", "duos", "pokemon"] as const;
+export const PAGE_IDS = ["meta", "insights", "calc", "team", "duos", "pokemon", "speed"] as const;
 export type PageId = (typeof PAGE_IDS)[number];
 
 export interface NavLink { page: PageId | null; label: string; href: string; hint?: string }
@@ -17,9 +17,10 @@ export const TOOLS: NavLink[] = [
   { page: "team", label: "Team builder", href: "./team.html", hint: "Six members, analysis, suggestions" },
   { page: "duos", label: "Duo counters", href: "./duos.html", hint: "Top opposing duos and what beats them" },
   { page: "pokemon", label: "Pokémon explorer", href: "./pokemon.html", hint: "One form: typing, stats, abilities, moves, observed usage" },
+  { page: "speed", label: "Speed analyzer", href: "./speed.html", hint: "One set's Speed against a regulation" },
 ];
 
 /** Pages that read manifest.json anyway (the badge's own read is then a browser-cache hit at most). */
-export const SHOWS_SNAPSHOT: Record<PageId, boolean> = { meta: true, insights: true, calc: false, team: false, duos: true, pokemon: true };
+export const SHOWS_SNAPSHOT: Record<PageId, boolean> = { meta: true, insights: true, calc: false, team: false, duos: true, pokemon: true, speed: false };
 
 export const isPageId = (v: unknown): v is PageId => (PAGE_IDS as readonly unknown[]).includes(v);
