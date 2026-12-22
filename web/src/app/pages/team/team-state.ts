@@ -5,6 +5,7 @@ import { defaultSide, displayName, listedForms, type CalcForm, type CalcMaster, 
 import { initialSet, loadSet, pickedMoves, setSide, type EditorRules, type EditorScope,
   type PokemonSet } from "../../../components/pokemon-editor/editor-state";
 import { showdownPaste } from "../../../showdown";
+import { ADD_PARAM, readFormParam } from "../../links";
 import { decodeTeam, encodeTeam, itemClauseError, MAX_MEMBERS, memberFromSide, regulationNotes, resolveTeam, sideFromMember, teamError,
   TeamLinkError, type Team, type TeamMember, type TeamStore } from "../../../team";
 
@@ -114,6 +115,20 @@ export function addDefault(master: CalcMaster, s: BuilderState): BuilderState | 
   const listed = new Set(listedForms(s.regulation));
   const byName = [...master.forms].sort((a, b) => displayName(a.form).localeCompare(displayName(b.form)));
   return addForm(master, s, byName.find((f) => listed.has(f.poke_id)) ?? byName[0]);
+}
+
+/** `team.html?add=<poke_id>` (#171): that form joins the team shown, after the start messages; the page then drops the
+ *  parameter, so a reload does not add it twice. */
+export function addFromQuery(master: CalcMaster, s: BuilderState, search: string): BuilderState {
+  const id = readFormParam(search, ADD_PARAM);
+  if (id === null) return s;
+  const form = id === "invalid" ? undefined : master.forms.find((f) => f.poke_id === id);
+  if (!form) {
+    return say(s, ...s.status, `Nothing added: ${id === "invalid" ? "the link does not name a Pokémon" : `Pokémon #${id} is not in the team builder's game data`}.`);
+  }
+  const next = addForm(master, s, form);
+  if (!next) return say(s, ...s.status, `Nothing added: the team already has ${MAX_MEMBERS} Pokémon. Remove one to add ${displayName(form.form)}.`);
+  return say(next, ...s.status, `${displayName(form.form)} added to the team. It is not saved yet: press Save to keep it.`);
 }
 
 export const editMember = (s: BuilderState, key: number, set: PokemonSet): BuilderState =>

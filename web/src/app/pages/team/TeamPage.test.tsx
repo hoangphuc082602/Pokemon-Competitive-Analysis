@@ -25,13 +25,14 @@ function fakeHash(start = "") {
   return { source, current: () => hash, go: (h: string) => act(() => { hash = h; listeners.forEach((f) => f()); }) };
 }
 
-function page({ hash = "", storage = memoryStorage() as Storage | null, confirm = (_message: string): boolean => true, copy = (): Promise<void> | undefined => undefined,
+function page({ search = "", hash = "", storage = memoryStorage() as Storage | null, confirm = (_message: string): boolean => true, copy = (): Promise<void> | undefined => undefined,
   fetchJson = async (url: string): Promise<unknown> => structuredClone(url.endsWith("manifest.json") ? manifestFixture() : raw) } = {}) {
   const location = fakeHash(hash);
+  const query = { current: search, read: () => query.current, clear: vi.fn(() => { query.current = ""; }) };
   const ask = vi.fn(confirm);
   render(<TeamPage fetchJson={fetchJson} base="data/" storage={() => storage} hash={location.source} pageUrl={() => PAGE}
-    confirm={ask} copy={copy} calcUrl="./calc.html" loadEngine={() => Promise.reject(new Error("not in these tests"))} />);
-  return { location, ask, storage };
+    confirm={ask} copy={copy} calcUrl="./calc.html" query={query} loadEngine={() => Promise.reject(new Error("not in these tests"))} />);
+  return { location, ask, storage, query };
 }
 
 const loaded = () => screen.findByRole("region", { name: "Team" });
@@ -241,5 +242,49 @@ describe("Team builder in React", () => {
     const href = links[1].getAttribute("href")!;
     expect(href.startsWith("./calc.html#defender=")).toBe(true);
     expect(decodeTeam(href.slice(href.indexOf("=") + 1)).members[0].poke_id).toBe(987);
+  });
+});
+
+describe("team.html?add=<poke_id> (#171)", () => {
+  const saved = (members: number[]) => memoryStorage({ [TEAMS_KEY]: JSON.stringify([{ id: "a", saved_at: "2026-01-01T00:00:00Z", name: "Mine",
+    members: members.map((poke_id) => ({ poke_id, ability: poke_id === 727 ? "intimidate" : "multiscale", item: "", tera: "", nature: "hardy",
+      evs: { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spe: 0 }, ivs: { hp: 31, atk: 31, def: 31, spatk: 31, spdef: 31, spe: 31 }, moves: [] })) }]) });
+  const forms = () => screen.getAllByRole("group", { name: /^Pokémon \d$/ }).map((g) => (within(g).getByLabelText("Pokémon") as HTMLSelectElement).value);
+
+  it("adds the form to the team shown, keeps the team, and drops the parameter", async () => {
+    const { query } = page({ search: "?add=987&x=1", storage: saved([727]) });
+    await loaded();
+    expect(forms()).toEqual(["727", "987"]);
+    expect((screen.getByLabelText("Team name") as HTMLInputElement).value).toBe("Mine");
+    expect(status()).toBe("Flutter-Mane added to the team. It is not saved yet: press Save to keep it.");
+    expect(query.clear).toHaveBeenCalledWith(["add"]);
+    cleanup();
+    page({ search: query.current, storage: saved([727]) });   // reloading: the parameter is gone, nothing is added twice
+    await loaded();
+    expect(forms()).toEqual(["727"]);
+  });
+
+  it("names a full team and an unknown form, and adds nothing", async () => {
+    page({ search: "?add=987", storage: saved([727, 149, 727, 149, 727, 149]) });
+    await loaded();
+    expect(forms()).toHaveLength(6);
+    expect(status()).toBe("Nothing added: the team already has 6 Pokémon. Remove one to add Flutter-Mane.");
+    cleanup();
+    page({ search: "?add=10034" });   // Mega Charizard X: a team holds the base form
+    await loaded();
+    expect(status()).toBe("Nothing added: Pokémon #10034 is not in the team builder's game data.");
+    cleanup();
+    page({ search: "?add=charizard" });
+    await loaded();
+    expect(status()).toBe("Nothing added: the link does not name a Pokémon.");
+  });
+
+  it("links each member to its species in the Meta Overview, with the regulation and band stated", async () => {
+    const manifest = manifestFixture([{ id: "gen9championsvgc2026regm-a", label: "Reg M-A", bands: ["all", "1500_plus"] }]);
+    page({ search: "?add=727", fetchJson: async (url: string) => structuredClone(url.endsWith("manifest.json") ? manifest : raw) });
+    await loaded();
+    const [link] = await screen.findAllByRole("link", { name: /^Meta Overview/ });
+    expect(link.getAttribute("href")).toBe("./?reg=gen9championsvgc2026regm-a&band=all&sp=727#detail");
+    expect(link.textContent).toBe("Meta Overview ↗ (Reg M-A, All players)");
   });
 });

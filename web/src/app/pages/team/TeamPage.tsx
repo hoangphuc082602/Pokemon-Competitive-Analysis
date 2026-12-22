@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 import { parseCalcMaster, withoutMegaForms, type CalcMaster } from "../../../calc";
 import { Button } from "../../../components/ui/Button";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
-import type { FetchJson } from "../../../data";
+import { BAND_LABEL, regulationLabel, type FetchJson, type Manifest } from "../../../data";
+import { metaDetailUrl, speciesIdOf } from "../../links";
 import { useManifest } from "../../../services/manifest";
 import { DuoPanel } from "./DuoPanel";
 import { Suggestions } from "./Suggestions";
 import { TeamAnalysis } from "./TeamAnalysis";
-import { TeamBuilder, useTeamBuilder, type BuilderEnv } from "./TeamBuilder";
+import { TeamBuilder, useTeamBuilder, type BuilderEnv, type MetaLinker } from "./TeamBuilder";
 import { useDebounced, useTeamEngine, type EngineLoad, type TeamEngine } from "./useTeamEngine";
 
 export interface TeamPageProps extends BuilderEnv {
@@ -59,9 +60,10 @@ function Builder({ master, ...props }: TeamPageProps & { master: CalcMaster }) {
   const manifest = useManifest(props.fetchJson, props.base);
   const team = useDebounced(api.team, DEBOUNCE_MS);
   const engine = load.status === "ready" ? load.engine : null;
+  const metaLink = manifest.status === "ready" ? metaLinker(master, manifest.manifest) : undefined;
   return (
     <>
-      <TeamBuilder master={master} api={api} env={props} />
+      <TeamBuilder master={master} api={api} env={props} metaLink={metaLink} />
       <section aria-labelledby="engine-title" className="my-6">
         <h2 id="engine-title" className="mb-2 mt-0 text-section font-bold">Analysis and suggestions</h2>
         <EngineControl load={load} start={start} />
@@ -85,6 +87,18 @@ function Builder({ master, ...props }: TeamPageProps & { master: CalcMaster }) {
       </section>}
     </>
   );
+}
+
+/** A member's species in the Meta Overview: the team's regulation when the data has it (else the newest), band "all". */
+export function metaLinker(master: CalcMaster, manifest: Manifest): MetaLinker {
+  return (pokeId, regulation) => {
+    const reg = manifest.regulations.find((r) => r.id === regulation) ?? manifest.regulations[0];
+    const species = speciesIdOf(master.forms, pokeId);
+    if (!reg || species === null) return null;
+    const bands = reg.bands ?? [];
+    const band = bands.includes("all") ? "all" : bands[0] ?? "all";
+    return { href: metaDetailUrl(reg.id, band, species), scope: `${regulationLabel(manifest, reg.id)}, ${BAND_LABEL[band] ?? band}` };
+  };
 }
 
 /** One button for the analysis and the suggestions: idle, loading, ready, error + retry. */

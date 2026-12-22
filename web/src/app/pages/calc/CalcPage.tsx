@@ -9,7 +9,8 @@ import { StatusBlock } from "../../../components/ui/StatusBlock";
 import type { FetchJson } from "../../../data";
 import type { Engine } from "../../../engine";
 import { createTeamStore, type CalcSide, type TeamMember } from "../../../team";
-import { calculate, initialState, isMemberLink, loadMember, NO_CONDITIONS, openLink, parseCalcData, pickRegulation, regulationScope, SIDE_RULES,
+import type { QuerySource } from "../../links";
+import { calculate, FORM_PARAMS, initialState, isMemberLink, loadMember, openFormQuery, NO_CONDITIONS, openLink, parseCalcData, pickRegulation, regulationScope, SIDE_RULES,
   type CalcData } from "./calc-state";
 import { Conditions } from "./Conditions";
 import { MethodNote } from "./MethodNote";
@@ -25,6 +26,8 @@ export interface CalcPageProps {
   loadEngine: () => Promise<CalcEngine>;
   storage: () => Storage | null;
   hash: HashSource;
+  /** `?attacker=<poke_id>` / `?defender=` from the Meta Overview (#171), dropped once read. */
+  query?: QuerySource;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -71,10 +74,12 @@ function useEngine(loadEngineArg: () => Promise<CalcEngine>): { engine: Load<Cal
   return { engine, retry: () => { setEngine({ status: "loading" }); setAttempt((n) => n + 1); } };
 }
 
-function Calculator({ data, loadEngine, storage, hash: hashArg }: CalcPageProps & { data: CalcData }) {
+function Calculator({ data, loadEngine, storage, hash: hashArg, query: queryArg }: CalcPageProps & { data: CalcData }) {
   const { master } = data;
   const [hash] = useState(hashArg);
-  const [state, setState] = useState(() => initialState(data, hash.read()));
+  const [query] = useState(queryArg);
+  const [state, setState] = useState(() => openFormQuery(data, initialState(data, hash.read()), query?.read() ?? ""));
+  useEffect(() => { if (query && FORM_PARAMS.some((p) => new URLSearchParams(query.read()).has(p))) query.clear(FORM_PARAMS); }, [query]);
   const [field, setField] = useState<CalcField>(NO_CONDITIONS);
   const { engine, retry } = useEngine(loadEngine);
 

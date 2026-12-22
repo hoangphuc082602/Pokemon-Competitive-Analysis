@@ -15,6 +15,8 @@ import {
   type RecommendationFile, type SetItem, type SwapResult,
 } from "../../../recommend";
 import { MAX_MEMBERS, type Team } from "../../../team";
+import { metaDetailUrl } from "../../links";
+import { MetaAnchor } from "./TeamBuilder";
 import type { TeamEngine } from "./useTeamEngine";
 
 const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
@@ -209,6 +211,8 @@ export function Suggestions({ master, manifest, fetchJson, base, engine, team, o
                     <CommonSet file={file} c={c} />
                     <Button title={title} aria-label={`Add ${label} to the team`} disabled={!pick || team.members.length >= MAX_MEMBERS}
                       onClick={() => { if (pick && onAdd(pick.form)) setAdded(`Added ${displayName(pick.form.form)} to the team.`); }}>Add to team</Button>
+                    <span className="ml-3"><MetaAnchor link={{ href: metaDetailUrl(file.regulation, file.rating_band, c.species_id),
+                      scope: `${regLabel(file.regulation)}, ${BAND_LABEL[file.rating_band] ?? file.rating_band}` }} /></span>
                   </li>
                 );
               })}

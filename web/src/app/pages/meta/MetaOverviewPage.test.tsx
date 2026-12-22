@@ -231,6 +231,22 @@ describe("species detail: opening, switching, going back", () => {
     expect(document.activeElement?.id).toBe("detail-title");
   });
 
+  it("an opened row with a known form links to the calc and to the team builder; a form-unknown row gets no guessed form (#171)", async () => {
+    await ready("?reg=r1&band=all&q=iron");
+    follow("Iron Hands");
+    const links = within(screen.getByTestId("form-links")).getAllByRole("link");
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Iron Hands as attacker in the calc ↗", "./calc.html?attacker=3"], ["Iron Hands as defender in the calc ↗", "./calc.html?defender=3"],
+      ["Add Iron Hands to your team ↗", "./team.html?add=3"]]);
+  });
+
+  it("a form-unknown row names why it has no calc or team link (#171)", async () => {
+    await ready("?reg=r1&band=all&q=arceus");
+    follow("Arceus");
+    expect(screen.queryByTestId("form-links")).toBeNull();
+    expect(screen.getByText("Arceus: form unknown, so no calc or team link (no form is guessed).")).toBeTruthy();
+  });
+
   it("the switcher changes the species in place and can close the detail", async () => {
     const { urls } = await ready("?reg=r1&band=all&p=2&sp=1");
     pickOption("Species", "3");
