@@ -1,5 +1,5 @@
 // Shared site header (#128, M4; M2 §6): brand, primary nav, Tools ▾ menu, snapshot badge, light / dark button,
-// and a menu button under 768 px. Mounted as a React island on each page (mount.tsx).
+// and a menu button under 768 px. Mounted by each page's entry (src/app/pages/<page>/main.tsx).
 import { useEffect, useId, useRef, useState } from "react";
 import type { FetchJson } from "../../data";
 import { useManifest } from "../../services/manifest";

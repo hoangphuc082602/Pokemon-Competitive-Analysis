@@ -1,6 +1,5 @@
 // Shared site footer (#128, M4): each page's v1.0 footer text, verbatim (sources, licences, disclaimer).
-// Rendered into a v1.0 page's own <footer class="wrap">, so it keeps the v1.0 footer styles (style.css); a React page
-// (Insights, #138) styles it from its entry.
+// Each page's entry (src/app/pages/<page>/main.tsx) renders it into <footer id="app-footer"> and styles it.
 import type { ReactNode } from "react";
 import type { PageId } from "./nav";
 

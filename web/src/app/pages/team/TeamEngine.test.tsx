@@ -1,30 +1,19 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import rec from "../../../../public/data/recommendation/gen9vgc2023regd__all.json";
-import type { Manifest } from "../../../data";
 import type { RecommendRequest, SwapRequest } from "../../../recommend";
-import { mountRecommendations } from "../../../recommend-panel";
 import { manifestFixture } from "../../../services/manifest.fixtures";
-import { createTeamStore, encodeTeam, type Team } from "../../../team";
-import { mountTeamAnalysis } from "../../../team-analysis-panel";
-import { mountTeamPanel } from "../../../team-panel";
+import { encodeTeam, type Team } from "../../../team";
 import type { HashSource } from "../calc/CalcPage";
 import raw from "../calc/calc-master.fixture.json";
 import { REC, TEAMS } from "./teams.fixtures";
-import { parseTeamMaster, TeamPage } from "./TeamPage";
+import { TeamPage } from "./TeamPage";
 import type { TeamEngine } from "./useTeamEngine";
 import recorded from "./v1-team-engine.json";
-
-// v1.0's analysis panel imports loadEngine itself: it gets the same recorded engine.
-const engineRef: { current: TeamEngine | null } = { current: null };
-vi.mock("../../../engine", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../../engine")>()),
-  loadEngine: () => Promise.resolve(engineRef.current!),
-}));
+import v1Team from "./v1-team.json";
 
 afterEach(cleanup);
-const master = parseTeamMaster(structuredClone(raw));
 type Recorded = Record<string, { summary: { request: unknown; response: unknown } | null; recommend: { request: unknown; response: unknown };
   swaps: { request: unknown; response: unknown } | null }>;
 const RECORDED = recorded as unknown as Recorded;
@@ -70,26 +59,6 @@ function reading(root: Element) {
   };
 }
 
-/** v1.0's three panels on the same team and engine. */
-async function v1Reading(team: Team) {
-  const roots = { team: document.createElement("div"), analysis: document.createElement("div"), rec: document.createElement("div") };
-  const host = document.createElement("div");
-  host.append(roots.team, roots.analysis, roots.rec);
-  document.body.append(host);
-  history.replaceState(null, "", `${location.pathname}#team=${encodeTeam(team)}`);
-  const analyse = mountTeamAnalysis(roots.analysis, master);
-  const suggest = mountRecommendations(roots.rec, { manifest: MANIFEST as unknown as Manifest, master, fetchText: async () => JSON.stringify(rec),
-    loadScorer: async () => engineRef.current!, onAdd: () => false });
-  mountTeamPanel(roots.team, master, createTeamStore(() => null), "./calc.html", (t) => { analyse(t); suggest(t); });
-  const press = (root: Element, name: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === name)!.click();
-  await act(async () => { press(roots.analysis, "Analyse this team"); press(roots.rec, "Suggest Pokémon"); });
-  await waitFor(() => expect(roots.rec.querySelectorAll("li.candidate").length).toBeGreaterThan(0));
-  await waitFor(() => expect(roots.analysis.querySelectorAll("table").length).toBe(3));
-  const out = { analysis: reading(roots.analysis), suggestions: reading(roots.rec) };
-  host.remove();
-  return out;
-}
-
 describe("one engine load for the analysis and the suggestions", () => {
   it("loads the engine only when asked, once, and retries after a failure", async () => {
     const engine = recordedEngine();
@@ -111,9 +80,9 @@ describe("one engine load for the analysis and the suggestions", () => {
 
   for (const name of ["pair", "full"] as const) {
     it(`shows the same analysis, candidates, score parts and swaps as v1.0 (${name} team, real engine answers)`, async () => {
-      engineRef.current = recordedEngine();
-      const v1 = await v1Reading(TEAMS[name]);
-      page(TEAMS[name], async () => engineRef.current!);
+      const v1 = v1Team[name];   // read from the v1.0 panels on the same engine answers before their code was removed (#170)
+      const engine = recordedEngine();
+      page(TEAMS[name], async () => engine);
       fireEvent.click(await screen.findByRole("button", { name: "Analyse and suggest" }));
       const analysis = await screen.findByTestId("team-analysis");
       const suggestions = screen.getByTestId("suggestions");

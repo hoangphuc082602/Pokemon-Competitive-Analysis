@@ -51,7 +51,7 @@
 }
 
 /* No preflight, so the one reset the utilities rely on: a min-h-10 control is 40 px with its padding (#153). The v1.0
-   pages get it from style.css. In the base layer, below every utility. */
+   pages got it from style.css (removed with the last of them, #170). In the base layer, below every utility. */
 @layer base {
   .vgc-ui, .vgc-ui *, .vgc-ui ::before, .vgc-ui ::after { box-sizing: border-box; }
 }

@@ -7,35 +7,10 @@
     <title>VGC Team Builder</title>
     <script>/* light / dark choice before first paint (#128 M4; src/app/shell/theme.ts) */try{var t=localStorage.getItem("vgc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
   </head>
-  <body>
+  <body class="vgc-ui">
     <div id="app-header" data-page="team"></div>
-    <header class="wrap">
-      <h1>Team Builder</h1>
-      <p class="lede">
-        Build a team of up to six Pokémon (form, ability, held item, nature, EVs / IVs, four moves) and keep several named teams in
-        this browser. No account and no server: teams are stored on this device only, and a share link holds the whole
-        team in the address itself. Open any member in the <a href="./calc.html">damage calculator</a> as attacker or
-        defender. Game data (forms, abilities, learnsets, natures) is from PokéAPI, limited to the Pokémon in the Meta
-        Overview; moves are limited to the damaging moves the calculator knows. Item clause: no two Pokémon of a team may hold
-        the same item (a team breaking it cannot be saved or shared). The regulation you pick sets
-        which Pokémon, items and learnsets are listed (rules from Pokémon Showdown's format data); a team member it does not allow
-        stays in the team and is named. The team analysis (speed tiers, roles, type weaknesses) runs the
-        project's Python engine in the browser, downloaded only when you ask for it; so do the suggestions for the
-        next slot (the project's hybrid recommender: usage, co-occurrence with your members and matchup against the most-used
-        Pokémon of the regulation and rating band, each shown with its n).
-      </p>
-      <p id="data-status" class="context" role="status" aria-live="polite">Loading the game data…</p>
-    </header>
-
-    <main class="wrap">
-      <section id="team" class="team" aria-label="Team" hidden></section>
-      <section id="recommend" class="team" aria-label="Suggestions for the next slot" hidden></section>
-      <section id="duos" class="team" aria-label="Against the meta duos" hidden></section>
-      <section id="analysis" class="team" aria-label="Team analysis" hidden></section>
-    </main>
-
-    <footer class="wrap" id="app-footer"></footer>
-    <script type="module" src="/src/app/shell/mount.tsx"></script>
-    <script type="module" src="/src/team-page.ts"></script>
+    <div id="app-root"></div>
+    <footer id="app-footer"></footer>
+    <script type="module" src="/src/app/pages/team/main.tsx"></script>
   </body>
 </html>
