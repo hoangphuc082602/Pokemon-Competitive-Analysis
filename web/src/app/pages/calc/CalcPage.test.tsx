@@ -39,12 +39,13 @@ function fakeHash(start = "") {
 const storage = (teams: unknown = SAVED) => () =>
   ({ getItem: (k: string) => (k === TEAMS_KEY ? JSON.stringify(teams) : null) }) as unknown as Storage;
 
-function page({ hash = "", engine = recordedEngine().engine, load = async () => engine, fetchJson = async (): Promise<unknown> => structuredClone(master),
-  store = storage() }: { hash?: string; engine?: CalcEngine; load?: () => Promise<CalcEngine>; fetchJson?: (url: string) => Promise<unknown>;
+function page({ search = "", hash = "", engine = recordedEngine().engine, load = async () => engine, fetchJson = async (): Promise<unknown> => structuredClone(master),
+  store = storage() }: { search?: string; hash?: string; engine?: CalcEngine; load?: () => Promise<CalcEngine>; fetchJson?: (url: string) => Promise<unknown>;
   store?: () => Storage | null } = {}) {
   const location = fakeHash(hash);
-  render(<CalcPage fetchJson={fetchJson} base="data/" loadEngine={load} storage={store} hash={location.source} />);
-  return location;
+  const query = { current: search, read: () => query.current, clear: vi.fn(() => { query.current = ""; }) };
+  render(<CalcPage fetchJson={fetchJson} base="data/" loadEngine={load} storage={store} hash={location.source} query={query} />);
+  return Object.assign(location, { query });
 }
 const ready = () => screen.findByText(/^Python engine ready/);
 
@@ -182,5 +183,22 @@ describe("loading and errors", () => {
   it("shows why the engine refused an input", async () => {
     page({ engine: { seconds: 1, bytes: 0, calculate: () => { throw new Error("Traceback\nValueError: unknown item"); } } });
     expect(plain(await screen.findByRole("alert"))).toBe("The engine refused this input: unknown item");
+  });
+});
+
+describe("calc.html?attacker= / ?defender= (#171, from the Meta Overview)", () => {
+  it("opens the form with the default set on its side, in a regulation that lists it, and drops the parameters", async () => {
+    const { query } = page({ search: "?defender=987&x=1" });   // Flutter Mane: not in Reg M-A, the newest regulation
+    await ready();
+    expect((side("defender").getByLabelText("Pokémon") as HTMLSelectElement).value).toBe("987");
+    expect((screen.getByLabelText("Regulation") as HTMLSelectElement).value).toBe("gen9vgc2025regi");
+    expect(screen.getByTestId("team-note").textContent).toContain("Flutter-Mane opened as defender with the default set.");
+    expect(query.clear).toHaveBeenCalledWith(["attacker", "defender"]);
+  });
+
+  it("names a form the calculator does not have", async () => {
+    page({ search: "?attacker=4242" });
+    await ready();
+    expect(screen.getByTestId("team-note").textContent).toBe("The link's attacker (Pokémon #4242) is not in the calculator's game data.");
   });
 });

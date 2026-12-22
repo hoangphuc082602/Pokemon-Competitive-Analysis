@@ -1,12 +1,13 @@
 // State of the calc page (#162), no DOM: the two sides, the regulation, and how a saved team member or a Team builder
 // link reaches a side. Same rules and messages as v1.0's calc-page.ts.
-import { buildRequest, calcScope, calculableMaster, displayName, hitsLabel, listedForms, parseCalcMaster, spreadError, stagesLabel,
+import { buildRequest, calcScope, calculableMaster, defaultSide, displayName, hitsLabel, listedForms, parseCalcMaster, spreadError, stagesLabel,
   uncalculableNote, weatherDefenseLabel, type CalcField, type CalcMaster, type CalcMove, type CalcRegulation, type CalcResult,
   type SideInput } from "../../../calc";
 import { applyScope, initialSet, loadSet, pickedMoves, setSide, type EditorRules, type EditorScope,
   type PokemonSet } from "../../../components/pokemon-editor/editor-state";
 import { pythonErrorMessage } from "../../../engine";
 import { readCalcLink, resolveTeam, sideFromMember, TeamLinkError, type CalcSide, type TeamMember } from "../../../team";
+import { readFormParam } from "../../links";
 
 /** calc_master.json as loaded, and without the moves the engine cannot compute (#103): the page lists the latter. */
 export interface CalcData { full: CalcMaster; master: CalcMaster }
@@ -84,6 +85,33 @@ export function openLink(data: CalcData, state: CalcState, hash: string): CalcSt
     if (!(e instanceof TeamLinkError)) throw e;
     return { ...state, note: `The team link could not be opened: ${e.message}` };
   }
+}
+
+export const FORM_PARAMS: CalcSide[] = ["attacker", "defender"];
+
+/** `calc.html?attacker=<poke_id>` / `?defender=<poke_id>` (#171, from the Meta Overview): that form with the default set
+ *  on that side, in the first regulation that lists it when the one shown does not. */
+export function openFormQuery(data: CalcData, state: CalcState, search: string): CalcState {
+  let next = state;
+  const say = (line: string) => [next.note, line].filter(Boolean).join(" ");
+  for (const side of FORM_PARAMS) {
+    const id = readFormParam(search, side);
+    if (id === null) continue;
+    const form = id === "invalid" ? undefined : data.master.forms.find((f) => f.poke_id === id);
+    const listing = form && data.master.regulations.find((r) => calcScope(r).includes(form.poke_id));
+    if (!form || !listing) {
+      next = { ...next, note: say(`The link's ${side} (${form ? displayName(form.form) : id === "invalid" ? "not a Pokémon id" : `Pokémon #${id}`}) ` +
+        "is not in the calculator's game data.") };
+      continue;
+    }
+    if (!calcScope(next.regulation).includes(form.poke_id)) {   // what the other side loses there is named too
+      const picked = pickRegulation(data, next, listing.id);
+      next = { ...picked, note: say(`${listing.label} picked: it lists ${displayName(form.form)}.${picked.note ? ` ${picked.note}` : ""}`) };
+    }
+    const set = loadSet(data.master, regulationScope(next.regulation), SIDE_RULES[side], next.sides[side], defaultSide(form), []);
+    next = { ...next, sides: { ...next.sides, [side]: set }, note: say(`${displayName(form.form)} opened as ${side} with the default set.`) };
+  }
+  return next;
 }
 
 /** A readable Team builder link: once opened it can leave the address bar (a damaged one stays). */

@@ -8,8 +8,9 @@ import { Button } from "../../../components/ui/Button";
 import { SelectField } from "../../../components/ui/SelectField";
 import { calcLink, createTeamStore, MAX_MEMBERS, MAX_NAME, TERA_TYPES, type CalcSide, type Team, type TeamStore } from "../../../team";
 import type { HashSource } from "../calc/CalcPage";
+import { ADD_PARAM, readFormParam, type QuerySource } from "../../links";
 import {
-  addDefault, addForm, clauseError, COPY_MESSAGES, deleteSaved, editMember, isFull, LINK_PREFIX, memberOfSet, newTeam, openLink, openSaved,
+  addDefault, addForm, addFromQuery, clauseError, COPY_MESSAGES, deleteSaved, editMember, isFull, LINK_PREFIX, memberOfSet, newTeam, openLink, openSaved,
   outsideNotes, pasteText, pickRegulation, removeMember, rename, save, savedChoices, say, shareLink, startState, teamOf, teamScope, TEAM_RULES,
   UNTITLED, type BuilderState, type Shown,
 } from "./team-state";
@@ -25,7 +26,14 @@ export interface BuilderEnv {
   copy: (text: string) => Promise<void> | undefined;
   /** The damage calc page, for the member links. */
   calcUrl: string;
+  /** The query string, and how to drop `?add=` from it once read (#171); none = no query. */
+  query?: QuerySource;
 }
+
+/** The Meta Overview detail of a form's species, with the regulation and band it shows; null = no link (#171). */
+export type MetaLinker = (pokeId: number, regulation: string) => MetaLink | null;
+
+export interface MetaLink { href: string; scope: string }
 
 export interface TeamBuilderApi {
   state: BuilderState;
@@ -40,14 +48,16 @@ const DISCARD = "The current team has unsaved changes. Discard them?";
 
 /** The builder's state, started from a share link or the latest saved team, and following later share links. */
 export function useTeamBuilder(master: CalcMaster, env: BuilderEnv): TeamBuilderApi {
-  const [{ storage, hash, confirm }] = useState(env);
+  const [{ storage, hash, confirm, query }] = useState(env);
   const store = useMemo(() => createTeamStore(storage), [storage]);
-  const [state, setStateRaw] = useState(() => startState(master, store, hash.read()));
+  const [state, setStateRaw] = useState(() => addFromQuery(master, startState(master, store, hash.read()), query?.read() ?? ""));
   const current = useRef(state);
   const setState = (update: (s: BuilderState) => BuilderState) => {
     current.current = update(current.current);
     setStateRaw(current.current);
   };
+
+  useEffect(() => { if (query && readFormParam(query.read(), ADD_PARAM) !== null) query.clear([ADD_PARAM]); }, [query]);
 
   useEffect(() => {
     const clear = () => { if (hash.read().startsWith(LINK_PREFIX)) hash.clear(); };   // reloading must not re-open the link
@@ -76,7 +86,7 @@ export function useTeamBuilder(master: CalcMaster, env: BuilderEnv): TeamBuilder
 
 const field = "min-h-10 w-full rounded-r2 border border-control-border bg-surface px-2.5 py-1.5 font-sans text-table text-text";
 
-export function TeamBuilder({ master, api, env }: { master: CalcMaster; api: TeamBuilderApi; env: BuilderEnv }) {
+export function TeamBuilder({ master, api, env, metaLink }: { master: CalcMaster; api: TeamBuilderApi; env: BuilderEnv; metaLink?: MetaLinker }) {
   const { state, store, setState } = api;
   const [{ confirm, copy, pageUrl, calcUrl }] = useState(env);
   const scope = useMemo(() => teamScope(state.regulation), [state.regulation]);
@@ -140,6 +150,7 @@ export function TeamBuilder({ master, api, env }: { master: CalcMaster; api: Tea
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-table">
                   <a className="text-primary" href={link("attacker")}>Attacker in calc ↗</a>
                   <a className="text-primary" href={link("defender")}>Defender in calc ↗</a>
+                  <MetaAnchor link={metaLink?.(member.poke_id, state.regulation.id) ?? null} />
                   <Button variant="ghost" aria-label={`Remove Pokémon ${i + 1}`}
                     onClick={() => setState((s) => removeMember(s, slot.key))}>Remove</Button>
                 </div>
@@ -152,6 +163,12 @@ export function TeamBuilder({ master, api, env }: { master: CalcMaster; api: Tea
       </div>
     </section>
   );
+}
+
+/** "Meta Overview ↗" with the regulation and band the detail shows. */
+export function MetaAnchor({ link }: { link: MetaLink | null }) {
+  if (!link) return null;
+  return <a className="text-primary" href={link.href}>Meta Overview ↗<span className="text-label text-muted">{` (${link.scope})`}</span></a>;
 }
 
 /** The share link or paste, selected so it can be copied by hand when the clipboard refuses. */

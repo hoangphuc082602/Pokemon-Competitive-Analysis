@@ -6,6 +6,7 @@ import "../../../styles/shell.css";
 import { loadEngine } from "../../../engine";
 import { DATA_BASE, sharedFetcher } from "../../../services/manifest";
 import { browserStorage } from "../../../team";
+import { browserQuery } from "../../links";
 import { AppFooter } from "../../shell/AppFooter";
 import { AppHeader } from "../../shell/AppHeader";
 import type { ThemeStorage } from "../../shell/theme";
@@ -31,7 +32,7 @@ if (!header || !root || !footer) {
   const osScheme = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
   createRoot(header).render(<StrictMode><AppHeader page="calc" storage={storage} osScheme={osScheme} /></StrictMode>);
   createRoot(root).render(
-    <StrictMode><CalcPage fetchJson={shared} base={DATA_BASE} loadEngine={loadEngine} storage={browserStorage} hash={hash} /></StrictMode>);
+    <StrictMode><CalcPage fetchJson={shared} base={DATA_BASE} loadEngine={loadEngine} storage={browserStorage} hash={hash} query={browserQuery()} /></StrictMode>);
   createRoot(footer).render(
     <StrictMode>
       <div className="mx-auto max-w-content px-4 pb-10 pt-6 text-label text-muted [&_a]:text-primary"><AppFooter page="calc" /></div>

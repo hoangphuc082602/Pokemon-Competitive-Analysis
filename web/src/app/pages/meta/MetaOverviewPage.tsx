@@ -243,6 +243,8 @@ function MetaView({ manifest, fetcher, base, search, hash, replaceUrl }: {
   const detailHeading = useRef<HTMLHeadingElement>(null);
   /** The table row the visitor opened: "Back to the table" returns to it, not to another form of the species. */
   const opened = useRef<UsageRow | null>(null);
+  /** The same row for the calc / team links (#171): read while rendering, so state, not the ref. */
+  const [openedRow, setOpenedRow] = useState<UsageRow | null>(null);
 
   /** Moves the keyboard focus and the view; from here on a file that arrives late no longer scrolls the page. */
   const goTo = (focus: HTMLElement | null | undefined, view: Element | null | undefined, block: "start" | "center" = "start") => {
@@ -253,6 +255,7 @@ function MetaView({ manifest, fetcher, base, search, hash, replaceUrl }: {
   };
   const openSpecies = (species: number, row: UsageRow | null = null) => {
     opened.current = row;
+    setOpenedRow(row);
     flushSync(() => {   // the detail has its height before the scroll, so the page is long enough to reach it
       setFilters({ ...shown, species });
       if (isBlockHash(fragment)) setFragment("#detail");
@@ -262,6 +265,7 @@ function MetaView({ manifest, fetcher, base, search, hash, replaceUrl }: {
   const switchSpecies = (species: number | null) => {   // in place: no scroll, and no table row was opened
     landed.current = true;
     opened.current = null;
+    setOpenedRow(null);
     setFilters({ ...shown, species });
   };
   const openBlock = (block: string) => {
@@ -284,6 +288,9 @@ function MetaView({ manifest, fetcher, base, search, hash, replaceUrl }: {
   };
 
   const label = (id: string) => regulationLabel(manifest, id);
+  // the opened row's form, else the species' only row in this band (a single known form is no guess)
+  const speciesRows = data?.rows.filter((r) => r.species_id === filters.species) ?? [];
+  const formRow = openedRow && openedRow.species_id === filters.species ? openedRow : speciesRows.length === 1 ? speciesRows[0] : null;
   const bands = manifest.regulations.find((r) => r.id === filters.regulation)?.bands ?? [];
   return (
     <>
@@ -322,7 +329,8 @@ function MetaView({ manifest, fetcher, base, search, hash, replaceUrl }: {
         usageName={data?.rows.find((r) => r.species_id === filters.species)?.species}
         regulation={label(filters.regulation)} band={filters.band} minN={manifest.min_n} headingRef={detailHeading}
         link={{ href: (species) => `${writeFilters({ ...shown, species })}#detail`, onSelect: (species) => openSpecies(species) }}
-        onSwitch={switchSpecies} onBlock={openBlock} onBack={backToTable} />
+        onSwitch={switchSpecies} onBlock={openBlock} onBack={backToTable}
+        form={formRow && { poke_id: formRow.poke_id, label: formRow.label }} />
     </>
   );
 }

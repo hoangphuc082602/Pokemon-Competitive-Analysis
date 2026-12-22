@@ -6,6 +6,7 @@ import "../../../styles/shell.css";
 import { loadEngine } from "../../../engine";
 import { DATA_BASE, sharedFetcher } from "../../../services/manifest";
 import { browserStorage } from "../../../team";
+import { browserQuery } from "../../links";
 import { AppFooter } from "../../shell/AppFooter";
 import { AppHeader } from "../../shell/AppHeader";
 import type { ThemeStorage } from "../../shell/theme";
@@ -34,7 +35,7 @@ if (!header || !root || !footer) {
     <StrictMode>
       <TeamPage fetchJson={sharedFetcher()} base={DATA_BASE} storage={browserStorage} hash={hash} loadEngine={loadEngine}
         pageUrl={() => `${window.location.origin}${window.location.pathname}`} confirm={(m) => window.confirm(m)}
-        copy={(text) => navigator.clipboard?.writeText(text)} calcUrl="./calc.html" />
+        copy={(text) => navigator.clipboard?.writeText(text)} calcUrl="./calc.html" query={browserQuery()} />
     </StrictMode>);
   createRoot(footer).render(
     <StrictMode>
