@@ -202,3 +202,21 @@ describe("calc.html?attacker= / ?defender= (#171, from the Meta Overview)", () =
     expect(screen.getByTestId("team-note").textContent).toBe("The link's attacker (Pokémon #4242) is not in the calculator's game data.");
   });
 });
+
+describe("swap attacker and defender (#173)", () => {
+  const pokemonOf = (s: "attacker" | "defender") => (side(s).getByLabelText("Pokémon") as HTMLSelectElement).value;
+  it("swaps from the keyboard, recalculates, and swaps back", async () => {
+    const { sent, engine } = recordedEngine();
+    page({ engine });
+    await ready();
+    const before = [pokemonOf("attacker"), pokemonOf("defender")];
+    const button = screen.getByRole("button", { name: "⇄ Swap attacker and defender" });
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect([pokemonOf("attacker"), pokemonOf("defender")]).toEqual([before[1], before[0]]);
+    await waitFor(() => expect(JSON.stringify(sent.at(-1))).not.toBe(JSON.stringify(sent[0])));   // a new request: the result follows
+    fireEvent.click(button);
+    expect([pokemonOf("attacker"), pokemonOf("defender")]).toEqual(before);
+  });
+});

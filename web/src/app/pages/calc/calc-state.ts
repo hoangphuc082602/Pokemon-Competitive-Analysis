@@ -2,8 +2,8 @@
 // link reaches a side. Same rules and messages as v1.0's calc-page.ts.
 import { buildRequest, calcScope, calculableMaster, defaultSide, displayName, hitsLabel, listedForms, parseCalcMaster, spreadError, stagesLabel,
   uncalculableNote, weatherDefenseLabel, type CalcField, type CalcMaster, type CalcMove, type CalcRegulation, type CalcResult,
-  type SideInput } from "../../../calc";
-import { applyScope, initialSet, loadSet, pickedMoves, setSide, type EditorRules, type EditorScope,
+  type CalcScreen, type CalcTeraType, type SideInput } from "../../../calc";
+import { applyScope, initialSet, loadSet, pickedMoves, pickForm, setSide, type EditorRules, type EditorScope,
   type PokemonSet } from "../../../components/pokemon-editor/editor-state";
 import { pythonErrorMessage } from "../../../engine";
 import { readCalcLink, resolveTeam, sideFromMember, TeamLinkError, type CalcSide, type TeamMember } from "../../../team";
@@ -153,4 +153,35 @@ export function resultFactors(r: CalcResult, attacker: SideInput, move: CalcMove
     ...times("critical hit", r.crit_modifier), ...times("burn", r.burn_modifier), ...times("Guts Atk", r.guts_modifier),
     ...names("attack ×0.5", r.attack_modifiers), ...split(stagesLabel(r)), `type ×${r.type_modifier}`, `STAB ×${r.stab}`,
   ];
+}
+
+/** What a swap (#173) keeps for later: the side-only conditions the other Pokémon brought, so swapping twice returns to
+ *  the starting state. `asAttacker` = the defender's attacker-only conditions, `asDefender` = the attacker's defender-only. */
+export interface Parked {
+  asAttacker: { move: number | null; hits: number | null; burned: boolean; tera: CalcTeraType | null; spatk: number };
+  asDefender: { spdef: number; screens: CalcScreen[] };
+}
+
+export const NOTHING_PARKED: Parked = { asAttacker: { move: null, hits: null, burned: false, tera: null, spatk: 0 }, asDefender: { spdef: 0, screens: [] } };
+
+export const SWAP_NOTE = "Attacker and defender swapped: each keeps its set, stat stages, burn, Tera type and screens; the move is the one it " +
+  "last used as attacker, else its first damaging move. Weather and the other battle conditions stay.";
+
+/** Swaps the attacker and the defender (#173): each Pokémon takes its set and its own conditions to the other side. The
+ *  new attacker uses the move it had when it last attacked (when it still learns it), else its first damaging move. */
+export function swapSides({ master }: CalcData, state: CalcState, field: CalcField, parked: Parked): { state: CalcState; field: CalcField; parked: Parked } {
+  const { attacker: a, defender: d } = state.sides;
+  const scope = regulationScope(state.regulation);
+  const first = pickForm(master, scope, SIDE_RULES.attacker, { ...d, moves: [null] }, d.formId).moves[0] ?? null;
+  const learned = (id: number | null) => id !== null && pickForm(master, scope, SIDE_RULES.attacker, { ...d, moves: [id] }, d.formId).moves[0] === id;
+  const move = learned(parked.asAttacker.move) ? parked.asAttacker.move : first;
+  return {
+    state: { ...state, sides: { attacker: { ...d, moves: [move] }, defender: { ...a, moves: [] } }, note: SWAP_NOTE },
+    field: { ...field, attacker_burned: parked.asAttacker.burned, attacker_tera: parked.asAttacker.tera, hits: parked.asAttacker.hits,
+      attacker_stages: { atk: field.defender_stages.atk, spatk: parked.asAttacker.spatk, def: field.defender_stages.def },
+      defender_stages: { def: field.attacker_stages.def, spdef: parked.asDefender.spdef, atk: field.attacker_stages.atk },
+      defender_screens: parked.asDefender.screens },
+    parked: { asAttacker: { move: a.moves[0] ?? null, hits: field.hits ?? null, burned: field.attacker_burned, tera: field.attacker_tera,
+      spatk: field.attacker_stages.spatk }, asDefender: { spdef: field.defender_stages.spdef, screens: field.defender_screens } },
+  };
 }
