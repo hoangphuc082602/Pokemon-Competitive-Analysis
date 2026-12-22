@@ -16,6 +16,8 @@ export default defineConfig({
   retries: 0,                    // a flaky journey fails CI: it is fixed, not retried
   workers: process.env.CI ? 2 : undefined,
   reporter: process.env.CI ? [["list"], ["github"]] : [["list"]],
+  // the performance baseline (#182) is its own project: `npm run perf` (one worker, so pages do not compete)
+  projects: [{ name: "e2e", testIgnore: "perf.e2e.ts" }, { name: "perf", testMatch: "perf.e2e.ts" }],
   use: { baseURL: `http://127.0.0.1:${PORT}${BASE_PATH}`, ...devices["Desktop Chrome"], trace: "retain-on-failure" },
   webServer: {
     command: `npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort --base ${BASE_PATH}`,
