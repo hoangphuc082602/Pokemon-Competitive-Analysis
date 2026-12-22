@@ -10,6 +10,8 @@ data/
 web/node_modules/
 web/dist/
 web/.vite/
+web/test-results/
+web/playwright-report/
 !web/public/data/
 !python/test/fixtures/showdown/data/
 .pnpm-store/
