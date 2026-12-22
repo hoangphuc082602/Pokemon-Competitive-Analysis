@@ -90,8 +90,8 @@ function Mechanics({ master, form, regulation }: { master: CalcMaster; form: Cal
         {form.mega ? <span className="flex min-h-10 items-center text-label text-muted">A team holds the base form and its Mega Stone: no team link.</span>
           : <a className={LINK} href={teamAddUrl(form.poke_id)}>Add to your team ↗</a>}
       </nav>
-      <div className="grid gap-6 md:grid-cols-2">
-        <div>
+      <div className="grid gap-6 md:grid-cols-2">   {/* min-w-0: a grid item may shrink below its table, which scrolls in its box (#183, 360 px) */}
+        <div className="min-w-0">
           <h3 className="mb-1 mt-4 text-sub font-semibold">Base stats</h3>
           <ScrollTable label="Base stats">
             <thead><tr><th scope="col">Stat</th><th scope="col" className="text-right">Base</th></tr></thead>
@@ -101,7 +101,7 @@ function Mechanics({ master, form, regulation }: { master: CalcMaster; form: Cal
             </tbody>
           </ScrollTable>
         </div>
-        <div>
+        <div className="min-w-0">
           <h3 className="mb-1 mt-4 text-sub font-semibold">Abilities</h3>
           {p.abilities.length ? <ul className="my-1.5 pl-5">{p.abilities.map((a) => <li key={a}>{a}</li>)}</ul>
             : <p className={note}>No ability in the data.</p>}

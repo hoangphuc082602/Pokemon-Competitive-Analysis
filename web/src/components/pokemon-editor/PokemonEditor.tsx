@@ -54,7 +54,7 @@ export function PokemonEditor({ legend, master, scope, rules, set, onChange, ter
       <legend className="px-1 text-sub font-semibold">{legend}</legend>
       <div className="@container">   {/* columns follow the box, not the window: the calc shows two side by side */}
       {children}
-      <div className="grid gap-3 @xs:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 @xs:grid-cols-2">   {/* grid-cols-1 = minmax(0, 1fr): a long option never widens the page (#183) */}
         <Combobox label="Pokémon" value={String(set.formId)} options={forms}
           onChange={(v) => onChange(pickForm(master, scope, rules, set, Number(v)))} />
         <SelectField showLabel label="Ability" value={set.ability} onChange={(ability) => edit({ ability })}
@@ -68,7 +68,7 @@ export function PokemonEditor({ legend, master, scope, rules, set, onChange, ter
       <p className="my-2">{form.types.map((t) => <TypeBadge key={t} type={t} />)}</p>
       {form.abilities_from !== null && <p className="my-2 text-label text-muted">
         {`Abilities from ${abilitiesFrom ? displayName(abilitiesFrom.form) : form.species}: this form has none in the data.`}</p>}
-      {moves.length > 0 && <div className={`grid gap-3 ${optional ? "@xs:grid-cols-2" : ""}`}>
+      {moves.length > 0 && <div className={`grid grid-cols-1 gap-3 ${optional ? "@xs:grid-cols-2" : ""}`}>
         {moves.map((list, i) => <SelectField key={i} showLabel label={optional ? `Move ${i + 1}` : "Move"}
           value={String(set.moves[i] ?? "")} options={optional ? [NONE, ...list] : list}
           onChange={(v) => edit({ moves: set.moves.map((id, j) => (j === i ? (v === "" ? null : Number(v)) : id)) })} />)}
