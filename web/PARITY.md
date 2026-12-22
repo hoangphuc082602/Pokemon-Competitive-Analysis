@@ -21,7 +21,8 @@ that compares the new page with readings or engine answers frozen from v1.0 befo
 | Damage calc: fill a side from a saved team, `#attacker=` / `#defender=` links | passed | `CalcPage.test.tsx`; e2e `regression.e2e.ts` |
 | Team builder: six members, set editor, item clause | passed | `TeamPage.test.tsx` |
 | Team builder: save / open / delete named teams (`vgc-teams-v2`, v1 teams read) | passed | `team.test.ts`; e2e v1 and v2 saved teams |
-| Team builder: share link `#team=2.…`, v1 links refused with a message | passed | `TeamPage.test.tsx` (parity link and paste); e2e |
+| Team builder: share link `#team=2.…` | passed | `TeamPage.test.tsx` (parity link and paste); e2e |
+| Team builder: share links made by v1.0 (`#team=1.…`, `LINK_VERSION = 1`) | difference | Refused with a message ("made before Tera types were stored"): the Tera type was added to the link format after v1.0; teams **saved** by v1.0 (`vgc-teams-v1`) still open. e2e checks the refusal with a synthetic v1 link, not one recorded from v1.0 |
 | Team builder: Showdown paste | passed | `TeamPage.test.tsx` (same paste as v1.0); `showdown.test.ts` |
 | Team builder: analysis (speed tiers, roles, type table, synergy) | passed | `TeamEngine.test.tsx` (parity `v1-team.json` on real engine answers) |
 | Team builder: suggestions and swaps | passed | `TeamEngine.test.tsx`, `Suggestions.test.tsx` (parity `v1-team.json`) |
