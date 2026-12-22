@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "check:bundle": "node scripts/check-bundle.mjs",
-    "e2e": "playwright test"
+    "e2e": "playwright test --project=e2e",
+    "perf": "playwright test --project=perf --workers=1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

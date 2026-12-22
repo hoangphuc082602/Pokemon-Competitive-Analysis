@@ -255,7 +255,7 @@ describe("team.html?add=<poke_id> (#171)", () => {
   it("adds the form to the team shown, keeps the team, and drops the parameter", async () => {
     const { query } = page({ search: "?add=987&x=1", storage: saved([727]) });
     await loaded();
-    expect(forms()).toEqual(["727", "987"]);
+    await waitFor(() => expect(forms()).toEqual(["727", "987"]));   // the form is added after the data loads (an effect)
     expect((screen.getByLabelText("Team name") as HTMLInputElement).value).toBe("Mine");
     expect(status()).toBe("Flutter-Mane added to the team. It is not saved yet: press Save to keep it.");
     expect(query.clear).toHaveBeenCalledWith(["add"]);
