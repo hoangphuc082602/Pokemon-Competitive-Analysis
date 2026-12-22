@@ -17,9 +17,11 @@ export default defineConfig({
   workers: process.env.CI ? 2 : undefined,
   reporter: process.env.CI ? [["list"], ["github"]] : [["list"]],
   // the performance baseline (#182) is its own project: `npm run perf` (one worker, so pages do not compete)
-  projects: [{ name: "e2e", testIgnore: "perf.e2e.ts" }, { name: "perf", testMatch: "perf.e2e.ts" }],
+  // the live smoke test (#184) runs against a deployed site: `LIVE_URL=https://…/ npm run smoke:live` (no local server)
+  projects: [{ name: "e2e", testIgnore: "perf.e2e.ts" }, { name: "perf", testMatch: "perf.e2e.ts" },
+    { name: "live", testMatch: "*.live.ts", use: { baseURL: process.env.LIVE_URL ?? "https://hoangphuc082602.github.io/Pokemon-Competitive-Analysis/" } }],
   use: { baseURL: `http://127.0.0.1:${PORT}${BASE_PATH}`, ...devices["Desktop Chrome"], trace: "retain-on-failure" },
-  webServer: {
+  webServer: process.env.LIVE_URL ? undefined : {
     command: `npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort --base ${BASE_PATH}`,
     url: `http://127.0.0.1:${PORT}${BASE_PATH}`,
     reuseExistingServer: !process.env.CI,

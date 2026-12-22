@@ -10,13 +10,14 @@ export interface Watch {
 }
 
 export const test = base.extend<{ watch: Watch }>({
-  watch: async ({ page }, use) => {
+  watch: async ({ page, baseURL }, use) => {
     const watch: Watch = { errors: [], pyodideRequests: [] };
+    const site = new URL(baseURL ?? "http://127.0.0.1").origin;   // the site under test: local preview or the live site (#184)
     page.on("console", (m) => { if (m.type() === "error") watch.errors.push(`console: ${m.text()}`); });
     page.on("pageerror", (e) => watch.errors.push(`page: ${e.message}`));
     page.on("request", (r) => { if (r.url().includes(PYODIDE)) watch.pyodideRequests.push(r.url()); });
-    page.on("requestfailed", (r) => { if (r.url().startsWith("http://127.0.0.1")) watch.errors.push(`request failed: ${r.url()}`); });
-    page.on("response", (r) => { if (r.url().startsWith("http://127.0.0.1") && r.status() >= 400) watch.errors.push(`HTTP ${r.status()}: ${r.url()}`); });
+    page.on("requestfailed", (r) => { if (r.url().startsWith(site)) watch.errors.push(`request failed: ${r.url()}`); });
+    page.on("response", (r) => { if (r.url().startsWith(site) && r.status() >= 400) watch.errors.push(`HTTP ${r.status()}: ${r.url()}`); });
     await use(watch);
     expect(watch.errors, "console / page / request errors").toEqual([]);
   },
