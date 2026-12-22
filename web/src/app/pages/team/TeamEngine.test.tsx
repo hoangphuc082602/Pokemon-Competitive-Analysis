@@ -74,7 +74,7 @@ describe("one engine load for the analysis and the suggestions", () => {
     expect(load).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: /Analyse and suggest|Try again/ })).toBeNull();
     await screen.findByTestId("team-analysis");
-    await within(screen.getByTestId("suggestions")).findAllByRole("button", { name: /^Add .* to the team$/ });
+    await within(screen.getByTestId("suggestions")).findAllByRole("button", { name: /^Add to team: / });
     expect(engine.loadRecommendation).toHaveBeenCalledTimes(1);
   });
 
@@ -86,7 +86,7 @@ describe("one engine load for the analysis and the suggestions", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Analyse and suggest" }));
       const analysis = await screen.findByTestId("team-analysis");
       const suggestions = screen.getByTestId("suggestions");
-      await within(suggestions).findAllByRole("button", { name: /^Add .* to the team$/ });
+      await within(suggestions).findAllByRole("button", { name: /^Add to team: / });
       expect(reading(analysis)).toEqual(v1.analysis);
       expect(reading(suggestions)).toEqual(v1.suggestions);
       if (name === "full") expect(within(suggestions).getAllByText(/^Swap .* out for /)).toHaveLength(3);
@@ -96,7 +96,7 @@ describe("one engine load for the analysis and the suggestions", () => {
   it("adds a suggestion to the team in one click, and follows the edit", async () => {
     page(TEAMS.pair, async () => recordedEngine());
     fireEvent.click(await screen.findByRole("button", { name: "Analyse and suggest" }));
-    const add = await within(screen.getByTestId("suggestions")).findAllByRole("button", { name: /^Add .* to the team$/ });
+    const add = await within(screen.getByTestId("suggestions")).findAllByRole("button", { name: /^Add to team: / });
     const enabled = add.find((b) => !(b as HTMLButtonElement).disabled)!;
     fireEvent.click(enabled);
     expect(screen.getAllByRole("group", { name: /^Pokémon \d$/ })).toHaveLength(3);

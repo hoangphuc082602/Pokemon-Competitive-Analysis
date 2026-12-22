@@ -50,6 +50,14 @@ const detailView = (container: HTMLElement) => readDetail(container, { context: 
   body: "[data-testid=detail-body]", trend: "[data-testid=trend-context]", chart: "[data-testid=trend-chart]",
   note: "[data-testid=trend-note]", tera: "[data-testid=tera-context]" });
 
+/** Approved difference from v1.0 (#181, accessibility audit): the trend chart is a group of focusable month points, each
+ * an image with its label (an img's children are hidden from screen readers, and a <g> may not carry aria-label alone). */
+function withChartRoles<T>(view: T): T {
+  return JSON.parse(JSON.stringify(view), (_k, v: unknown) => typeof v !== "string" ? v
+    : v.startsWith("svg aria-label=Monthly usage share") ? v.replace(" role=img ", " role=group ")
+    : v.startsWith("g aria-label=") && v.endsWith(" tabindex=0") ? v.replace(/ tabindex=0$/, " role=img tabindex=0") : v) as T;
+}
+
 describe("same species detail as the v1.0 page", () => {
   for (const [what, search] of [["no species chosen", ""], ["every block filled", "?sp=1"], ["no matchups, tail months only, Tera types hidden", "?sp=3"],
     ["no partner pair", "?sp=2"], ["a species of the table without data", "?sp=100"], ["an unknown species", "?sp=777"],
@@ -58,7 +66,7 @@ describe("same species detail as the v1.0 page", () => {
       const { container } = page(search);
       await table();
       await detailSettled();
-      expect(detailView(container)).toEqual(v1.detail[search]);
+      expect(detailView(container)).toEqual(withChartRoles(v1.detail[search]));
     });
   }
 });

@@ -2,7 +2,8 @@
 // and native tooltips (<title>), drawn in the design tokens so they follow the light / dark theme. No chart library.
 // Each chart scrolls inside its box below its minimum width (720 px), so its text stays readable on a phone.
 import type { ReactNode } from "react";
-import type { Partner, TeraRow } from "../../../data";
+import { title, type Partner, type TeraRow } from "../../../data";
+import { ScrollTable } from "../../../components/ui/ScrollTable";
 import { textOn, typeColor, type PopularityPoint, type ShiftRow } from "../../../insights";
 import { fmt, pct, pp } from "./format";
 
@@ -198,3 +199,36 @@ export function Scatter({ points }: { points: PopularityPoint[] }) {
     </ChartBox>
   );
 }
+
+// Table views (#181, UX-10): each chart's values as a table, for screen readers and for reading exact figures.
+const NUMCELL = "text-right tabular-nums";
+
+function ValueTable({ label, head, rows }: { label: string; head: string[]; rows: (string | number)[][] }) {
+  return (
+    <ScrollTable label={label}>
+      <thead><tr>{head.map((h, i) => <th key={h} scope="col" className={i ? "text-right!" : undefined}>{h}</th>)}</tr></thead>
+      <tbody className="text-text">{rows.map((r) => <tr key={String(r[0])}>{r.map((v, i) => i === 0
+        ? <th key={i} scope="row">{v}</th> : <td key={i} className={NUMCELL}>{v}</td>)}</tr>)}</tbody>
+    </ScrollTable>
+  );
+}
+
+export const DumbbellTable = ({ rows, lowName, highName }: { rows: ShiftRow[]; lowName: string; highName: string }) =>
+  <ValueTable label="Usage by band, table view" head={["Pokémon (form)", `Usage ${lowName}`, `n ${lowName}`, `Usage ${highName}`, `n ${highName}`, "Difference"]}
+    rows={rows.map((r) => [r.label, pct(r.low), fmt.format(r.nLow), pct(r.high), fmt.format(r.nHigh), pp(r.shift)])} />;
+
+export const LiftTable = ({ list }: { list: Partner[] }) =>
+  <ValueTable label="Partners, table view" head={["Partner", "Teams together (n)", "Lift", "Win rate", "95% CI", "vs band"]}
+    rows={list.map((p) => [p.species, fmt.format(p.n), `${p.lift.toFixed(2)}×`, pct(p.win_rate), `${pct(p.win_ci_low)}–${pct(p.win_ci_high)}`, pp(p.win_rate_delta)])} />;
+
+export const TeraTable = ({ rows }: { rows: TeraRow[] }) =>
+  <ValueTable label="Tera types, table view" head={["Pokémon", "Tera events", "1st type", "2nd type", "3rd type", "Other"]}
+    rows={rows.map((r) => {
+      const top = r.types.slice(0, 3);
+      const cell = (i: number) => top[i] ? `${title(top[i].tera_type)} ${pct(top[i].type_share)}` : "—";
+      return [r.species, fmt.format(r.tera_events), cell(0), cell(1), cell(2), pct(Math.max(0, 1 - top.reduce((s, t) => s + t.type_share, 0)))];
+    })} />;
+
+export const ScatterTable = ({ points }: { points: PopularityPoint[] }) =>
+  <ValueTable label="Usage and win rate, table view" head={["Pokémon (form)", "n", "Usage", "Win rate vs band"]}
+    rows={[...points].sort((a, b) => b.usage - a.usage).map((p) => [p.label, fmt.format(p.n), pct(p.usage), pp(p.delta)])} />;

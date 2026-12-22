@@ -24,6 +24,20 @@ describe("InsightsPage findings (parity with v1.0)", () => {
     expect(snapshotFindings(root, FINDING_IDS)).toEqual(v1.findings);
   });
 
+  it("gives each chart a table view of the same Pokémon (#181, UX-10)", async () => {
+    page();
+    const root = await findings();
+    const sections = FINDING_IDS.map((id) => root.querySelector<HTMLElement>(`#${id}`)!).filter((s) => s.querySelector("svg"));
+    expect(sections).toHaveLength(4);
+    for (const section of sections) {
+      const table = within(section).getByRole("region", { name: /table view$/ });
+      const names = [...table.querySelectorAll("tbody th")].map((th) => th.textContent ?? "");
+      const svg = section.querySelector("svg")!;
+      expect(names.length).toBeGreaterThan(0);
+      for (const name of names) expect(`${svg.textContent} ${svg.getAttribute("aria-label")}`).toContain(name);
+    }
+  });
+
   it("names the regulation and the data snapshot in the lede, as v1.0", async () => {
     page();
     await findings();
