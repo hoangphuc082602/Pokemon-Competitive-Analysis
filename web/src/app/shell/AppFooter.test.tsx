@@ -11,8 +11,8 @@ import teamV1 from "./v1-footers/team.html.txt?raw";
 afterEach(cleanup);
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
-/** The pages that had a v1.0 footer; the Pokémon explorer (#175) and the Speed analyzer (#177) are new. */
-type V1Page = Exclude<FooterPageId, "pokemon" | "speed">;
+/** The pages that had a v1.0 footer; the Pokémon explorer (#175), the Speed analyzer (#177) and the Team comparison (#178) are new. */
+type V1Page = Exclude<FooterPageId, "pokemon" | "speed" | "compare">;
 const FILE: Record<V1Page, string> = { meta: "index.html", insights: "insights.html", calc: "calc.html", team: "team.html" };
 
 /** The v1.0 footer paragraphs of each page (text of each <p>, extracted from the HTML before M4 moved it here). */
@@ -37,6 +37,7 @@ describe("AppFooter", () => {
     expect(hrefs("meta")).toEqual(["https://replay.pokemonshowdown.com/", "https://pokeapi.co/", "data/LICENSE-POKEAPI.txt"]);
     expect(hrefs("calc")).toContain("https://pyodide.org/");
     expect(hrefs("team")).not.toContain("https://pyodide.org/");
+    expect(hrefs("compare")).toEqual(["https://pokeapi.co/", "data/LICENSE-POKEAPI.txt", "https://pyodide.org/"]);
     expect(hrefs("speed")).toEqual(["https://pokeapi.co/", "data/LICENSE-POKEAPI.txt", "https://pyodide.org/"]);
     expect(hrefs("pokemon")).toEqual(["https://pokeapi.co/", "data/LICENSE-POKEAPI.txt", "https://replay.pokemonshowdown.com/"]);
   });

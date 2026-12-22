@@ -8,6 +8,7 @@ import team from "../../../team.html?raw";
 import duos from "../../../duos.html?raw";
 import pokemon from "../../../pokemon.html?raw";
 import speed from "../../../speed.html?raw";
+import compare from "../../../compare.html?raw";
 import { THEME_BOOT_SCRIPT } from "./theme";
 
 describe("duos.html (#136)", () => {
@@ -95,5 +96,15 @@ describe("speed.html (#177)", () => {
     expect(speed).toContain(`<script type="module" src="/src/app/pages/speed/main.tsx"></script>`);
     expect(speed.match(/<script type="module"/g)).toHaveLength(1);
     expect(speed.slice(0, speed.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
+  });
+});
+
+describe("compare.html (#178)", () => {
+  it("is a React page: header, root and footer mounts for \"compare\", its own entry", () => {
+    expect(compare).toContain(`<div id="app-header" data-page="compare"></div>`);
+    expect(compare).toContain(`<footer id="app-footer"></footer>`);
+    expect(compare).toContain(`<script type="module" src="/src/app/pages/compare/main.tsx"></script>`);
+    expect(compare.match(/<script type="module"/g)).toHaveLength(1);
+    expect(compare.slice(0, compare.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
   });
 });
