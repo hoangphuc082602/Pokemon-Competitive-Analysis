@@ -1,6 +1,7 @@
 // Pokémon explorer page (#175, #128 M6): search a form and read its game mechanics (typing, base stats, abilities and the
 // damaging moves of the picked regulation's game), from calc_master.json (PokéAPI). Light page: no Python engine.
-// The Meta Overview detail is observed, species-level battle data; this page is per form and starts from the mechanics.
+// The Meta Overview detail is observed, species-level battle data; this page is per form and starts from the mechanics,
+// then shows the form's own team usage row of a regulation and band (#176), linking to that detail for the rest.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { displayName, parseCalcMaster, type CalcForm, type CalcMaster, type CalcRegulation } from "../../../calc";
 import { Combobox } from "../../../components/ui/Combobox";
@@ -9,8 +10,9 @@ import { SelectField } from "../../../components/ui/SelectField";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
 import { TypeBadge } from "../../../components/ui/TypeBadge";
 import type { FetchJson } from "../../../data";
-import { calcFormUrl, teamAddUrl } from "../../links";
+import { calcFormUrl, speciesIdOf, teamAddUrl } from "../../links";
 import { formChoices, profile, readView, writeView } from "./explorer";
+import { Observed } from "./Observed";
 
 export interface PokemonPageProps {
   fetchJson: FetchJson;
@@ -18,7 +20,7 @@ export interface PokemonPageProps {
   /** The address bar's query string; `navigate` writes a new one (a history entry). */
   search: string;
   navigate: (search: string) => void;
-  /** Observed figures of the form (#176); none = mechanics only. */
+  /** Observed figures of the form; default: the team usage block (#176). */
   observed?: (form: CalcForm, regulation: CalcRegulation, band: string) => ReactNode;
 }
 
@@ -44,7 +46,10 @@ export function PokemonPage({ fetchJson: fetchArg, base, search, navigate, obser
       </p>
       {data.status === "loading" && <StatusBlock kind="loading">Loading the game data…</StatusBlock>}
       {data.status === "error" && <StatusBlock kind="error">Could not load the game data ({data.message}). Reload the page to retry.</StatusBlock>}
-      {data.status === "ready" && <Explorer master={data.master} search={search} navigate={navigate} observed={observed} />}
+      {data.status === "ready" && <Explorer master={data.master} search={search} navigate={navigate} observed={observed ?? ((form, regulation, band) =>
+        <Observed key={form.poke_id} fetchJson={fetchJson} base={base} pokeId={form.poke_id} name={displayName(form.form)}
+          speciesId={speciesIdOf(data.master.forms, form.poke_id)} regulation={regulation} band={band}
+          onBand={(b) => navigate(writeView(form.poke_id, regulation.id, b))} />)} />}
     </main>
   );
 }
