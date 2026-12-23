@@ -25,6 +25,7 @@ const PAGES: { path: string; heading: string; then?: (page: Page) => Promise<voi
   } },
   { path: "calc.html", heading: "Damage Calculator", then: async (page) => {
     await expect(page.getByRole("region", { name: "Result" })).toContainText("damage of", { timeout: 90_000 });
+    await page.getByRole("button", { name: "About KO chances" }).click();
   } },
   { path: "team.html", heading: "Team Builder", then: async (page) => {
     await page.getByRole("button", { name: "Add Pokémon" }).click();

@@ -24,8 +24,11 @@ export const calcFormUrl = (side: FormSide, pokeId: number) => `./calc.html?${si
 export const metaDetailUrl = (regulation: string, band: string, speciesId: number) =>
   `./${writeFilters({ regulation, band, query: "", species: speciesId, page: 1 })}#detail`;
 
-/** The sections of method.html a link can open: the ⓘ tips of the Meta Overview and the data sources. */
-export const METHOD_ANCHORS = ["usage", "partners", "matchups", "trend", "tera", "smogon-usage", "data-sources"] as const;
+/** The blocks of the Meta Overview with an ⓘ, each a section of method.html. */
+export const META_ANCHORS = ["usage", "partners", "matchups", "trend", "tera", "smogon-usage"] as const;
+export type MetaAnchor = (typeof META_ANCHORS)[number];
+/** Every section of method.html a link can open: the Meta Overview's, the damage calc's and the data sources. */
+export const METHOD_ANCHORS = [...META_ANCHORS, "damage-calc", "data-sources"] as const;
 export type MethodAnchor = (typeof METHOD_ANCHORS)[number];
 export const methodUrl = (anchor: MethodAnchor) => `./method.html#${anchor}`;
 

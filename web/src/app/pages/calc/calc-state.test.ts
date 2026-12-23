@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import master from "./calc-master.fixture.json";
-import { initialState, NO_CONDITIONS, NOTHING_PARKED, parseCalcData, pickRegulation, swapSides, SWAP_NOTE } from "./calc-state";
+import { initialState, NO_CONDITIONS, NOTHING_PARKED, parseCalcData, pickRegulation, rulesLine, swapSides, SWAP_NOTE } from "./calc-state";
 
 const data = parseCalcData(structuredClone(master));
 
@@ -38,5 +38,17 @@ describe("swap attacker and defender (#173)", () => {
   it("gives the new attacker its first damaging move when its last one is no longer learned", () => {
     const once = swapSides(data, state, field, { ...NOTHING_PARKED, asAttacker: { ...NOTHING_PARKED.asAttacker, move: 585 } });   // Incineroar: no Moonblast
     expect(once.state.sides.attacker.moves[0]).not.toBe(585);
+  });
+});
+
+describe("rulesLine (#214)", () => {
+  const { regulations: [regulation] } = parseCalcData(structuredClone(master)).master;
+  it("names the format, the commit and the data month", () => {
+    expect(rulesLine({ ...regulation, rules_source: "Pokémon Showdown format data, [Gen 9] VGC 2025 Reg I @ acdbd55ee5be" }))
+      .toBe("Rules: Pokémon Showdown, [Gen 9] VGC 2025 Reg I @ acdbd55ee5be · items and abilities modelled: Smogon usage, Champions Reg M-A, 2026-05");
+  });
+  it("says when the regulation has no rule data", () => {
+    expect(rulesLine({ ...regulation, rules_source: null }))
+      .toBe("Not checked: no rule data for this regulation · items and abilities modelled: Smogon usage, Champions Reg M-A, 2026-05");
   });
 });

@@ -105,6 +105,28 @@ describe("same requests and figures as the v1.0 calc", () => {
   }
 });
 
+describe("lean text (#214)", () => {
+  it("keeps the caveat, the rules source and the data month visible", async () => {
+    page();
+    await ready();
+    expect(screen.getByText("Calculated from game mechanics, not observed battle data. Some effects are not modelled.").closest("details, [hidden]")).toBeNull();
+    const line = screen.getByTestId("rules-line");
+    expect(line.closest("details, [hidden]")).toBeNull();
+    expect(line.textContent).toMatch(/^Rules: Pokémon Showdown.* · items and abilities modelled: Smogon usage, Champions Reg M-A, 2026-05$/);
+  });
+
+  it.each([["Damage Calculator", "not modelled"], ["KO chances", "one use of the move"]])("the %s ⓘ opens its text and links to the method page", async (label, text) => {
+    page();
+    await ready();
+    const tip = screen.getByRole("button", { name: `About ${label}` });
+    expect(screen.queryByRole("link", { name: `Details: ${label}` })).toBeNull();
+    fireEvent.click(tip);
+    const link = screen.getByRole("link", { name: `Details: ${label}` });
+    expect(link.getAttribute("href")).toBe("./method.html#damage-calc");
+    expect(link.parentElement!.textContent).toContain(text);
+  });
+});
+
 describe("CalcPage beyond v1.0", () => {
   it("names the attacker's move when another regulation replaces it", async () => {
     page();

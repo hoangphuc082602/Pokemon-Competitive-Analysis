@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import masterJson from "../../../../public/data/calc_master.json?raw";
 import { METHOD_ANCHORS } from "../../links";
+import { MODELLED_FROM } from "../calc/calc-state";
 import v1Json from "../meta/v1-meta.json";
 import { MethodPage } from "./MethodPage";
 
@@ -11,6 +12,24 @@ const v1Notes = (v1Json as unknown as { notes: Record<string, Piece> }).notes;
 /** An instruction for the Meta Overview's table, left out here by the owner's choice (#212). */
 const META_ONLY = " Click a Pokémon to see its partners, matchups, monthly usage and Tera.";
 const master = JSON.parse(masterJson) as { regulations: { label: string; rules_source: string | null }[] };
+
+// Every limit and mechanic the v1.0 calc page named (notice, control hints, result note), from calc.html + calc-page.ts
+// before #163 shortened them (owner, 2026-12-17); moved here with the text (#214).
+const NOT_MODELLED = ["terrain", "chip damage", "Cloud Nine", "Air Lock", "Utility Umbrella", "other than burn", "Defender's Tera", "Tera Blast",
+  "Stellar", "60-power floor", "Intimidate", "Simple", "Contrary", "Clear Body", "Defiant", "Low Kick", "Grass Knot", "Heavy Slam", "Heat Crash",
+  "Seismic Toss", "Night Shade", "Super Fang", "Endeavor", "Variable-power", "Loaded Dice", "Parental Bond", "Infiltrator", "screen-breaking",
+  "Protective Pads", "Punching Glove", "Long Reach", "Klutz", "Magic Room", "targets", "chance of a critical hit", "Other items and abilities", "Weather effects other than those below"];
+const MODELLED = ["Smogon damage calculator", "−6 to +6", "Unaware", "Mold Breaker", "Teravolt", "Turboblaze", "Foul Play", "Body Press", "Spread", "×0.75",
+  "sun", "rain", "snow", "sand", "Ice", "Rock", "Critical hit", "16 rolls", "85–100%", "Drought", "Drizzle", "Snow Warning", "Sand Stream", "Reflect", "Light Screen", "Aurora Veil", "×0.67", "STAB", "Adaptability",
+  "×2.25", "burn", "Guts", "Facade", "Fairy Feather", "Mystic Water", "Black Glasses", "Charcoal", "Dragon Fang", "Spell Tag", "Silk Scarf",
+  "Resist berries", "Chilan", "Unnerve", "Technician", "Tough Claws", "Mega Launcher", "Sharpness", "Fairy Aura", "-ate", "Normalize", "Multiscale", "full HP",
+  "Focus Sash", "Skill Link", "accuracy", "Triple Axel", "Triple Kick", "first hit only", "Surging Strikes", "Levitate", "Flash Fire", "Thick Fat", "Heatproof", "Purifying Salt",
+  "Air Balloon", "Iron Ball", "Ring Target", "Scrappy", "Mega",
+  // a short form must keep the meaning, not just the name
+  "not against Mold Breaker", "Reflect (physical)", "Light Screen (special)", "Aurora Veil (both", "on their type", "contact ×1.3", "pulse ×1.5", "slicing ×1.5",
+  "Fairy Aura on either side", "immune to Ground", "no type immunity", "Ground hits Flying and Levitate", "leaves 1 HP: no OHKO",
+  "a critical hit ignores them"];
+const DATA = ["PokéAPI, one set for all games", "Pokémon in the Meta Overview", "Learnsets: PokéAPI, of the selected regulation's game", "Pokémon Showdown", "no rule data", "every Mega of them and every item", MODELLED_FROM.regulation, MODELLED_FROM.month, "every combination", "one use of the move", "not the sum of two uses"];
 
 const scrolled: string[] = [];
 beforeEach(() => {
@@ -33,6 +52,13 @@ describe("MethodPage (#212)", () => {
     render(<MethodPage />);
     expect(document.querySelectorAll(`#${anchor}`)).toHaveLength(1);
     expect(document.querySelector(`#${anchor}`)!.querySelector("h2, h3")).not.toBeNull();
+  });
+
+  it.each([["Not modelled", NOT_MODELLED], ["Modelled", MODELLED], ["Data", DATA]])("damage calc, %s: names everything the v1.0 calc page named", (title, terms) => {
+    render(<MethodPage />);
+    const list = within(screen.getByRole("region", { name: "Damage Calculator" })).getByRole("list", { name: title });
+    const text = list.textContent!.toLowerCase();
+    expect(terms.filter((t) => !text.includes(t.toLowerCase()))).toEqual([]);
   });
 
   it("opens at the section the link names, focus on its heading", () => {

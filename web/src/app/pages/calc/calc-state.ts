@@ -57,6 +57,16 @@ export function pickRegulation({ master }: CalcData, state: CalcState, id: strin
 const notListed = (reg: CalcRegulation) =>
   `This Pokémon is ${reg.allowed_forms ? "not allowed in" : "not seen in the team usage of"} ${reg.label}: pick another regulation.`;
 
+/** The Smogon usage (regulation, month) that chose the modelled items and abilities; calc_master.json does not carry it.
+ *  method.html repeats it (MethodPage.test.tsx compares them). */
+export const MODELLED_FROM = { regulation: "Champions Reg M-A", month: "2026-05" };
+
+/** One line under the regulation: where its rules come from, or that it has none, and the data month (#214). */
+export function rulesLine({ rules_source }: CalcRegulation): string {
+  const rules = rules_source ? `Rules: ${rules_source.replace(" format data", "")}` : "Not checked: no rule data for this regulation";
+  return `${rules} · items and abilities modelled: Smogon usage, ${MODELLED_FROM.regulation}, ${MODELLED_FROM.month}`;
+}
+
 /** Puts a team member on a side, checked against the selected regulation; `intro` starts the note when it was loaded. */
 export function loadMember({ full, master }: CalcData, state: CalcState, side: CalcSide, member: TeamMember, intro = ""): CalcState {
   const reg = state.regulation;
