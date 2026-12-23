@@ -43,9 +43,36 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Smoke test of the live site right after the deployment (#184): every page with its data, no console error, its
+  # same-site links answer, light pages without Pyodide, one engine calculation. A failure here means: roll back
+  # (web/RELEASE.md) — the deployment itself has already happened.
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Smoke test of the live site
+        run: npm run smoke:live
+        env:
+          LIVE_URL: ${{ needs.deploy.outputs.page_url }}

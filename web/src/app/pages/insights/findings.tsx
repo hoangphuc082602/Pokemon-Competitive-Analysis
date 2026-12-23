@@ -5,7 +5,8 @@ import { Fragment, type ReactNode } from "react";
 import { speciesEntry, type PairFile, type TeamUsage, type TeraFile } from "../../../data";
 import { aboveBaselineByHalf, bandShift, overviewLink, popularityPoints, teraSummary, type ShiftRow } from "../../../insights";
 import { MetaList } from "../../../components/ui/MetaList";
-import { Dumbbell, LiftBars, Scatter, TeraStack } from "./charts";
+import { Disclosure } from "../../../components/ui/Disclosure";
+import { Dumbbell, DumbbellTable, LiftBars, LiftTable, Scatter, ScatterTable, TeraStack, TeraTable } from "./charts";
 import { fmt, pct, pp, signed } from "./format";
 import { REG } from "./regulation";
 
@@ -49,6 +50,8 @@ interface CardProps {
   // every finding states these five (BR: population, regulation, band, n, baseline)
   population: Pieces; regulation: string; band: Pieces; n: Pieces; baseline: Pieces;
   chart: ReactNode;
+  /** The chart's values as a table (#181, UX-10), under "Table view". */
+  table?: ReactNode;
   how: string;
   fact: Pieces; calc: Pieces; interp: Pieces; caution?: Pieces;
   links: [string, string][];
@@ -67,6 +70,7 @@ function Card(c: CardProps) {
       <MetaList rows={[["Population", <Seq items={c.population} />], ["Regulation", c.regulation], ["Rating band", <Seq items={c.band} />],
         ["n", <Seq items={c.n} />], ["Baseline", <Seq items={c.baseline} />]]} />
       {c.chart}
+      {c.table && <Disclosure summary="Table view">{c.table}</Disclosure>}
       <p className="my-3 max-w-[75ch] text-table text-muted"><strong className="text-text">How to read: </strong>{c.how}</p>
       <Part label="Fact." items={c.fact} />
       <Part label="Calculation." items={c.calc} />
@@ -103,6 +107,7 @@ export function ShiftFinding({ reg, low, high }: { reg: string; low: TeamUsage; 
     baseline={["usage is a share of each band's own teams; band baseline win rates ", fig(pct(low.baseline_win_rate)),
       " below 1200 and ", fig(pct(high.baseline_win_rate)), " at 1500+ (not used in this comparison)"]}
     chart={<Dumbbell rows={shown} lowName="below 1200" highName="1500+" />}
+    table={<DumbbellTable rows={shown} lowName="below 1200" highName="1500+" />}
     how={"one row per form; the hollow dot is its share of teams below 1200, the filled dot its share at 1500+. " +
       "The four largest falls and the four largest rises are shown; the value on the right is the difference. " +
       "The two values of a row are in the two Overview links below (one per band)."}
@@ -137,6 +142,7 @@ export function PartnerFinding({ reg, all, partners }: { reg: string; all: TeamU
       fig(String(partners.min_n)), " teams together"]}
     baseline={regBaseline(all)}
     chart={top.length ? <LiftBars list={top} /> : <p className="text-muted">Dondozo's partners are not in this export.</p>}
+    table={top.length ? <LiftTable list={top} /> : undefined}
     how={"Dondozo's eight most frequent partners. The bar is the lift (how many times more often the two are on " +
       "the same team than if teams were random); the right column is the win rate of teams with both, minus the baseline " +
       "(coloured only when the 95% interval excludes it)."}
@@ -170,6 +176,7 @@ export function TeraFinding({ reg, tera }: { reg: string; tera: TeraFile }) {
     baseline={["no win-rate comparison here. Reference: Tera per sent-out appearance in the ",
       `${EDA.tera.regulations} regulations with Tera is `, fig(`${pct(EDA.tera.min)}–${pct(EDA.tera.max)}`, "eda")]}
     chart={<TeraStack rows={s.top} />}
+    table={<TeraTable rows={s.top} />}
     how={"the five species with the most Tera events; each bar splits that species' Tera events by type (three most " +
       "used types, then the rest). Each species' split is in its Overview detail (links below)."}
     fact={[fig(pct(s.rate)), " of sent-out appearances Terastallize. ",
@@ -202,6 +209,7 @@ export function PopularityFinding({ reg, all }: { reg: string; all: TeamUsage })
       fig(String(b.species), "eda"), " species (per band)"]}
     baseline={regBaseline(all)}
     chart={<Scatter points={pts} />}
+    table={<ScatterTable points={pts} />}
     how={"one dot per form: how often it is brought (left to right, log scale) against how its teams do compared " +
       "with the baseline (filled dots above it). Hover a dot for its name and n."}
     fact={["in the more used half of these forms ", fig(`${half.upper.above} of ${half.upper.of}`),

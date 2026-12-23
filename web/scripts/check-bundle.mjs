@@ -8,13 +8,17 @@ import { join, dirname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const KB = 1024;
-/** Budget (gzip bytes of JS) and whether the page may load the Python engine (calc, team: ADR-014 / ADR-018). */
+/** Budget (gzip bytes of JS) and whether the page may load the Python engine (calc, team: ADR-014 / ADR-018; speed, compare: ADR-025). */
 export const BUDGETS = {
   "index.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
   "insights.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
   "duos.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
+  "pokemon.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
+  "speed.html": { maxGzipBytes: 130 * KB, mayLoadEngine: true },   // engine on request (ADR-025)
+  "compare.html": { maxGzipBytes: 130 * KB, mayLoadEngine: true },   // engine on request (ADR-025)
   "calc.html": { maxGzipBytes: 130 * KB, mayLoadEngine: true },
-  "team.html": { maxGzipBytes: 130 * KB, mayLoadEngine: true },
+  // 135 KB since #177: the shared header and footer list two more pages; team code unchanged (owner auto-approval, #177)
+  "team.html": { maxGzipBytes: 135 * KB, mayLoadEngine: true },
 };
 /** A chunk holding either is the engine: engine.ts's Pyodide URL, or the bundled façade source (ENGINE_FILES). */
 export const ENGINE_MARKERS = ["cdn.jsdelivr.net/pyodide", "def calculate_json("];

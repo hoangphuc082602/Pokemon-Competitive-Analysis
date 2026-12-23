@@ -77,19 +77,37 @@ export function pythonErrorMessage(e: unknown): string {
   return last.replace(/^\w+(Error|Exception): /, "");
 }
 
-let pending: Promise<Engine> | null = null;
+let pending: Promise<{ engine: Engine; py: PyodideLike }> | null = null;
 
 export function loadEngine(): Promise<Engine> {
+  return loadPython().then(({ engine }) => engine);
+}
+
+/** A page's own façade (#177): writes `files` into the engine's Python once it is loaded, imports `name` (a JSON string ->
+ * JSON string function) from `module`. The files are fetched with the page only, not by every engine page. */
+export async function engineFunction(files: Record<string, string>, module: string, name: string):
+    Promise<{ call: (arg: string) => string; seconds: number; bytes: number }> {
+  const { engine, py } = await loadPython();
+  writeFiles(py, files);
+  py.runPython(`from ${module} import ${name}`);
+  return { call: py.globals.get(name), seconds: engine.seconds, bytes: engine.bytes };
+}
+
+function writeFiles(py: PyodideLike, files: Record<string, string>) {
+  for (const [path, source] of Object.entries(files)) {
+    py.FS.mkdirTree(`${HOME}/${path.slice(0, path.lastIndexOf("/"))}`);
+    py.FS.writeFile(`${HOME}/${path}`, source);
+  }
+}
+
+function loadPython(): Promise<{ engine: Engine; py: PyodideLike }> {
   pending ??= (async () => {
     const t0 = performance.now();
     const mod = (await import(/* @vite-ignore */ `${PYODIDE_URL}pyodide.mjs`)) as {
       loadPyodide(opts: { indexURL: string }): Promise<PyodideLike>;
     };
     const py = await mod.loadPyodide({ indexURL: PYODIDE_URL });
-    for (const [path, source] of Object.entries(ENGINE_FILES)) {
-      py.FS.mkdirTree(`${HOME}/${path.slice(0, path.lastIndexOf("/"))}`);
-      py.FS.writeFile(`${HOME}/${path}`, source);
-    }
+    writeFiles(py, ENGINE_FILES);
     py.runPython(`import sys\nsys.path.insert(0, "${HOME}")\nfrom python.calculations.calc_facade import calculate_json, team_summary_json\nfrom python.recommendation.recommend_facade import load_dataset_json, recommend_json, suggest_swaps_json`);
     const calculateJson = py.globals.get("calculate_json");
     const teamSummaryJson = py.globals.get("team_summary_json");
@@ -99,7 +117,7 @@ export function loadEngine(): Promise<Engine> {
     const bytes = performance.getEntriesByType("resource")
       .filter((e) => e.name.startsWith(PYODIDE_URL))
       .reduce((t, e) => t + ((e as PerformanceResourceTiming).transferSize || 0), 0);
-    return {
+    const engine: Engine = {
       calculate: (request: unknown) => JSON.parse(calculateJson(JSON.stringify(request))) as CalcResult,
       teamSummary: (request: unknown) => JSON.parse(teamSummaryJson(JSON.stringify(request))) as TeamSummary,
       loadRecommendation: (fileJson: string) => { loadDatasetJson(fileJson); },
@@ -109,6 +127,7 @@ export function loadEngine(): Promise<Engine> {
       seconds: (performance.now() - t0) / 1000,
       bytes,
     };
+    return { engine, py };
   })();
   pending.catch(() => { pending = null; });   // a failed load can be retried
   return pending;

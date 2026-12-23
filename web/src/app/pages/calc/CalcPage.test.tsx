@@ -7,6 +7,7 @@ import { CalcPage, type CalcEngine, type HashSource } from "./CalcPage";
 import master from "./calc-master.fixture.json";
 import { SAVED, SCENARIOS, type Condition, type Step } from "./calc.scenarios";
 import v1 from "./v1-calc.json";
+import { pickValue, valueOf } from "../../../components/ui/combobox.testing";
 
 afterEach(cleanup);
 
@@ -39,12 +40,13 @@ function fakeHash(start = "") {
 const storage = (teams: unknown = SAVED) => () =>
   ({ getItem: (k: string) => (k === TEAMS_KEY ? JSON.stringify(teams) : null) }) as unknown as Storage;
 
-function page({ hash = "", engine = recordedEngine().engine, load = async () => engine, fetchJson = async (): Promise<unknown> => structuredClone(master),
-  store = storage() }: { hash?: string; engine?: CalcEngine; load?: () => Promise<CalcEngine>; fetchJson?: (url: string) => Promise<unknown>;
+function page({ search = "", hash = "", engine = recordedEngine().engine, load = async () => engine, fetchJson = async (): Promise<unknown> => structuredClone(master),
+  store = storage() }: { search?: string; hash?: string; engine?: CalcEngine; load?: () => Promise<CalcEngine>; fetchJson?: (url: string) => Promise<unknown>;
   store?: () => Storage | null } = {}) {
   const location = fakeHash(hash);
-  render(<CalcPage fetchJson={fetchJson} base="data/" loadEngine={load} storage={store} hash={location.source} />);
-  return location;
+  const query = { current: search, read: () => query.current, clear: vi.fn(() => { query.current = ""; }) };
+  render(<CalcPage fetchJson={fetchJson} base="data/" loadEngine={load} storage={store} hash={location.source} query={query} />);
+  return Object.assign(location, { query });
 }
 const ready = () => screen.findByText(/^Python engine ready/);
 
@@ -56,8 +58,8 @@ const CONDITION: Record<Condition, string> = {
 };
 const side = (s: "attacker" | "defender") => within(screen.getByRole("group", { name: s === "attacker" ? "Attacker" : "Defender" }));
 function choose(el: HTMLElement, value: string) {
-  fireEvent.change(el, { target: { value } });
-  expect((el as HTMLSelectElement).value).toBe(value);
+  pickValue(el, value);
+  expect(valueOf(el)).toBe(value);
 }
 function perform(step: Step) {
   if ("regulation" in step) choose(screen.getByLabelText("Regulation"), step.regulation);
@@ -131,7 +133,7 @@ describe("CalcPage beyond v1.0", () => {
     perform({ regulation: "gen9vgc2025regi" });
     expect((side("attacker").getByLabelText("From a saved team") as HTMLSelectElement).value).toBe("");
     perform({ saved: "attacker", value: "t1:0" });
-    expect((side("attacker").getByLabelText("Pokémon") as HTMLSelectElement).value).toBe("901");
+    expect(valueOf(side("attacker").getByLabelText("Pokémon"))).toBe("901");
   });
 
   it("loads a Team builder link opened while the page is on screen", async () => {
@@ -139,7 +141,7 @@ describe("CalcPage beyond v1.0", () => {
     await ready();
     const step = SCENARIOS["a Team builder link"][0] as { hash: string };
     location.go(step.hash);
-    expect((side("defender").getByLabelText("Pokémon") as HTMLSelectElement).value).toBe("149");
+    expect(valueOf(side("defender").getByLabelText("Pokémon"))).toBe("149");
     expect(location.current()).toBe("");
   });
 
@@ -182,5 +184,40 @@ describe("loading and errors", () => {
   it("shows why the engine refused an input", async () => {
     page({ engine: { seconds: 1, bytes: 0, calculate: () => { throw new Error("Traceback\nValueError: unknown item"); } } });
     expect(plain(await screen.findByRole("alert"))).toBe("The engine refused this input: unknown item");
+  });
+});
+
+describe("calc.html?attacker= / ?defender= (#171, from the Meta Overview)", () => {
+  it("opens the form with the default set on its side, in a regulation that lists it, and drops the parameters", async () => {
+    const { query } = page({ search: "?defender=987&x=1" });   // Flutter Mane: not in Reg M-A, the newest regulation
+    await ready();
+    expect(valueOf(side("defender").getByLabelText("Pokémon"))).toBe("987");
+    expect((screen.getByLabelText("Regulation") as HTMLSelectElement).value).toBe("gen9vgc2025regi");
+    expect(screen.getByTestId("team-note").textContent).toContain("Flutter-Mane opened as defender with the default set.");
+    expect(query.clear).toHaveBeenCalledWith(["attacker", "defender"]);
+  });
+
+  it("names a form the calculator does not have", async () => {
+    page({ search: "?attacker=4242" });
+    await ready();
+    expect(screen.getByTestId("team-note").textContent).toBe("The link's attacker (Pokémon #4242) is not in the calculator's game data.");
+  });
+});
+
+describe("swap attacker and defender (#173)", () => {
+  const pokemonOf = (s: "attacker" | "defender") => valueOf(side(s).getByLabelText("Pokémon"));
+  it("swaps from the keyboard, recalculates, and swaps back", async () => {
+    const { sent, engine } = recordedEngine();
+    page({ engine });
+    await ready();
+    const before = [pokemonOf("attacker"), pokemonOf("defender")];
+    const button = screen.getByRole("button", { name: "⇄ Swap attacker and defender" });
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect([pokemonOf("attacker"), pokemonOf("defender")]).toEqual([before[1], before[0]]);
+    await waitFor(() => expect(JSON.stringify(sent.at(-1))).not.toBe(JSON.stringify(sent[0])));   // a new request: the result follows
+    fireEvent.click(button);
+    expect([pokemonOf("attacker"), pokemonOf("defender")]).toEqual(before);
   });
 });

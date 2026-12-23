@@ -50,3 +50,19 @@ jobs:
 
       - name: Bundle budget per page (no Python engine on light pages)
         run: npm run check:bundle
+
+      # End-to-end journeys (#180) on the built site under the GitHub Pages base path. Engine journeys download the real
+      # Pyodide from jsDelivr; light pages are checked to make none of its requests. Playwright prints the run time.
+      - name: Install the Playwright browser (Chromium)
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests (Playwright)
+        run: npm run e2e
+
+      - name: Keep the traces of failed journeys
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: web/test-results/
+          retention-days: 7

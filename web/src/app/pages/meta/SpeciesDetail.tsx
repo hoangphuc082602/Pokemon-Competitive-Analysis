@@ -11,6 +11,7 @@ import { fmt, pct, pp } from "../insights/format";
 import { MethodNote, type NoteId } from "./MethodNote";
 import { bandName, CiCell, ciMark, EmptyRow, follow, GapCell, HeadRow, MarkCell, NUM, type Column, type Mark } from "./table";
 import { TrendChart } from "./TrendChart";
+import { calcFormUrl, teamAddUrl } from "../../links";
 
 export type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; message: string };
 
@@ -215,6 +216,21 @@ function Block<T>({ note, title, file, children }: { note: NoteId; title: string
   );
 }
 
+/** The form of the row the visitor opened (#171): `poke_id` null = form unknown, so no form is guessed for the links. */
+export interface DetailForm { poke_id: number | null; label: string }
+
+/** Links to the damage calc and the team builder for one known form (UX-09); a form-unknown row gets none. */
+function FormLinks({ form }: { form: DetailForm }) {
+  if (form.poke_id === null) return <p className="m-0 w-full text-label text-muted">{`${form.label}: form unknown, so no calc or team link (no form is guessed).`}</p>;
+  return (
+    <p data-testid="form-links" className="m-0 flex w-full flex-wrap gap-x-4 text-label">
+      <a className={`${LINK} flex min-h-10 items-center`} href={calcFormUrl("attacker", form.poke_id)}>{`${form.label} as attacker in the calc ↗`}</a>
+      <a className={`${LINK} flex min-h-10 items-center`} href={calcFormUrl("defender", form.poke_id)}>{`${form.label} as defender in the calc ↗`}</a>
+      <a className={`${LINK} flex min-h-10 items-center`} href={teamAddUrl(form.poke_id)}>{`Add ${form.label} to your team ↗`}</a>
+    </p>
+  );
+}
+
 export interface SpeciesDetailProps {
   files: DetailFiles;
   species: number | null;
@@ -228,9 +244,11 @@ export interface SpeciesDetailProps {
   onSwitch: (id: number | null) => void;
   onBlock: (hash: string) => void;
   onBack: () => void;
+  /** The form whose calc / team links are shown; none = no links (#171). */
+  form?: DetailForm | null;
 }
 
-export function SpeciesDetail({ files, species, usageName, regulation, band, minN, link, headingRef, onSwitch, onBlock, onBack }: SpeciesDetailProps) {
+export function SpeciesDetail({ files, species, usageName, regulation, band, minN, link, headingRef, onSwitch, onBlock, onBack, form }: SpeciesDetailProps) {
   const all = [files.partners, files.matchups, files.trend, files.tera];
   const loading = all.some((f) => f.status === "loading");
   const notExported = all.every((f) => f.status === "ready" && f.data === null);
@@ -264,6 +282,7 @@ export function SpeciesDetail({ files, species, usageName, regulation, band, min
         {species !== null && <a href="#usage-title" onClick={follow(onBack)}
           className={`${LINK} ml-auto flex min-h-10 items-center text-label`}>↑ Back to the table</a>}
       </div>
+      {species !== null && form && <div className="mt-2"><FormLinks form={form} /></div>}
       <p aria-live="polite" data-testid="detail-context" className={CONTEXT}>
         {notExported ? `No species detail exported for ${regulation} / ${bandName(band)}.`
           : loading && known === undefined ? "Loading…"

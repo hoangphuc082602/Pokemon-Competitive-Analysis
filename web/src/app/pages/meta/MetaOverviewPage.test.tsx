@@ -50,6 +50,14 @@ const detailView = (container: HTMLElement) => readDetail(container, { context: 
   body: "[data-testid=detail-body]", trend: "[data-testid=trend-context]", chart: "[data-testid=trend-chart]",
   note: "[data-testid=trend-note]", tera: "[data-testid=tera-context]" });
 
+/** Approved difference from v1.0 (#181, accessibility audit): the trend chart is a group of focusable month points, each
+ * an image with its label (an img's children are hidden from screen readers, and a <g> may not carry aria-label alone). */
+function withChartRoles<T>(view: T): T {
+  return JSON.parse(JSON.stringify(view), (_k, v: unknown) => typeof v !== "string" ? v
+    : v.startsWith("svg aria-label=Monthly usage share") ? v.replace(" role=img ", " role=group ")
+    : v.startsWith("g aria-label=") && v.endsWith(" tabindex=0") ? v.replace(/ tabindex=0$/, " role=img tabindex=0") : v) as T;
+}
+
 describe("same species detail as the v1.0 page", () => {
   for (const [what, search] of [["no species chosen", ""], ["every block filled", "?sp=1"], ["no matchups, tail months only, Tera types hidden", "?sp=3"],
     ["no partner pair", "?sp=2"], ["a species of the table without data", "?sp=100"], ["an unknown species", "?sp=777"],
@@ -58,7 +66,7 @@ describe("same species detail as the v1.0 page", () => {
       const { container } = page(search);
       await table();
       await detailSettled();
-      expect(detailView(container)).toEqual(v1.detail[search]);
+      expect(detailView(container)).toEqual(withChartRoles(v1.detail[search]));
     });
   }
 });
@@ -229,6 +237,22 @@ describe("species detail: opening, switching, going back", () => {
     expect(urls.at(-1)).toBe("?reg=r1&band=all&q=iron&sp=3");
     expect(scrolledTo()).toEqual(["detail"]);
     expect(document.activeElement?.id).toBe("detail-title");
+  });
+
+  it("an opened row with a known form links to the calc and to the team builder; a form-unknown row gets no guessed form (#171)", async () => {
+    await ready("?reg=r1&band=all&q=iron");
+    follow("Iron Hands");
+    const links = within(screen.getByTestId("form-links")).getAllByRole("link");
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Iron Hands as attacker in the calc ↗", "./calc.html?attacker=3"], ["Iron Hands as defender in the calc ↗", "./calc.html?defender=3"],
+      ["Add Iron Hands to your team ↗", "./team.html?add=3"]]);
+  });
+
+  it("a form-unknown row names why it has no calc or team link (#171)", async () => {
+    await ready("?reg=r1&band=all&q=arceus");
+    follow("Arceus");
+    expect(screen.queryByTestId("form-links")).toBeNull();
+    expect(screen.getByText("Arceus: form unknown, so no calc or team link (no form is guessed).")).toBeTruthy();
   });
 
   it("the switcher changes the species in place and can close the detail", async () => {

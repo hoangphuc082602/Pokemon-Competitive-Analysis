@@ -1,0 +1,1393 @@
+{
+ "pair": {
+  "analysis": {
+   "tables": [
+    [
+     [
+      "Pokémon",
+      "Speed"
+     ],
+     [
+      "1. Flutter-Mane (Focus-Sash)",
+      "205"
+     ],
+     [
+      "2. Incineroar (Sitrus-Berry)",
+      "80"
+     ]
+    ],
+    [
+     [
+      "Pokémon",
+      "Role",
+      "Atk",
+      "SpA",
+      "Def",
+      "SpD",
+      "Spe"
+     ],
+     [
+      "1. Flutter-Mane",
+      "Special sweeper",
+      "67",
+      "187",
+      "75",
+      "155",
+      "205"
+     ],
+     [
+      "2. Incineroar",
+      "Balanced",
+      "135",
+      "100",
+      "110",
+      "110",
+      "80"
+     ]
+    ],
+    [
+     [
+      "Attacking type",
+      "1. Flutter-Mane",
+      "2. Incineroar",
+      "Weak",
+      "Resist",
+      "Immune"
+     ],
+     [
+      "Bug",
+      "×¼",
+      "",
+      "0",
+      "1",
+      "0"
+     ],
+     [
+      "Dark",
+      "",
+      "×½",
+      "0",
+      "1",
+      "0"
+     ],
+     [
+      "Dragon",
+      "×0",
+      "",
+      "0",
+      "0",
+      "1"
+     ],
+     [
+      "Electric",
+      "",
+      "",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "Fairy",
+      "",
+      "",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "Fighting",
+      "×0",
+      "×2",
+      "1",
+      "0",
+      "1"
+     ],
+     [
+      "Fire",
+      "",
+      "×½",
+      "0",
+      "1",
+      "0"
+     ],
+     [
+      "Flying",
+      "",
+      "",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "Ghost",
+      "×2",
+      "×½",
+      "1",
+      "1",
+      "0"
+     ],
+     [
+      "Grass",
+      "",
+      "×½",
+      "0",
+      "1",
+      "0"
+     ],
+     [
+      "Ground",
+      "",
+      "×2",
+      "1",
+      "0",
+      "0"
+     ],
+     [
+      "Ice",
+      "",
+      "×½",
+      "0",
+      "1",
+      "0"
+     ],
+     [
+      "Normal",
+      "×0",
+      "",
+      "0",
+      "0",
+      "1"
+     ],
+     [
+      "Poison",
+      "",
+      "",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "Psychic",
+      "",
+      "×0",
+      "0",
+      "0",
+      "1"
+     ],
+     [
+      "Rock",
+      "",
+      "×2",
+      "1",
+      "0",
+      "0"
+     ],
+     [
+      "Steel",
+      "×2",
+      "×½",
+      "1",
+      "1",
+      "0"
+     ],
+     [
+      "Water",
+      "",
+      "×2",
+      "1",
+      "0",
+      "0"
+     ]
+    ]
+   ],
+   "headings": [
+    "Speed tiers",
+    "Roles",
+    "Type weaknesses and resistances",
+    "Synergy score"
+   ],
+   "items": []
+  },
+  "suggestions": {
+   "tables": [
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.312",
+      "31.2%",
+      "790 of 2,534 player-battles (n = 790)"
+     ],
+     [
+      "Lift with your members",
+      "+0.019",
+      "+0.646",
+      "with Flutter Mane: lift 1.65 (n = 549 teams)"
+     ],
+     [
+      "Meta matchup",
+      "−0.022",
+      "−0.022",
+      "vs 4 of the 19 most-used (n = 234–485 battles each), coverage 41.9% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.278",
+      "27.8%",
+      "705 of 2,534 player-battles (n = 705)"
+     ],
+     [
+      "Lift with your members",
+      "+0.016",
+      "+0.522",
+      "with Flutter Mane: lift 1.52 (n = 453 teams)"
+     ],
+     [
+      "Meta matchup",
+      "−0.006",
+      "−0.006",
+      "vs 4 of the 19 most-used (n = 229–443 battles each), coverage 42.6% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.227",
+      "22.7%",
+      "574 of 2,534 player-battles (n = 574)"
+     ],
+     [
+      "Lift with your members",
+      "+0.014",
+      "+0.477",
+      "with Flutter Mane: lift 1.48 (n = 358 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.007",
+      "+0.007",
+      "vs 4 of the 19 most-used (n = 229–348 battles each), coverage 43.6% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.157",
+      "15.7%",
+      "397 of 2,534 player-battles (n = 397)"
+     ],
+     [
+      "Lift with your members",
+      "+0.004",
+      "+0.139",
+      "with Flutter Mane: lift 1.14 (n = 191 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.031",
+      "+0.031",
+      "vs 1 of the 19 most-used (n = 208–208 battles each), coverage 14.1% of their usage; missing data: Amoonguss, Iron Hands, Urshifu, Chien-Pao, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.131",
+      "13.1%",
+      "333 of 2,534 player-battles (n = 333)"
+     ],
+     [
+      "Lift with your members",
+      "+0.011",
+      "+0.367",
+      "with Flutter Mane: lift 1.37 (n = 388 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.024",
+      "+0.024",
+      "vs 5 of the 19 most-used (n = 220–391 battles each), coverage 47.7% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.130",
+      "13.0%",
+      "329 of 2,534 player-battles (n = 329)"
+     ],
+     [
+      "Lift with your members",
+      "+0.025",
+      "+0.843",
+      "with Flutter Mane: lift 1.84 (n = 277 teams)"
+     ],
+     [
+      "Meta matchup",
+      "−0.003",
+      "−0.003",
+      "vs 1 of the 19 most-used (n = 220–220 battles each), coverage 8.8% of their usage; missing data: Flutter Mane, Amoonguss, Iron Hands, Chien-Pao, Dragonite, Arcanine, Gholdengo, Chi-Yu, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.147",
+      "14.7%",
+      "373 of 2,534 player-battles (n = 373)"
+     ],
+     [
+      "Lift with your members",
+      "+0.000",
+      "+0.000",
+      "no pair with your members on ≥ 100 teams"
+     ],
+     [
+      "Meta matchup",
+      "+0.000",
+      "no data",
+      "no opponent of the 19 most-used with ≥ 100 battles; missing data: Flutter Mane, Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.142",
+      "14.2%",
+      "361 of 2,534 player-battles (n = 361)"
+     ],
+     [
+      "Lift with your members",
+      "+0.016",
+      "+0.522",
+      "with Flutter Mane: lift 1.52 (n = 232 teams)"
+     ],
+     [
+      "Meta matchup",
+      "−0.014",
+      "−0.014",
+      "vs 1 of the 19 most-used (n = 229–229 battles each), coverage 14.0% of their usage; missing data: Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Gholdengo, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.109",
+      "10.9%",
+      "276 of 2,534 player-battles (n = 276)"
+     ],
+     [
+      "Lift with your members",
+      "+0.018",
+      "+0.601",
+      "with Flutter Mane: lift 1.60 (n = 194 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.000",
+      "no data",
+      "no opponent of the 19 most-used with ≥ 100 battles; missing data: Flutter Mane, Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.099",
+      "9.9%",
+      "251 of 2,534 player-battles (n = 251)"
+     ],
+     [
+      "Lift with your members",
+      "+0.022",
+      "+0.717",
+      "with Flutter Mane: lift 1.72 (n = 182 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.000",
+      "no data",
+      "no opponent of the 19 most-used with ≥ 100 battles; missing data: Flutter Mane, Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ]
+   ],
+   "headings": [
+    "1. Amoonguss score 0.309",
+    "Top 8 moves (share of 479 sent-out appearances)",
+    "2. Iron-Hands score 0.288",
+    "Top 8 moves (share of 520 sent-out appearances)",
+    "3. Chien-Pao score 0.248",
+    "Abilities (share of 374 sent-out appearances)",
+    "Top 8 moves (share of 374 sent-out appearances)",
+    "4. Dragonite score 0.192",
+    "Top 8 moves (share of 216 sent-out appearances)",
+    "5. Urshifu-Rapid-Strike score 0.166",
+    "Top 8 moves (share of 457 sent-out appearances)",
+    "6. Landorus-Therian score 0.152",
+    "Abilities (share of 219 sent-out appearances)",
+    "7. Gholdengo score 0.147",
+    "Top 8 moves (share of 235 sent-out appearances)",
+    "8. Chi-Yu score 0.144",
+    "Abilities (share of 219 sent-out appearances)",
+    "Top 8 moves (share of 219 sent-out appearances)",
+    "9. Tornadus-Incarnate score 0.127",
+    "Top 8 moves (share of 212 sent-out appearances)",
+    "10. Palafin-Zero score 0.121"
+   ],
+   "items": [
+    "Spore 59.1% (n = 283)",
+    "Rage Powder 47.2% (n = 226)",
+    "Pollen Puff 37.2% (n = 178)",
+    "Protect 22.5% (n = 108)",
+    "Fake Out 47.1% (n = 245)",
+    "Drain Punch 46.9% (n = 244)",
+    "Wild Charge 46.3% (n = 241)",
+    "Sword of Ruin 100.0% (n = 374)",
+    "Sucker Punch 39.3% (n = 147)",
+    "Ice Spinner 35.0% (n = 131)",
+    "Protect 35.0% (n = 131)",
+    "Extreme Speed 60.2% (n = 130)",
+    "Surging Strikes 46.2% (n = 211)",
+    "Close Combat 23.9% (n = 109)",
+    "Intimidate 94.1% (n = 206)",
+    "Make It Rain 62.1% (n = 146)",
+    "Beads of Ruin 100.0% (n = 219)",
+    "Dark Pulse 45.7% (n = 100)",
+    "Tailwind 67.9% (n = 144)",
+    "Bleakwind Storm 60.8% (n = 129)"
+   ]
+  },
+  "link": "2.254.WyJQYWlyIixbWzk4NywicHJvdG9zeW50aGVzaXMiLCJ0aW1pZCIsWzQsMCwwLDI1MiwwLDI1Ml0sWzMxLDMxLDMxLDMxLDMxLDMxXSxbNTg1LDI0N10sImZvY3VzLXNhc2giLCIiXSxbNzI3LCJpbnRpbWlkYXRlIiwiaGFyZHkiLFs0LDAsMCwwLDAsMF0sWzMxLDMxLDMxLDMxLDMxLDMxXSxbMjgyXSwic2l0cnVzLWJlcnJ5IiwiIl1dXQ",
+  "paste": "Flutter Mane @ Focus Sash\nAbility: Protosynthesis\nLevel: 50\nEVs: 4 HP / 252 SpA / 252 Spe\nTimid Nature\n- Moonblast\n- Shadow Ball\n\nIncineroar @ Sitrus Berry\nAbility: Intimidate\nLevel: 50\nEVs: 4 HP\nHardy Nature\n- Knock Off\n"
+ },
+ "full": {
+  "analysis": {
+   "tables": [
+    [
+     [
+      "Pokémon",
+      "Speed"
+     ],
+     [
+      "1. Flutter-Mane (Choice-Scarf)",
+      "307"
+     ],
+     [
+      "4. Calyrex-Shadow",
+      "187"
+     ],
+     [
+      "3. Gholdengo (Life-Orb)",
+      "104"
+     ],
+     [
+      "5. Dragonite (Leftovers)",
+      "100"
+     ],
+     [
+      "2. Incineroar (Sitrus-Berry)",
+      "80"
+     ],
+     [
+      "6. Ursaluna",
+      "70"
+     ]
+    ],
+    [
+     [
+      "Pokémon",
+      "Role",
+      "Atk",
+      "SpA",
+      "Def",
+      "SpD",
+      "Spe"
+     ],
+     [
+      "1. Flutter-Mane",
+      "Special sweeper",
+      "67",
+      "187",
+      "75",
+      "155",
+      "205"
+     ],
+     [
+      "2. Incineroar",
+      "Balanced",
+      "148",
+      "90",
+      "110",
+      "110",
+      "80"
+     ],
+     [
+      "3. Gholdengo",
+      "Balanced",
+      "72",
+      "203",
+      "115",
+      "111",
+      "104"
+     ],
+     [
+      "4. Calyrex-Shadow",
+      "Special sweeper",
+      "94",
+      "185",
+      "100",
+      "120",
+      "187"
+     ],
+     [
+      "5. Dragonite",
+      "Balanced",
+      "204",
+      "108",
+      "115",
+      "120",
+      "100"
+     ],
+     [
+      "6. Ursaluna",
+      "Balanced",
+      "192",
+      "65",
+      "125",
+      "100",
+      "70"
+     ]
+    ],
+    [
+     [
+      "Attacking type",
+      "1. Flutter-Mane",
+      "2. Incineroar",
+      "3. Gholdengo",
+      "4. Calyrex-Shadow",
+      "5. Dragonite",
+      "6. Ursaluna",
+      "Weak",
+      "Resist",
+      "Immune"
+     ],
+     [
+      "Bug",
+      "×¼",
+      "",
+      "×¼",
+      "",
+      "×½",
+      "",
+      "0",
+      "3",
+      "0"
+     ],
+     [
+      "Dark",
+      "",
+      "×½",
+      "×2",
+      "×4",
+      "",
+      "",
+      "2",
+      "1",
+      "0"
+     ],
+     [
+      "Dragon",
+      "×0",
+      "",
+      "×½",
+      "",
+      "×2",
+      "",
+      "1",
+      "1",
+      "1"
+     ],
+     [
+      "Electric",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "×0",
+      "0",
+      "0",
+      "1"
+     ],
+     [
+      "Fairy",
+      "",
+      "",
+      "×½",
+      "",
+      "×2",
+      "",
+      "1",
+      "1",
+      "0"
+     ],
+     [
+      "Fighting",
+      "×0",
+      "×2",
+      "×0",
+      "×0",
+      "×½",
+      "×2",
+      "2",
+      "1",
+      "3"
+     ],
+     [
+      "Fire",
+      "",
+      "×½",
+      "×2",
+      "",
+      "×½",
+      "",
+      "1",
+      "2",
+      "0"
+     ],
+     [
+      "Flying",
+      "",
+      "",
+      "×½",
+      "",
+      "",
+      "",
+      "0",
+      "1",
+      "0"
+     ],
+     [
+      "Ghost",
+      "×2",
+      "×½",
+      "×2",
+      "×4",
+      "",
+      "×0",
+      "3",
+      "1",
+      "1"
+     ],
+     [
+      "Grass",
+      "",
+      "×½",
+      "×½",
+      "",
+      "×¼",
+      "×2",
+      "1",
+      "3",
+      "0"
+     ],
+     [
+      "Ground",
+      "",
+      "×2",
+      "×2",
+      "",
+      "×0",
+      "",
+      "2",
+      "0",
+      "1"
+     ],
+     [
+      "Ice",
+      "",
+      "×½",
+      "×½",
+      "",
+      "×4",
+      "×2",
+      "2",
+      "2",
+      "0"
+     ],
+     [
+      "Normal",
+      "×0",
+      "",
+      "×0",
+      "×0",
+      "",
+      "",
+      "0",
+      "0",
+      "3"
+     ],
+     [
+      "Poison",
+      "",
+      "",
+      "×0",
+      "×½",
+      "",
+      "×½",
+      "0",
+      "2",
+      "1"
+     ],
+     [
+      "Psychic",
+      "",
+      "×0",
+      "×½",
+      "×½",
+      "",
+      "",
+      "0",
+      "2",
+      "1"
+     ],
+     [
+      "Rock",
+      "",
+      "×2",
+      "×½",
+      "",
+      "×2",
+      "×½",
+      "2",
+      "2",
+      "0"
+     ],
+     [
+      "Steel",
+      "×2",
+      "×½",
+      "×½",
+      "",
+      "",
+      "",
+      "1",
+      "2",
+      "0"
+     ],
+     [
+      "Water",
+      "",
+      "×2",
+      "",
+      "",
+      "×½",
+      "×2",
+      "2",
+      "1",
+      "0"
+     ]
+    ]
+   ],
+   "headings": [
+    "Speed tiers",
+    "Roles",
+    "Type weaknesses and resistances",
+    "Synergy score"
+   ],
+   "items": []
+  },
+  "suggestions": {
+   "tables": [
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.077",
+      "7.7%",
+      "195 of 2,534 player-battles (n = 195)"
+     ],
+     [
+      "Lift with your members",
+      "+0.007",
+      "+0.227",
+      "with Flutter Mane: lift 1.23 (n = 101 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.000",
+      "no data",
+      "no opponent of the 20 most-used with ≥ 100 battles; missing data: Flutter Mane, Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.312",
+      "31.2%",
+      "790 of 2,534 player-battles (n = 790)"
+     ],
+     [
+      "Lift with your members",
+      "+0.019",
+      "+0.646",
+      "with Flutter Mane: lift 1.65 (n = 549 teams)"
+     ],
+     [
+      "Meta matchup",
+      "−0.022",
+      "−0.022",
+      "vs 4 of the 19 most-used (n = 234–485 battles each), coverage 41.9% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.147",
+      "14.7%",
+      "373 of 2,534 player-battles (n = 373)"
+     ],
+     [
+      "Lift with your members",
+      "+0.000",
+      "+0.000",
+      "no pair with your members on ≥ 100 teams"
+     ],
+     [
+      "Meta matchup",
+      "+0.000",
+      "no data",
+      "no opponent of the 19 most-used with ≥ 100 battles; missing data: Flutter Mane, Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.076",
+      "7.6%",
+      "193 of 2,534 player-battles (n = 193)"
+     ],
+     [
+      "Lift with your members",
+      "+0.293",
+      "+9.762",
+      "with Ursaluna: lift 10.44 (n = 155 teams); with Flutter Mane: lift 1.33 (n = 108 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.000",
+      "no data",
+      "no opponent of the 20 most-used with ≥ 100 battles; missing data: Flutter Mane, Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.157",
+      "15.7%",
+      "397 of 2,534 player-battles (n = 397)"
+     ],
+     [
+      "Lift with your members",
+      "+0.004",
+      "+0.139",
+      "with Flutter Mane: lift 1.14 (n = 191 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.031",
+      "+0.031",
+      "vs 1 of the 19 most-used (n = 208–208 battles each), coverage 14.1% of their usage; missing data: Amoonguss, Iron Hands, Urshifu, Chien-Pao, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.076",
+      "7.6%",
+      "193 of 2,534 player-battles (n = 193)"
+     ],
+     [
+      "Lift with your members",
+      "+0.293",
+      "+9.762",
+      "with Ursaluna: lift 10.44 (n = 155 teams); with Flutter Mane: lift 1.33 (n = 108 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.000",
+      "no data",
+      "no opponent of the 20 most-used with ≥ 100 battles; missing data: Flutter Mane, Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.076",
+      "7.6%",
+      "193 of 2,534 player-battles (n = 193)"
+     ],
+     [
+      "Lift with your members",
+      "+0.293",
+      "+9.762",
+      "with Ursaluna: lift 10.44 (n = 155 teams); with Flutter Mane: lift 1.33 (n = 108 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.000",
+      "no data",
+      "no opponent of the 20 most-used with ≥ 100 battles; missing data: Flutter Mane, Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.278",
+      "27.8%",
+      "705 of 2,534 player-battles (n = 705)"
+     ],
+     [
+      "Lift with your members",
+      "+0.041",
+      "+1.381",
+      "with Dragonite: lift 1.00 (n = 111 teams); with Ursaluna: lift 1.86 (n = 101 teams); with Flutter Mane: lift 1.52 (n = 453 teams); with Gholdengo: lift 0.99 (n = 103 teams)"
+     ],
+     [
+      "Meta matchup",
+      "−0.006",
+      "−0.006",
+      "vs 4 of the 19 most-used (n = 229–443 battles each), coverage 42.6% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.312",
+      "31.2%",
+      "790 of 2,534 player-battles (n = 790)"
+     ],
+     [
+      "Lift with your members",
+      "+0.019",
+      "+0.646",
+      "with Flutter Mane: lift 1.65 (n = 549 teams)"
+     ],
+     [
+      "Meta matchup",
+      "−0.022",
+      "−0.022",
+      "vs 4 of the 19 most-used (n = 234–485 battles each), coverage 41.9% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.227",
+      "22.7%",
+      "574 of 2,534 player-battles (n = 574)"
+     ],
+     [
+      "Lift with your members",
+      "+0.029",
+      "+0.956",
+      "with Dragonite: lift 1.48 (n = 133 teams); with Flutter Mane: lift 1.48 (n = 358 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.007",
+      "+0.007",
+      "vs 4 of the 19 most-used (n = 229–348 battles each), coverage 43.6% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.131",
+      "13.1%",
+      "333 of 2,534 player-battles (n = 333)"
+     ],
+     [
+      "Lift with your members",
+      "+0.068",
+      "+2.264",
+      "with Ursaluna: lift 2.57 (n = 133 teams); with Flutter Mane: lift 1.37 (n = 388 teams); with Gholdengo: lift 1.32 (n = 131 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.024",
+      "+0.024",
+      "vs 5 of the 19 most-used (n = 220–391 battles each), coverage 47.7% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.085",
+      "8.5%",
+      "215 of 2,534 player-battles (n = 215)"
+     ],
+     [
+      "Lift with your members",
+      "+0.068",
+      "+2.264",
+      "with Ursaluna: lift 2.57 (n = 133 teams); with Flutter Mane: lift 1.37 (n = 388 teams); with Gholdengo: lift 1.32 (n = 131 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.024",
+      "+0.024",
+      "vs 5 of the 19 most-used (n = 220–391 battles each), coverage 47.7% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.142",
+      "14.2%",
+      "361 of 2,534 player-battles (n = 361)"
+     ],
+     [
+      "Lift with your members",
+      "+0.040",
+      "+1.343",
+      "with Dragonite: lift 1.82 (n = 103 teams); with Flutter Mane: lift 1.52 (n = 232 teams)"
+     ],
+     [
+      "Meta matchup",
+      "−0.014",
+      "−0.014",
+      "vs 1 of the 19 most-used (n = 229–229 battles each), coverage 14.0% of their usage; missing data: Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Gholdengo, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.130",
+      "13.0%",
+      "329 of 2,534 player-battles (n = 329)"
+     ],
+     [
+      "Lift with your members",
+      "+0.025",
+      "+0.843",
+      "with Flutter Mane: lift 1.84 (n = 277 teams)"
+     ],
+     [
+      "Meta matchup",
+      "−0.003",
+      "−0.003",
+      "vs 1 of the 19 most-used (n = 220–220 battles each), coverage 8.8% of their usage; missing data: Flutter Mane, Amoonguss, Iron Hands, Chien-Pao, Dragonite, Arcanine, Gholdengo, Chi-Yu, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.093",
+      "9.3%",
+      "236 of 2,534 player-battles (n = 236)"
+     ],
+     [
+      "Lift with your members",
+      "+0.053",
+      "+1.759",
+      "with Dragonite: lift 2.76 (n = 102 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.000",
+      "no data",
+      "no opponent of the 19 most-used with ≥ 100 battles; missing data: Flutter Mane, Amoonguss, Iron Hands, Urshifu, Chien-Pao, Dragonite, Arcanine, Gholdengo, Chi-Yu, Landorus, Tornadus, Palafin, Iron Bundle, Ting-Lu, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ],
+    [
+     [
+      "Component",
+      "Contribution",
+      "Value",
+      "Evidence"
+     ],
+     [
+      "Usage",
+      "+0.049",
+      "4.9%",
+      "124 of 2,534 player-battles (n = 124)"
+     ],
+     [
+      "Lift with your members",
+      "+0.068",
+      "+2.264",
+      "with Ursaluna: lift 2.57 (n = 133 teams); with Flutter Mane: lift 1.37 (n = 388 teams); with Gholdengo: lift 1.32 (n = 131 teams)"
+     ],
+     [
+      "Meta matchup",
+      "+0.024",
+      "+0.024",
+      "vs 5 of the 19 most-used (n = 220–391 battles each), coverage 47.7% of their usage; missing data: Dragonite, Arcanine, Gholdengo, Chi-Yu, Tornadus, Palafin, Iron Bundle, Ting-Lu, Dondozo, Torkoal, Tatsugiri, Farigiraf, Gyarados, Rillaboom — low coverage"
+     ]
+    ]
+   ],
+   "headings": [
+    "Swap Ursaluna out for Amoonguss: score +0.225 (threshold +0.050)",
+    "Out: Ursaluna, score 0.084 with the other members",
+    "In: Amoonguss, score 0.309 in the same slot",
+    "Top 8 moves (share of 479 sent-out appearances)",
+    "Swap Gholdengo out for Cresselia: score +0.222 (threshold +0.050)",
+    "Out: Gholdengo, score 0.147 with the other members",
+    "In: Cresselia, score 0.369 in the same slot",
+    "Swap Dragonite out for Cresselia: score +0.177 (threshold +0.050)",
+    "Out: Dragonite, score 0.192 with the other members",
+    "In: Cresselia, score 0.369 in the same slot",
+    "1. Cresselia score 0.369",
+    "2. Iron-Hands score 0.314",
+    "Top 8 moves (share of 520 sent-out appearances)",
+    "3. Amoonguss score 0.309",
+    "Top 8 moves (share of 479 sent-out appearances)",
+    "4. Chien-Pao score 0.262",
+    "Abilities (share of 374 sent-out appearances)",
+    "Top 8 moves (share of 374 sent-out appearances)",
+    "5. Urshifu-Rapid-Strike score 0.223",
+    "Top 8 moves (share of 457 sent-out appearances)",
+    "6. Urshifu (form unknown) score 0.177",
+    "Top 8 moves (share of 457 sent-out appearances)",
+    "7. Chi-Yu score 0.168",
+    "Abilities (share of 219 sent-out appearances)",
+    "Top 8 moves (share of 219 sent-out appearances)",
+    "8. Landorus-Therian score 0.152",
+    "Abilities (share of 219 sent-out appearances)",
+    "9. Dondozo score 0.146",
+    "Top 8 moves (share of 180 sent-out appearances)",
+    "10. Urshifu-Single-Strike score 0.141",
+    "Top 8 moves (share of 457 sent-out appearances)"
+   ],
+   "items": [
+    "Spore 59.1% (n = 283)",
+    "Rage Powder 47.2% (n = 226)",
+    "Pollen Puff 37.2% (n = 178)",
+    "Protect 22.5% (n = 108)",
+    "Fake Out 47.1% (n = 245)",
+    "Drain Punch 46.9% (n = 244)",
+    "Wild Charge 46.3% (n = 241)",
+    "Spore 59.1% (n = 283)",
+    "Rage Powder 47.2% (n = 226)",
+    "Pollen Puff 37.2% (n = 178)",
+    "Protect 22.5% (n = 108)",
+    "Sword of Ruin 100.0% (n = 374)",
+    "Sucker Punch 39.3% (n = 147)",
+    "Ice Spinner 35.0% (n = 131)",
+    "Protect 35.0% (n = 131)",
+    "Surging Strikes 46.2% (n = 211)",
+    "Close Combat 23.9% (n = 109)",
+    "Surging Strikes 46.2% (n = 211)",
+    "Close Combat 23.9% (n = 109)",
+    "Beads of Ruin 100.0% (n = 219)",
+    "Dark Pulse 45.7% (n = 100)",
+    "Intimidate 94.1% (n = 206)",
+    "Protect 60.6% (n = 109)",
+    "Surging Strikes 46.2% (n = 211)",
+    "Close Combat 23.9% (n = 109)"
+   ]
+  },
+  "link": "2.684.WyJGdWxsIixbWzk4NywicHJvdG9zeW50aGVzaXMiLCJ0aW1pZCIsWzQsMCwwLDI1MiwwLDI1Ml0sWzMxLDMxLDMxLDMxLDMxLDMxXSxbNTg1XSwiY2hvaWNlLXNjYXJmIiwiIl0sWzcyNywiaW50aW1pZGF0ZSIsImFkYW1hbnQiLFs0LDAsMCwwLDAsMF0sWzMxLDMxLDMxLDMxLDMxLDMxXSxbMjgyXSwic2l0cnVzLWJlcnJ5IiwiIl0sWzEwMDAsImdvb2QtYXMtZ29sZCIsIm1vZGVzdCIsWzQsMCwwLDI1MiwwLDBdLFszMSwzMSwzMSwzMSwzMSwzMV0sWzg3NF0sImxpZmUtb3JiIiwiIl0sWzEwMTk0LCJhcy1vbmUtc3BlY3RyaWVyIiwidGltaWQiLFs0LDAsMCwwLDAsMF0sWzMxLDMxLDMxLDMxLDMxLDMxXSxbMjQ3XSwiIiwiIl0sWzE0OSwibXVsdGlzY2FsZSIsImFkYW1hbnQiLFs0LDI1MiwwLDAsMCwwXSxbMzEsMzEsMzEsMzEsMzEsMzFdLFsyNDVdLCJsZWZ0b3ZlcnMiLCIiXSxbOTAxLCJndXRzIiwiaGFyZHkiLFs0LDI1MiwwLDAsMCwwXSxbMzEsMzEsMzEsMzEsMzEsMzFdLFs4MzhdLCIiLCIiXV1d",
+  "paste": "Flutter Mane @ Choice Scarf\nAbility: Protosynthesis\nLevel: 50\nEVs: 4 HP / 252 SpA / 252 Spe\nTimid Nature\n- Moonblast\n\nIncineroar @ Sitrus Berry\nAbility: Intimidate\nLevel: 50\nEVs: 4 HP\nAdamant Nature\n- Knock Off\n\nGholdengo @ Life Orb\nAbility: Good as Gold\nLevel: 50\nEVs: 4 HP / 252 SpA\nModest Nature\n- Make It Rain\n\nCalyrex-Shadow\nAbility: As One (Spectrier)\nLevel: 50\nEVs: 4 HP\nTimid Nature\n- Shadow Ball\n\nDragonite @ Leftovers\nAbility: Multiscale\nLevel: 50\nEVs: 4 HP / 252 Atk\nAdamant Nature\n- Extreme Speed\n\nUrsaluna\nAbility: Guts\nLevel: 50\nEVs: 4 HP / 252 Atk\nHardy Nature\n- Headlong Rush\n"
+ },
+ "shared": {
+  "analysis": {
+   "tables": [],
+   "headings": [],
+   "items": []
+  },
+  "suggestions": {
+   "tables": [],
+   "headings": [],
+   "items": []
+  },
+  "link": "2.252.WyJTdW4gY29yZSIsW1s5ODcsInByb3Rvc3ludGhlc2lzIiwidGltaWQiLFswLDAsMCwwLDAsMjUyXSxbMzEsMzEsMzEsMzEsMzEsMzFdLFs1ODUsMjQ3XSwiZm9jdXMtc2FzaCIsImZhaXJ5Il0sWzcyNywiYmxhemUiLCJoYXJkeSIsWzAsMCwwLDAsMCwwXSxbMzEsMzEsMzEsMzEsMzEsMzFdLFtdLCJzaXRydXMtYmVycnkiLCIiXV1d",
+  "paste": "Flutter Mane @ Focus Sash\nAbility: Protosynthesis\nLevel: 50\nTera Type: Fairy\nEVs: 252 Spe\nTimid Nature\n- Moonblast\n- Shadow Ball\n\nIncineroar @ Sitrus Berry\nAbility: Blaze\nLevel: 50\nHardy Nature\n"
+ },
+ "duos": {
+  "tables": [
+   [
+    [
+     "Member",
+     "Top-5 counter of",
+     "Duos",
+     "Duos with Showdown data"
+    ],
+    [
+     "Charizard",
+     "2 of 8",
+     "Pelipper + Archaludon (#3, +10.3 pp); Basculegion-Male + Sneasler (#4, +6.7 pp)",
+     "6 of 8"
+    ],
+    [
+     "Incineroar",
+     "1 of 8",
+     "Aerodactyl + Garchomp (#5, +10.2 pp)",
+     "8 of 8"
+    ]
+   ]
+  ],
+  "headings": [],
+  "items": [],
+  "notes": [
+   "Champions Reg M-A 2026, 1200–1399: the 8 most frequent opposing duos (≥ 100 player-battles each). Data snapshot 2026-10-14.",
+   "A member counts for a duo when it would rank in the top 5 of that duo's counters among the forms used in ≥ 100 teams of other species (score: win rate vs its log5 expectation × n, shrunk for small n, + 0 × type matchup; weights 35412bf4ee7f). The type matchup reads types, abilities (incl. -ate / Normalize) and damaging moves; variable-type moves keep their listed type (Tera Blast, Weather Ball…), with no weather, no terrain and no held items. Forms are matched exactly. No Showdown data against a duo (n < 100) means not observed, not a bad matchup. Associations from observed battles, not proof of a counter; on held-out weeks this ranking did worse than ranking by popularity, so read it as information.",
+   "Not in this regulation and band's duo data: Dragonite."
+  ],
+  "tips": [
+   "rank 3 of the candidates; win rate vs expected +10.3 pp, n 131, from band All players",
+   "rank 4 of the candidates; win rate vs expected +6.7 pp, n 104, from band All players",
+   "rank 5 of the candidates; win rate vs expected +10.2 pp, n 111"
+  ]
+ }
+}

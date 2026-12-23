@@ -86,7 +86,7 @@ export function TrendChart({ series, band }: { series: ChartSeries; band: string
       <div role="region" aria-label="Chart: monthly usage share" tabIndex={0}
         onScroll={() => { if (tip && shownPoint.current) place(shownPoint.current, tip.month); }}
         className="overflow-x-auto rounded-r2 border border-border bg-surface p-2">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Monthly usage share; values in the table view below"
+        <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Monthly usage share; values in the table view below"
           className="block h-auto w-full min-w-[560px]">
           {ticks.map((v) => [
             <line key={`g${v}`} x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="stroke-border stroke-1" />,
@@ -100,7 +100,7 @@ export function TrendChart({ series, band }: { series: ChartSeries; band: string
             if (!p) return null;
             const show = (e: { currentTarget: Element }) => place(e.currentTarget, month);
             return (
-              <g key={month} tabIndex={0} onPointerEnter={show} onFocus={show} onPointerLeave={hide} onBlur={hide}
+              <g key={month} role="img" tabIndex={0} onPointerEnter={show} onFocus={show} onPointerLeave={hide} onBlur={hide}
                 className="group outline-none!"
                 aria-label={[head(month), ...tipRows(series, p).map((r) => r.join(" ")), warning(month)].filter(Boolean).join("; ")}>
                 <circle cx={x(i)} cy={y(p.usage_share)} r={12} className="fill-transparent" />

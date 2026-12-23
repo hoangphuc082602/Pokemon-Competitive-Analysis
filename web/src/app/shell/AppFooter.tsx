@@ -1,6 +1,5 @@
 // Shared site footer (#128, M4): each page's v1.0 footer text, verbatim (sources, licences, disclaimer).
-// Rendered into a v1.0 page's own <footer class="wrap">, so it keeps the v1.0 footer styles (style.css); a React page
-// (Insights, #138) styles it from its entry.
+// Each page's entry (src/app/pages/<page>/main.tsx) renders it into <footer id="app-footer"> and styles it.
 import type { ReactNode } from "react";
 import type { PageId } from "./nav";
 
@@ -20,6 +19,12 @@ const SOURCES: Record<FooterPageId, ReactNode> = {
   calc: <>Game data from {pokeApi}. Python runtime: <a href="https://pyodide.org/">Pyodide</a> (MPL-2.0), loaded from the
     jsDelivr CDN on this page only.</>,
   team: <>Game data from {pokeApi}.</>,
+  speed: <>Game data from {pokeApi}. Python runtime: <a href="https://pyodide.org/">Pyodide</a> (MPL-2.0), loaded from the jsDelivr CDN
+    when you ask for the comparison.</>,
+  compare: <>Game data from {pokeApi}. Python runtime: <a href="https://pyodide.org/">Pyodide</a> (MPL-2.0), loaded from the jsDelivr CDN
+    when you ask for the comparison. Teams are read from this browser or a link, never sent anywhere.</>,
+  pokemon: <>Game data from {pokeApi}; observed figures from public {showdown} replays (snapshot date above). No usernames, replay ids or
+    individual battles are published.</>,
 };
 
 export const DISCLAIMER = "Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, " +

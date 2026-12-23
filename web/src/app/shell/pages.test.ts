@@ -1,29 +1,15 @@
-// The v1.0 page (team) carries the shell mounts (#128, M4) and no hand-written nav or footer text any more; the React
-// pages (duos #136, insights #138, meta #153, calc #163) mount the shell from their own entry.
+// Every page is a React page since #170: it mounts the shell from its own entry (duos #136, insights #138, meta #153,
+// calc #163, team #170); no v1.0 script, stylesheet or shell island is left.
 import { describe, expect, it } from "vitest";
 import calc from "../../../calc.html?raw";
 import index from "../../../index.html?raw";
 import insights from "../../../insights.html?raw";
 import team from "../../../team.html?raw";
 import duos from "../../../duos.html?raw";
+import pokemon from "../../../pokemon.html?raw";
+import speed from "../../../speed.html?raw";
+import compare from "../../../compare.html?raw";
 import { THEME_BOOT_SCRIPT } from "./theme";
-
-const PAGES = { "team.html": [team, "team"] };
-
-describe("v1.0 pages host the shell", () => {
-  for (const [file, [html, page]] of Object.entries(PAGES)) {
-    it(`${file}: header / footer mounts for "${page}", shell script before the page script, theme set before paint`, () => {
-      expect(html).toContain(`<div id="app-header" data-page="${page}"></div>`);
-      expect(html).toContain(`<footer class="wrap" id="app-footer"></footer>`);
-      expect(html).not.toContain("site-nav");
-      expect(html).not.toContain("Non-commercial fan project");   // footer text now lives in AppFooter
-      expect(html.indexOf("/src/app/shell/mount.tsx")).toBeGreaterThan(0);
-      expect(html.indexOf("/src/app/shell/mount.tsx")).toBeLessThan(html.lastIndexOf('<script type="module"'));
-      const head = html.slice(0, html.indexOf("</head>"));
-      expect(head).toContain(THEME_BOOT_SCRIPT);
-    });
-  }
-});
 
 describe("duos.html (#136)", () => {
   it("is a React page: header mount for \"duos\", its own root and entry, no footer, theme set before paint", () => {
@@ -75,5 +61,50 @@ describe("calc.html (#163)", () => {
     expect(calc).not.toContain("/src/app/shell/mount.tsx");
     expect(calc).not.toContain("Non-commercial fan project");   // footer text lives in AppFooter
     expect(calc.slice(0, calc.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
+  });
+});
+
+describe("team.html (#170)", () => {
+  it("is a React page: header, root and footer mounts for \"team\", its own entry, no v1.0 script or CSS", () => {
+    expect(team).toContain(`<div id="app-header" data-page="team"></div>`);
+    expect(team).toContain(`<div id="app-root"></div>`);
+    expect(team).toContain(`<footer id="app-footer"></footer>`);
+    expect(team).toContain(`<script type="module" src="/src/app/pages/team/main.tsx"></script>`);
+    expect(team.match(/<script type="module"/g)).toHaveLength(1);
+    expect(team).not.toContain("/src/app/shell/mount.tsx");
+    expect(team).not.toContain("team-page.ts");
+    expect(team).not.toContain("Non-commercial fan project");   // footer text lives in AppFooter
+    expect(team.slice(0, team.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
+  });
+});
+
+describe("pokemon.html (#175)", () => {
+  it("is a React page: header, root and footer mounts for \"pokemon\", its own entry", () => {
+    expect(pokemon).toContain(`<div id="app-header" data-page="pokemon"></div>`);
+    expect(pokemon).toContain(`<div id="app-root"></div>`);
+    expect(pokemon).toContain(`<footer id="app-footer"></footer>`);
+    expect(pokemon).toContain(`<script type="module" src="/src/app/pages/pokemon/main.tsx"></script>`);
+    expect(pokemon.match(/<script type="module"/g)).toHaveLength(1);
+    expect(pokemon.slice(0, pokemon.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
+  });
+});
+
+describe("speed.html (#177)", () => {
+  it("is a React page: header, root and footer mounts for \"speed\", its own entry", () => {
+    expect(speed).toContain(`<div id="app-header" data-page="speed"></div>`);
+    expect(speed).toContain(`<footer id="app-footer"></footer>`);
+    expect(speed).toContain(`<script type="module" src="/src/app/pages/speed/main.tsx"></script>`);
+    expect(speed.match(/<script type="module"/g)).toHaveLength(1);
+    expect(speed.slice(0, speed.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
+  });
+});
+
+describe("compare.html (#178)", () => {
+  it("is a React page: header, root and footer mounts for \"compare\", its own entry", () => {
+    expect(compare).toContain(`<div id="app-header" data-page="compare"></div>`);
+    expect(compare).toContain(`<footer id="app-footer"></footer>`);
+    expect(compare).toContain(`<script type="module" src="/src/app/pages/compare/main.tsx"></script>`);
+    expect(compare.match(/<script type="module"/g)).toHaveLength(1);
+    expect(compare.slice(0, compare.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
   });
 });
