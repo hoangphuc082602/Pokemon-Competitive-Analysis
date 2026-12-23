@@ -1,6 +1,6 @@
 // State of the calc page (#162), no DOM: the two sides, the regulation, and how a saved team member or a Team builder
 // link reaches a side. Same rules and messages as v1.0's calc-page.ts.
-import { buildRequest, calcScope, calculableMaster, defaultSide, displayName, hitsLabel, listedForms, parseCalcMaster, spreadError, stagesLabel,
+import { buildRequest, calcScope, calculableMaster, defaultSide, displayName, hitsLabel, listedForms, parseCalcMaster, rulesSource, spreadError, stagesLabel,
   uncalculableNote, weatherDefenseLabel, type CalcField, type CalcMaster, type CalcMove, type CalcRegulation, type CalcResult,
   type CalcScreen, type CalcTeraType, type SideInput } from "../../../calc";
 import { applyScope, initialSet, loadSet, pickedMoves, pickForm, setSide, type EditorRules, type EditorScope,
@@ -62,9 +62,8 @@ const notListed = (reg: CalcRegulation) =>
 export const MODELLED_FROM = { regulation: "Champions Reg M-A", month: "2026-05" };
 
 /** One line under the regulation: where its rules come from, or that it has none, and the data month (#214). */
-export function rulesLine({ rules_source }: CalcRegulation): string {
-  const rules = rules_source ? `Rules: ${rules_source.replace(" format data", "")}` : "Not checked: no rule data for this regulation";
-  return `${rules} · items and abilities modelled: Smogon usage, ${MODELLED_FROM.regulation}, ${MODELLED_FROM.month}`;
+export function rulesLine(regulation: CalcRegulation): string {
+  return `${rulesSource(regulation)} · items and abilities modelled: Smogon usage, ${MODELLED_FROM.regulation}, ${MODELLED_FROM.month}`;
 }
 
 /** Puts a team member on a side, checked against the selected regulation; `intro` starts the note when it was loaded. */

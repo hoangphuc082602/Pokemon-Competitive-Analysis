@@ -1,12 +1,15 @@
 // Team analysis in React (#169; v1.0 team-analysis-panel.ts, #19): speed tiers, roles, type weaknesses / resistances and
-// the synergy score, all computed by the Python engine (calc_facade.team_summary). Same tables and notes as v1.0.
+// the synergy score, all computed by the Python engine (calc_facade.team_summary). Same tables as v1.0; one line of limits
+// per table, the full notes behind the ⓘ on method.html (#213).
 import { useId, useMemo } from "react";
 import { displayName, type CalcMaster } from "../../../calc";
+import { InfoTip } from "../../../components/ui/InfoTip";
 import { ScrollTable } from "../../../components/ui/ScrollTable";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
 import { pythonErrorMessage } from "../../../engine";
 import { teamError, type Team } from "../../../team";
 import { buildTeamSummaryRequest, multiplierLabel, roleLabel, type Role, type TeamSummary } from "../../../team-analysis";
+import { methodUrl } from "../../links";
 import type { TeamEngine } from "./useTeamEngine";
 
 const note = "my-1.5 text-label text-muted";
@@ -20,6 +23,14 @@ function Table({ label, head, numericFrom = 1, children }: { label: string; head
     </ScrollTable>
   );
 }
+
+/** A table's heading with its ⓘ. */
+const Heading = ({ id, title, tip }: { id: string; title: string; tip: string }) => (
+  <div className="mt-2 flex items-center gap-x-1">
+    <h3 id={id} className="m-0 text-sub font-semibold">{title}</h3>
+    <InfoTip label={title} href={methodUrl("team-analysis")}>{tip}</InfoTip>
+  </div>
+);
 
 type Outcome = { summary: TeamSummary } | { message: string; tone: "empty" | "error" };
 
@@ -42,11 +53,10 @@ export function TeamAnalysis({ master, team, engine }: { master: CalcMaster; tea
   const roleCounts = (Object.entries(s.roles) as [Role, number][]).map(([r, n]) => `${roleLabel(r)}: ${n}`).join(" · ");
   const tone = (x: number) => (x > 1 ? "text-down" : x < 1 ? "text-up" : "");
   return (
-    <div data-testid="team-analysis" className="grid gap-4">
+    <div data-testid="team-analysis" className="grid gap-4 [&>section]:min-w-0">
       <section aria-labelledby={`${id}-speed`}>
-        <h3 id={`${id}-speed`} className="mb-1 mt-2 text-sub font-semibold">Speed tiers</h3>
-        <p className={note}>Level-50 Speed, fastest first, with Choice Scarf (×1.5) and Iron Ball (×0.5). Not included: Tailwind, Trick
-          Room, paralysis, stat stages, speed abilities.</p>
+        <Heading id={`${id}-speed`} title="Speed tiers" tip="Fastest first. Choice Scarf counts as ×1.5, Iron Ball as ×0.5." />
+        <p className={note}>Level-50 Speed with Choice Scarf and Iron Ball; no Tailwind, Trick Room, paralysis, stat stages or abilities.</p>
         <Table label="Speed tiers" head={["Pokémon", "Speed"]}>
           {s.speed_tiers.map((t) => {
             const item = team.members[t.index]?.item;
@@ -56,9 +66,9 @@ export function TeamAnalysis({ master, team, engine }: { master: CalcMaster; tea
         </Table>
       </section>
       <section aria-labelledby={`${id}-roles`}>
-        <h3 id={`${id}-roles`} className="mb-1 mt-2 text-sub font-semibold">Roles</h3>
-        <p className={note}>Engine rule on level-50 stats: Atk or SpA ≥ 170 with Spe ≥ 150 = sweeper; otherwise Def or SpD ≥ 150 = wall;
-          else balanced. A stat-based label, not how the Pokémon is used in battles.</p>
+        <Heading id={`${id}-roles`} title="Roles"
+          tip="Level-50 stats: Atk or SpA ≥ 170 with Spe ≥ 150 = sweeper; otherwise Def or SpD ≥ 150 = wall; else balanced." />
+        <p className={note}>A stat-based label, not how the Pokémon is used in battles.</p>
         <p className="my-1.5">{roleCounts}</p>
         <Table label="Roles" head={["Pokémon", "Role", "Atk", "SpA", "Def", "SpD", "Spe"]} numericFrom={2}>
           {s.members.map((m, i) => <tr key={i}><th scope="row">{`${i + 1}. ${m.name}`}</th><td>{roleLabel(m.role)}</td>
@@ -66,9 +76,9 @@ export function TeamAnalysis({ master, team, engine }: { master: CalcMaster; tea
         </Table>
       </section>
       <section aria-labelledby={`${id}-types`}>
-        <h3 id={`${id}-types`} className="mb-1 mt-2 text-sub font-semibold">Type weaknesses and resistances</h3>
-        <p className={note}>Damage multiplier of each attacking type on each member (type chart from PokéAPI plus the member's defensive
-          ability, e.g. Levitate, Flash Fire); blank = neutral. Tera, weather and attacker abilities are not included.</p>
+        <Heading id={`${id}-types`} title="Type weaknesses and resistances"
+          tip="Damage multiplier of each attacking type on each member, with its defensive ability, e.g. Levitate or Flash Fire." />
+        <p className={note}>PokéAPI type chart and defensive abilities; blank = neutral. No Tera, weather or attacker abilities.</p>
         <Table label="Type weaknesses and resistances" head={["Attacking type", ...s.members.map((m, i) => `${i + 1}. ${m.name}`), "Weak", "Resist", "Immune"]}>
           {s.type_table.map((r) => <tr key={r.type}><th scope="row">{displayName(r.type)}</th>
             {r.multipliers.map((x, i) => <td key={i} className={`${num} ${tone(x)}`}>{multiplierLabel(x)}</td>)}
@@ -77,10 +87,10 @@ export function TeamAnalysis({ master, team, engine }: { master: CalcMaster; tea
         </Table>
       </section>
       <section aria-labelledby={`${id}-synergy`}>
-        <h3 id={`${id}-synergy`} className="mb-1 mt-2 text-sub font-semibold">Synergy score</h3>
+        <Heading id={`${id}-synergy`} title="Synergy score"
+          tip="Count over the type table: (resisted + immune) − weak, one per member and attacking type." />
         <p className="my-1.5"><strong data-testid="synergy">{s.synergy_score}</strong></p>
-        <p className={note}>Count over the table above: (resisted + immune) − weak, one per member and attacking type. A simple defensive
-          tally, not a validated measure of team strength.</p>
+        <p className={note}>A simple defensive tally, not a validated measure of team strength.</p>
       </section>
     </div>
   );

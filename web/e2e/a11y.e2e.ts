@@ -31,6 +31,7 @@ const PAGES: { path: string; heading: string; then?: (page: Page) => Promise<voi
     await page.getByRole("button", { name: "Add Pokémon" }).click();
     await page.getByRole("button", { name: "Analyse and suggest" }).click();
     await expect(page.getByTestId("team-analysis")).toBeVisible({ timeout: 90_000 });
+    await page.getByRole("button", { name: "About Roles" }).click();
   } },
   { path: "speed.html", heading: "Speed Analyzer", then: async (page) => {
     await page.getByRole("button", { name: "Compare Speed" }).click();

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { MethodAnchor } from "../../links";
 
 export const TEXT = "my-2 max-w-[75ch]";
+export const B = ({ children }: { children: ReactNode }) => <strong className="text-text">{children}</strong>;
 
 /** A part of the page with its own anchor; the heading takes the focus when a link opens the page there. */
 export function Part({ id, title, children }: { id: MethodAnchor; title: string; children: ReactNode }) {

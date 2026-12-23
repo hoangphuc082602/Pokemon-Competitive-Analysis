@@ -2,9 +2,12 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import masterJson from "../../../../public/data/calc_master.json?raw";
+import duoJson from "../../../../public/data/duo_counters/gen9championsvgc2026regm-a__all.json?raw";
+import manifestJson from "../../../../public/data/manifest.json?raw";
 import { METHOD_ANCHORS } from "../../links";
 import { MODELLED_FROM } from "../calc/calc-state";
 import v1Json from "../meta/v1-meta.json";
+import v1Team from "../team/v1-team.json";
 import { MethodPage } from "./MethodPage";
 
 interface Piece { text: string; strong: string[]; sub: string[] }
@@ -30,6 +33,17 @@ const MODELLED = ["Smogon damage calculator", "−6 to +6", "Unaware", "Mold Bre
   "Fairy Aura on either side", "immune to Ground", "no type immunity", "Ground hits Flying and Levitate", "leaves 1 HP: no OHKO",
   "a critical hit ignores them"];
 const DATA = ["PokéAPI, one set for all games", "Pokémon in the Meta Overview", "Learnsets: PokéAPI, of the selected regulation's game", "Pokémon Showdown", "no rule data", "every Mega of them and every item", MODELLED_FROM.regulation, MODELLED_FROM.month, "every combination", "one use of the move", "not the sum of two uses"];
+
+// The team page's v1.0 notes, moved here (#213): every rule, limit and caveat they named.
+const TEAM_ANALYSIS = ["Level-50 Speed, fastest first", "Choice Scarf (×1.5)", "Iron Ball (×0.5)", "Tailwind, Trick Room, paralysis, stat stages, speed abilities",
+  "Atk or SpA ≥ 170 with Spe ≥ 150 = sweeper", "otherwise Def or SpD ≥ 150 = wall", "else balanced", "not how the Pokémon is used in battles",
+  "type chart from PokéAPI", "Levitate, Flash Fire", "blank = neutral", "Tera, weather and attacker abilities are not included",
+  "(resisted + immune) − weak, one per member and attacking type", "not a validated measure of team strength"];
+const SUGGESTIONS = ["completed VGC battles", "unit = player-battle", "Candidates and pairs with n < 100 are hidden",
+  "Score = usage + weighted lift + weighted meta matchup", "role / type-gap component of the evaluated hybrid is not applied here",
+  "Lift is co-occurrence, not synergy", "team-level win rate against the log5 expectation, correlational, not proof of a counter",
+  "all forms together", "counted once per player-battle", "items with n < 100 are hidden", "A move never used or an ability that never activated is not seen",
+  "Held items revealed in replays are not part of this exported common set; EV / IV spreads cannot be seen in replays."];
 
 const scrolled: string[] = [];
 beforeEach(() => {
@@ -59,6 +73,23 @@ describe("MethodPage (#212)", () => {
     const list = within(screen.getByRole("region", { name: "Damage Calculator" })).getByRole("list", { name: title });
     const text = list.textContent!.toLowerCase();
     expect(terms.filter((t) => !text.includes(t.toLowerCase()))).toEqual([]);
+  });
+
+  it.each([["team-analysis", TEAM_ANALYSIS], ["suggestions", SUGGESTIONS]])("#%s: names everything the v1.0 team page named", (id, terms) => {
+    render(<MethodPage />);
+    const text = squash(document.querySelector(`#${id}`)!.textContent);
+    expect(terms.filter((t) => !text.includes(t))).toEqual([]);
+  });
+
+  it("#team-duos: the v1.0 scope note, verbatim but for the weights that come with the data file", () => {
+    render(<MethodPage />);
+    const v1 = v1Team.duos.notes[1].replace(/\+ 0 × type matchup; weights \w+\)/, "+ a weighted type matchup)");
+    expect(squash(document.querySelector("#team-duos p")!.textContent)).toBe(v1);
+  });
+
+  it("the thresholds the team notes state are those of the exported data", () => {
+    expect((JSON.parse(manifestJson) as { min_n: number }).min_n).toBe(100);
+    expect(JSON.parse(duoJson)).toMatchObject({ top_k: 5, min_n: 100 });
   });
 
   it("opens at the section the link names, focus on its heading", () => {

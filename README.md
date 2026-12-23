@@ -28,7 +28,7 @@ The site reads a frozen data snapshot (2026-10-14: 2,547,946 completed VGC battl
 | **Duo counters** | **Team Comparison** |
 | [![Duo counters: the most frequent opposing duos and the Pokémon that did best against them](documents/img/web/duos.png)](https://hoangphuc082602.github.io/Pokemon-Competitive-Analysis/duos.html) | Two saved or shared teams side by side: speed tiers, roles, type weaknesses and synergy score ([open](https://hoangphuc082602.github.io/Pokemon-Competitive-Analysis/compare.html)). |
 
-[Method & data](https://hoangphuc082602.github.io/Pokemon-Competitive-Analysis/method.html) explains how the Meta Overview's figures are computed, lists what the damage calculator does and does not model, and names the data sources, with the PokéAPI licence and the Smogon credit; the ⓘ next to a heading links to its section.
+[Method & data](https://hoangphuc082602.github.io/Pokemon-Competitive-Analysis/method.html) explains how the Meta Overview's figures are computed, lists what the damage calculator does and does not model, explains the team builder's analysis, suggestions and duo ranking, and names the data sources, with the PokéAPI licence and the Smogon credit; the ⓘ next to a heading links to its section.
 
 Screenshots were taken from a local build of release v2.0 on 2026-12-22 (1280×800, light theme; a dark theme follows the system or the header toggle).
 

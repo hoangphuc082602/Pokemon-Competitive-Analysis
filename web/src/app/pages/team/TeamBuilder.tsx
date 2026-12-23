@@ -2,7 +2,7 @@
 // Showdown paste, and up to six members edited with the set editor the damage calc uses. The rules are in team-state.ts;
 // the page around it (#169, #170) reads `team` and calls `addForm`.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { rulesNote, type CalcForm, type CalcMaster } from "../../../calc";
+import { rulesSource, type CalcForm, type CalcMaster } from "../../../calc";
 import { PokemonEditor } from "../../../components/pokemon-editor/PokemonEditor";
 import { Button } from "../../../components/ui/Button";
 import { SelectField } from "../../../components/ui/SelectField";
@@ -109,7 +109,7 @@ export function TeamBuilder({ master, api, env, metaLink }: { master: CalcMaster
         <SelectField showLabel label="Regulation" value={state.regulation.id}
           options={master.regulations.map((r) => ({ value: r.id, label: r.label }))}
           onChange={(id) => setState((s) => pickRegulation(master, s, id))} />
-        <p className="mb-0 mt-1 text-label text-muted">{rulesNote(state.regulation)}</p>
+        <p data-testid="rules-line" className="mb-0 mt-1 text-label text-muted">{rulesSource(state.regulation)}</p>
       </div>
       <div className="my-3 grid max-w-[75ch] gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-label text-muted">Team name
