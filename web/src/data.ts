@@ -1,7 +1,7 @@
 // Typed loaders and selectors for the static data written by python/analytics/export_web.py.
 // The browser only displays already-correct rows: one regulation x one rating band at a time, never combined.
 
-export const SCHEMA_VERSION = 8;   // v8: common set info in the recommendation files (#58); v7: recommendation dataset (#56); v6: species_forms with poke_id, typing, base stats (#25); v5: band baselines for trend + tera, unrated share; v4: trend + tera (#14); v3: partners + matchups (#13); v2: one row per form (#24); v1 was species level
+export const SCHEMA_VERSION = 9;   // v9: smogon_usage dataset (#204, ADR-026); v8: common set info in the recommendation files (#58); v7: recommendation dataset (#56); v6: species_forms with poke_id, typing, base stats (#25); v5: band baselines for trend + tera, unrated share; v4: trend + tera (#14); v3: partners + matchups (#13); v2: one row per form (#24); v1 was species level
 
 export interface FileEntry {
   regulation: string;
@@ -36,7 +36,32 @@ export interface Manifest {
     trend: FileEntry[];
     tera: FileEntry[];
     recommendation: FileEntry[];   // recommend.ts (#56)
+    smogon_usage: SmogonEntry[];   // one per regulation x month (#204); another population than the datasets above
   };
+}
+
+export interface SmogonEntry { regulation: string; label: string; month: string; path: string; rows: number; bytes: number }
+
+/** An item or move of a Pokémon in Smogon usage: Showdown id, PokéAPI name (null = not known), weighted share. */
+export interface SmogonShare { id: string; name: string | null; share: number }
+
+export interface SmogonMon {
+  name: string;           // Smogon / Showdown name; a Mega is its own row
+  raw_count: number;      // ladder appearances at any rating, not only the cutoff's
+  usage: number;          // weighted share of teams
+  items: SmogonShare[];
+  moves: SmogonShare[];
+}
+
+/** smogon_usage/<regulation>__<month>.json (#204, ADR-026): never merged with Team usage, months never combined. */
+export interface SmogonUsage {
+  regulation: string;
+  label: string;
+  month: string;
+  cutoff: number;
+  battles: number;
+  min_raw_count: number;
+  rows: SmogonMon[];
 }
 
 /** A species seen on the same team as the selected one (species level, all forms together). */
@@ -217,7 +242,8 @@ export function parseManifest(json: unknown): Manifest {
   const datasets = json.datasets;
   if (!Array.isArray(json.regulations) || !Array.isArray(json.bands) || !isObject(datasets)
       || !Array.isArray(datasets.team_usage) || !Array.isArray(datasets.partners) || !Array.isArray(datasets.matchups)
-      || !Array.isArray(datasets.trend) || !Array.isArray(datasets.tera) || !Array.isArray(datasets.recommendation)) {
+      || !Array.isArray(datasets.trend) || !Array.isArray(datasets.tera) || !Array.isArray(datasets.recommendation)
+      || !Array.isArray(datasets.smogon_usage)) {
     throw new DataError("invalid", "manifest.json is missing regulations, bands or datasets");
   }
   return json as unknown as Manifest;
@@ -302,6 +328,31 @@ export async function loadTrendFile(m: Manifest, regulation: string, band: strin
 export async function loadTeraFile(m: Manifest, regulation: string, band: string, fetchJson: FetchJson,
                                    base: string): Promise<TeraFile> {
   return (await loadBandFile(m, "tera", regulation, band, fetchJson, base)) as unknown as TeraFile;
+}
+
+/** The latest exported month of each regulation, newest month first. */
+export function latestSmogonUsage(m: Manifest): SmogonEntry[] {
+  const latest = new Map<string, SmogonEntry>();
+  for (const e of m.datasets.smogon_usage) {
+    if (e.month > (latest.get(e.regulation)?.month ?? "")) latest.set(e.regulation, e);
+  }
+  return [...latest.values()].sort((a, b) => b.month.localeCompare(a.month) || a.label.localeCompare(b.label));
+}
+
+/** The Smogon usage file of exactly this regulation x month; never another month. */
+export async function loadSmogonUsage(m: Manifest, regulation: string, month: string, fetchJson: FetchJson,
+                                      base: string): Promise<SmogonUsage> {
+  const entry = m.datasets.smogon_usage.find((e) => e.regulation === regulation && e.month === month);
+  if (!entry) throw new DataError("not-found", `no Smogon usage for ${regulation} / ${month}`);
+  const data = await fetchJson(base + entry.path);
+  if (!isObject(data) || !Array.isArray(data.rows)
+      || !data.rows.every((r) => isObject(r) && Array.isArray(r.items) && Array.isArray(r.moves))) {
+    throw new DataError("invalid", `${entry.path} is not a Smogon usage file`);
+  }
+  if (data.regulation !== regulation || data.month !== month) {
+    throw new DataError("mismatch", `${entry.path} holds ${String(data.regulation)} / ${String(data.month)}`);
+  }
+  return data as unknown as SmogonUsage;
 }
 
 export function speciesEntry(file: PairFile, speciesId: number): SpeciesEntry | undefined {

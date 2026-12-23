@@ -77,7 +77,8 @@ def parse_spread(key: str, unit: str) -> dict:
     return {"nature": m.group(1).lower(), **dict(zip(STATS, values))}
 
 
-def _check(fmt: str, month: str, chaos: dict, cutoff: int) -> None:
+def check_chaos(fmt: str, month: str, chaos: dict, cutoff: int) -> None:
+    """SpreadError unless the file is of the requested format and cutoff."""
     info = chaos.get("info", {})
     if info.get("metagame") != fmt:
         raise SpreadError(f"{month}: file metagame {info.get('metagame')!r} != requested format {fmt!r}")
@@ -102,7 +103,7 @@ def spread_payload(sources: list[tuple[str, str, dict]], cutoff: int = CUTOFF, t
     weights: dict[str, dict[str, float]] = {}
     months = []
     for fmt, month, chaos in sorted(sources, key=lambda s: (s[1], s[0])):
-        _check(fmt, month, chaos, cutoff)
+        check_chaos(fmt, month, chaos, cutoff)
         months.append({"format": fmt, "month": month, "battles": int(chaos["info"].get("number of battles", 0)),
                        "url": chaos_url(fmt, month, cutoff)})
         for name, mon in chaos.get("data", {}).items():
@@ -126,14 +127,14 @@ def spread_payload(sources: list[tuple[str, str, dict]], cutoff: int = CUTOFF, t
             "species": species}
 
 
-def _download(url: str) -> bytes:
+def download(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=120) as r:
         return r.read()
 
 
 def fetch_chaos(fmt: str, month: str, cutoff: int, raw: Path,
-                opener: Callable[[str], bytes] = _download) -> dict:
+                opener: Callable[[str], bytes] = download) -> dict:
     """The chaos JSON, from raw/<month>/<fmt>-<cutoff>.json when cached, else downloaded and cached."""
     if not _MONTH.match(month):
         raise SpreadError(f"month {month!r} is not YYYY-MM")
@@ -142,7 +143,7 @@ def fetch_chaos(fmt: str, month: str, cutoff: int, raw: Path,
         url = chaos_url(fmt, month, cutoff)
         print(f"download {url}")
         body = opener(url)
-        json.loads(body)                                     # refuse to cache a body that is not JSON
+        check_chaos(fmt, month, json.loads(body), cutoff)    # refuse to cache a body that is not the file asked for
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".part")
         tmp.write_bytes(body)

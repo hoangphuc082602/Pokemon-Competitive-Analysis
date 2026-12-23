@@ -12,6 +12,7 @@ regulations.json (edit that file to add a regulation; no code change):
         rules_format      its name in Pokémon Showdown's format data (source of regulation_rules/<id>.json)
         spread_sources    Smogon format ids and months whose spreads are added up for it (ADR-020); a second ladder of
                           the same rules is listed here too (Reg G 2025 under Reg G 2024)
+        usage_format      optional: Smogon format id (ladder) whose monthly usage is published for it (#204, refresh.py)
 The file is checked when it is read: a mistake raises RegistryError instead of dropping a regulation silently.
 """
 from __future__ import annotations
@@ -48,6 +49,7 @@ class Regulation(NamedTuple):
     replay_formats: tuple[str, ...]
     rules_format: str
     spread_sources: tuple[tuple[str, tuple[str, ...]], ...]     # (Smogon format id, months)
+    usage_format: str | None = None
 
 
 class Registry(NamedTuple):
@@ -78,7 +80,8 @@ def parse_registry(data: dict) -> Registry:
         if game is None or game.name != r["game"]:
             raise RegistryError(f"{r['id']!r}: game {r['game']!r}, but its prefix is of {game.name if game else 'no Game'}")
         sources = tuple((s["format"], tuple(s["months"])) for s in r["spread_sources"])
-        for fmt in (*r["replay_formats"], *(f for f, _ in sources)):
+        usage = r.get("usage_format")
+        for fmt in (*r["replay_formats"], *(f for f, _ in sources), *([usage] if usage is not None else [])):
             if not game.owns(fmt):
                 raise RegistryError(f"{r['id']!r}: format {fmt!r} is not of {game.name}")
         for fmt, months in sources:
@@ -86,10 +89,11 @@ def parse_registry(data: dict) -> Registry:
                 raise RegistryError(f"{r['id']!r}: months of {fmt!r} are not YYYY-MM: {months}")
             _unique(f"months of {fmt}", list(months))
         regulations.append(Regulation(r["id"], r["label"], game, r["active"], tuple(r["replay_formats"]),
-                                      r["rules_format"], sources))
+                                      r["rules_format"], sources, usage))
     _unique("regulation ids", [r.id for r in regulations])
     _unique("replay formats", [f for r in regulations for f in r.replay_formats])
     _unique("Smogon formats", [f for r in regulations for f, _ in r.spread_sources])
+    _unique("Smogon usage formats", [r.usage_format for r in regulations if r.usage_format])
     if data["evaluation_headline"] not in {r.id for r in regulations}:
         raise RegistryError(f"evaluation_headline {data['evaluation_headline']!r} is not a listed regulation")
     return Registry(games, tuple(regulations), data["evaluation_headline"])

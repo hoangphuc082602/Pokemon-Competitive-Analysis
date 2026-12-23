@@ -132,7 +132,7 @@ def test_exported_files_hold_only_allow_listed_keys(exported):
 
 def test_manifest_counts_and_sizes_match_the_files(exported):
     out, manifest = exported
-    assert manifest["schema_version"] == 8 and manifest["min_n"] == 100
+    assert manifest["schema_version"] == 9 and manifest["min_n"] == 100
     on_disk = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert on_disk == manifest
     for f in manifest["datasets"]["team_usage"]:
@@ -641,7 +641,7 @@ def test_missing_tera_and_trend_tables_remove_stale_files(tmp_path):
         (out / d).mkdir(parents=True)
         (out / d / f"{REG}__all.json").write_text("{}", encoding="utf-8")
     manifest = export(_write(tmp_path), out)
-    assert manifest["datasets"]["tera"] == [] and manifest["schema_version"] == 8
+    assert manifest["datasets"]["tera"] == [] and manifest["schema_version"] == 9
     assert not any((out / d / f"{REG}__all.json").exists() for d in ("tera", "trend"))
 
 
@@ -903,3 +903,13 @@ def test_set_info_gives_items_only_when_asked():
     assert "items" not in web and web["moves"] == [{"name": "Fake Out", "n": 300, "share": 0.75}]
     duo = set_info(sets, None, REG, "all", [727], items=True)["727"]
     assert duo["items"] == [{"name": "Sitrus Berry", "n": 200, "share": 0.5}, {"name": "Safety Goggles", "n": 120, "share": 0.3}]
+
+
+def test_an_export_keeps_the_smogon_usage_files_and_lists_them(tmp_path):      # #204: written by refresh, not by the export
+    out, path = tmp_path / "web", tmp_path / "web" / "smogon_usage" / f"{REG}__2026-11.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"regulation": REG, "label": "Reg G 2024", "month": "2026-11", "rows": [{}]}), encoding="utf-8")
+    manifest = export(_write(tmp_path), out)
+    assert manifest["datasets"]["smogon_usage"] == [{"regulation": REG, "label": "Reg G 2024", "month": "2026-11",
+                                                     "path": f"smogon_usage/{REG}__2026-11.json", "rows": 1,
+                                                     "bytes": path.stat().st_size}]

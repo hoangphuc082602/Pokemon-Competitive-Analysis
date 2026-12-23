@@ -53,6 +53,7 @@ const manifest = (over: Record<string, unknown> = {}) => ({
     trend: [{ regulation: "regA", rating_band: "1500_plus", path: "trend/regA__1500_plus.json", rows: 1, bytes: 10 }],
     tera: [{ regulation: "regA", rating_band: "1500_plus", path: "tera/regA__1500_plus.json", rows: 1, bytes: 10 }],
     recommendation: [{ regulation: "regA", rating_band: "all", path: "recommendation/regA__all.json", rows: 1, bytes: 10 }],
+    smogon_usage: [],
   },
   ...over,
 });

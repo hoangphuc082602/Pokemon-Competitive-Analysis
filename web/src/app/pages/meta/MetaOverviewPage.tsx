@@ -16,10 +16,11 @@ import { fmt, pct } from "../insights/format";
 import { isBlockHash, SpeciesDetail, type DetailFiles, type Load } from "./SpeciesDetail";
 import { MethodNote } from "./MethodNote";
 import { PageHeader } from "./PageHeader";
+import { SmogonUsage } from "./SmogonUsage";
 import { bandName, CiCell, ciMark, EmptyRow, follow, GapCell, HeadRow, NUM, type Column } from "./table";
+import { message, useBandFile, type BandLoader } from "./useBandFile";
 
 const PAGE_SIZE = 15;
-const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 const COLUMNS: Column[] = [
   ["#", undefined, true],
@@ -174,8 +175,6 @@ function useForms(manifest: Manifest, fetcher: FetchJson, base: string): Map<num
   return forms;
 }
 
-type BandLoader<T> = (m: Manifest, regulation: string, band: string, fetchJson: FetchJson, base: string) => Promise<T>;
-
 /** null when the file is not exported for this band; any other failure stays an error. */
 const orNull = <T,>(load: BandLoader<T>): BandLoader<T | null> => (...args) => load(...args).catch((e: unknown) => {
   if (e instanceof DataError && e.code === "not-found") return null;
@@ -186,20 +185,6 @@ const loadPartners = orNull((m, reg, band, fetcher, base) => loadPairFile(m, "pa
 const loadMatchups = orNull((m, reg, band, fetcher, base) => loadPairFile(m, "matchups", reg, band, fetcher, base));
 const loadTrend = orNull(loadTrendFile);
 const loadTera = orNull(loadTeraFile);
-
-/** A file of exactly this regulation × band; a late answer for a view no longer shown is dropped. */
-function useBandFile<T>(load: BandLoader<T>, manifest: Manifest, regulation: string, band: string, fetcher: FetchJson, base: string): Load<T> {
-  const key = `${regulation}\u0000${band}`;
-  const [file, setFile] = useState<{ key: string; load: Load<T> } | null>(null);
-  useEffect(() => {
-    let live = true;
-    load(manifest, regulation, band, fetcher, base)
-      .then((data) => { if (live) setFile({ key, load: { status: "ready", data } }); })
-      .catch((e: unknown) => { if (live) setFile({ key, load: { status: "error", message: message(e) } }); });
-    return () => { live = false; };
-  }, [load, manifest, key, regulation, band, fetcher, base]);
-  return file?.key === key ? file.load : { status: "loading" };
-}
 
 /** The fragment the URL keeps: the host's, until the page or the visitor moves to another one. */
 function useFragment(hash: string): [string, (hash: string) => void] {
@@ -331,6 +316,7 @@ function MetaView({ manifest, fetcher, base, search, hash, replaceUrl }: {
         link={{ href: (species) => `${writeFilters({ ...shown, species })}#detail`, onSelect: (species) => openSpecies(species) }}
         onSwitch={switchSpecies} onBlock={openBlock} onBack={backToTable}
         form={formRow && { poke_id: formRow.poke_id, label: formRow.label }} />
+      <SmogonUsage manifest={manifest} fetcher={fetcher} base={base} />
     </>
   );
 }
