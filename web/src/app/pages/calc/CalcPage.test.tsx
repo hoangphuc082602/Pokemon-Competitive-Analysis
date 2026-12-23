@@ -183,6 +183,7 @@ describe("loading and errors", () => {
     expect(screen.getByText("Loading the Python engine (about 5.6 MB on the first visit, then cached)…")).toBeTruthy();
     expect(plain(bar())).toBe("See the result: Waiting for the Python engine…");
     const live = screen.getByText("Waiting for the Python engine…", { selector: "p" }).closest("[aria-live]")!;
+    await waitFor(() => expect(done).toBeTypeOf("function"));   // the engine is asked for in an effect, after the form shows
     await act(async () => done(recordedEngine().engine));
     expect(live.contains(screen.getByTestId("ko"))).toBe(true);   // the same region: the first result is announced
   });

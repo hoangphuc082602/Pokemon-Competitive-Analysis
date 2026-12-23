@@ -5,8 +5,10 @@ import { displayName, learnsetNote, MAX_EV, MAX_IV, STATS, validSpreadValue, typ
 import { Combobox } from "../ui/Combobox";
 import { SelectField } from "../ui/SelectField";
 import { TypeBadge } from "../ui/TypeBadge";
+import { Sprite } from "./Sprite";
 import { formChoices, formOf, itemChoices, moveChoices, pickForm, STAT_LABEL, type EditorRules, type EditorScope, type PokemonSet } from "./editor-state";
 
+const rowSprite = (o: { value: string }) => <Sprite pokeId={Number(o.value)} size={32} alt="" />;
 const NONE = { value: "", label: "—" };
 
 function natureLabel({ name, increased, decreased }: Nature): string {
@@ -55,7 +57,7 @@ export function PokemonEditor({ legend, master, scope, rules, set, onChange, ter
       <div className="@container">   {/* columns follow the box, not the window: the calc shows two side by side */}
       {children}
       <div className="grid grid-cols-1 gap-3 @xs:grid-cols-2">   {/* grid-cols-1 = minmax(0, 1fr): a long option never widens the page (#183) */}
-        <Combobox label="Pokémon" value={String(set.formId)} options={forms}
+        <Combobox label="Pokémon" value={String(set.formId)} options={forms} icon={rowSprite}
           onChange={(v) => onChange(pickForm(master, scope, rules, set, Number(v)))} />
         <SelectField showLabel label="Ability" value={set.ability} onChange={(ability) => edit({ ability })}
           options={form.abilities.map((a) => ({ value: a, label: displayName(a) }))} />
@@ -65,7 +67,10 @@ export function PokemonEditor({ legend, master, scope, rules, set, onChange, ter
         {teraTypes && <SelectField showLabel label="Tera type" value={set.tera} onChange={(tera) => edit({ tera })}
           options={[{ value: "", label: "— not chosen —" }, ...teraTypes.map((t) => ({ value: t, label: displayName(t) }))]} />}
       </div>
-      <p className="my-2">{form.types.map((t) => <TypeBadge key={t} type={t} />)}</p>
+      <div className="my-2 flex items-center gap-2">
+        <Sprite pokeId={form.poke_id} size={64} alt={displayName(form.form)} />
+        <p className="m-0">{form.types.map((t) => <TypeBadge key={t} type={t} />)}</p>
+      </div>
       {form.abilities_from !== null && <p className="my-2 text-label text-muted">
         {`Abilities from ${abilitiesFrom ? displayName(abilitiesFrom.form) : form.species}: this form has none in the data.`}</p>}
       {moves.length > 0 && <div className={`grid grid-cols-1 gap-3 ${optional ? "@xs:grid-cols-2" : ""}`}>

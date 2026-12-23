@@ -95,7 +95,8 @@ describe("duo panel", () => {
 
   it("asks for members when the team is empty", async () => {
     mount(() => INDEX, team());
-    fireEvent.click(await screen.findByRole("button", { name: "Check the team" }));
+    await waitFor(() => expect(values("Regulation")).toHaveLength(2));   // the button is disabled until the index is in
+    fireEvent.click(screen.getByRole("button", { name: "Check the team" }));
     expect(await screen.findByText("Add Pokémon to the team to see how they fare against these duos.")).toBeTruthy();
   });
 

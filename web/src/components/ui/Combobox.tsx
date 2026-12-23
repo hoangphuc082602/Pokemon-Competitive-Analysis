@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { SelectOption } from "./SelectField";
 
 /** "Flutter-Mane" and "flutter mane" match the same: case, spaces, hyphens and punctuation ignored. */
@@ -14,10 +14,10 @@ export function matchOptions(options: SelectOption[], text: string): SelectOptio
  * A field the visitor types into to find one option of a long list (#174, UX-07): the ARIA 1.2 combobox pattern with a
  * list popup. Arrow keys move through the matches, Enter picks, Esc closes and restores the current choice, and the
  * number of matches ("No match") is announced. Controlled: `value` is the picked option's value; the text shows its label
- * until the visitor types. `data-value` on the input carries the value (the tests read it).
+ * until the visitor types. `icon` draws a decoration before a row's label (#215). `data-value` on the input carries the value (the tests read it).
  */
-export function Combobox({ label, value, options, onChange }: {
-  label: string; value: string; options: SelectOption[]; onChange: (value: string) => void;
+export function Combobox({ label, value, options, onChange, icon }: {
+  label: string; value: string; options: SelectOption[]; onChange: (value: string) => void; icon?: (option: SelectOption) => ReactNode;
 }) {
   const id = useId();
   const listId = `${id}-list`;
@@ -55,8 +55,8 @@ export function Combobox({ label, value, options, onChange }: {
           {matches.length > 0 ? matches.map((o, i) => (
             <li key={o.value} id={optionId(i)} role="option" aria-selected={i === active} data-value={o.value}
               onMouseDown={(e) => { e.preventDefault(); commit(o); }} onMouseEnter={() => setActive(i)}
-              className={`min-h-10 cursor-pointer rounded-r2 px-2.5 py-2 text-table text-text ${i === active ? "bg-primary-soft" : ""} ${o.value === value ? "font-semibold" : ""}`}>
-              {o.label}
+              className={`${icon ? "flex items-center gap-2 " : ""}min-h-10 cursor-pointer rounded-r2 px-2.5 py-2 text-table text-text ${i === active ? "bg-primary-soft" : ""} ${o.value === value ? "font-semibold" : ""}`}>
+              {icon?.(o)}{o.label}
             </li>)) : <li role="option" aria-selected={false} aria-disabled="true" className="px-2.5 py-2 text-table text-muted">No match</li>}
         </ul>
       )}

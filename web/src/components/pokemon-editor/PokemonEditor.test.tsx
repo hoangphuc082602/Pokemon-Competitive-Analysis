@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { MASTER } from "./editor.fixtures";
@@ -37,6 +37,16 @@ describe("PokemonEditor", () => {
     expect((box.getByLabelText("EVs SpA") as HTMLInputElement).value).toBe("0");
     expect((box.getByLabelText("IVs Spe") as HTMLInputElement).value).toBe("31");
     expect(box.queryByLabelText("Tera type")).toBeNull();
+  });
+
+  it("shows the picked form's sprite, named, and one per picker row without repeating the name (#215)", () => {
+    editor({ moveSlots: 1, preferred: "charizard" });
+    expect(screen.getByRole("img", { name: "Charizard" }).getAttribute("src")).toMatch(/\/6\.png$/);
+    pick("Pokémon", "727");
+    expect(screen.getByRole("img", { name: "Incineroar" }).getAttribute("src")).toMatch(/\/727\.png$/);
+    fireEvent.click(screen.getByLabelText("Pokémon"));
+    const row = screen.getByRole("option", { name: "Incineroar" });
+    expect(row.querySelector("img")!.getAttribute("src")).toMatch(/\/727\.png$/);
   });
 
   it("edits every field of the set", () => {
