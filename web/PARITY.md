@@ -28,6 +28,7 @@ that compares the new page with readings or engine answers frozen from v1.0 befo
 | Team builder: analysis (speed tiers, roles, type table, synergy) | passed | `TeamEngine.test.tsx` (parity `v1-team.json` on real engine answers) |
 | Team builder: suggestions and swaps | passed | `TeamEngine.test.tsx`, `Suggestions.test.tsx` (parity `v1-team.json`) |
 | Team builder: meta duos panel | passed | `DuoPanel.test.tsx` (parity `v1-team.json`) |
+| Team builder: explanatory notes | difference | One scope line and one caveat per block; the notes moved to `method.html` (`#team-analysis`, `#suggestions`, `#team-duos`), reached through ⓘ (#213, owner decision); `MethodPage.test.tsx` checks the v1.0 texts |
 | Team builder: one engine load for analysis and suggestions | difference | One "Analyse and suggest" button (UX-06, #169) |
 | Footers (sources, licences, Pyodide) | passed | `AppFooter.test.tsx` (v1.0 text word for word) |
 | Light pages never load Pyodide | passed | `check:bundle`; e2e `pages.e2e.ts` (no Pyodide request) |

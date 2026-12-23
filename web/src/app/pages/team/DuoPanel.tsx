@@ -1,17 +1,20 @@
 // "Against the meta duos" on the team page in React (#170; v1.0 duo-panel.ts, #69): which saved members did best against
 // the most frequent opposing on-field duos of a regulation and band. Reads the pre-computed duo counter files
 // (python.analytics.export_duo_counters); no Pyodide. A member counts for a duo when it would be one of the top-k counters
-// of that duo among the band's candidates of other species (duo-counters.ts memberRank). Same table and notes as v1.0.
+// of that duo among the band's candidates of other species (duo-counters.ts memberRank). Same table as v1.0;
+// the scope note is on method.html (#213).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { displayName, type CalcMaster } from "../../../calc";
 import { Button } from "../../../components/ui/Button";
+import { CaveatStrip } from "../../../components/ui/CaveatStrip";
+import { InfoTip } from "../../../components/ui/InfoTip";
 import { ScrollTable } from "../../../components/ui/ScrollTable";
 import { SelectField } from "../../../components/ui/SelectField";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
-import { BAND_LABEL, regulationLabel, type FetchJson, type Manifest } from "../../../data";
-import { duoLabel, duoTeam, loadDuoCounters, loadDuoIndex, teamCoverage, TYPE_MATCHUP_SCOPE, type DuoCounterFile,
-  type DuoIndex } from "../../../duo-counters";
+import { BAND_LABEL, populationName, regulationLabel, type FetchJson, type Manifest } from "../../../data";
+import { duoLabel, duoTeam, loadDuoCounters, loadDuoIndex, teamCoverage, type DuoCounterFile, type DuoIndex } from "../../../duo-counters";
 import type { Team } from "../../../team";
+import { methodUrl } from "../../links";
 
 const pp = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(100 * v).toFixed(1)} pp`;
 const fmt = new Intl.NumberFormat("en");
@@ -35,14 +38,6 @@ export function duoCoverage(file: DuoCounterFile, master: CalcMaster, team: Team
   return { rows, unseen: unseen.map(displayName) };
 }
 
-export const scopeNote = (file: DuoCounterFile) =>
-  `A member counts for a duo when it would rank in the top ${file.top_k} of that duo's counters among the forms used ` +
-  `in ≥ ${file.min_n} teams of other species (score: win rate vs its log5 expectation × n, shrunk for small n, ` +
-  `+ ${file.weights.type ?? "?"} × type matchup; weights ${file.weights_version}). ${TYPE_MATCHUP_SCOPE} ` +
-  `Forms are matched exactly. No Showdown data against a duo (n < ${file.min_n}) ` +
-  "means not observed, not a bad matchup. Associations from observed battles, not proof of a counter; on held-out " +
-  "weeks this ranking did worse than ranking by popularity, so read it as information.";
-
 function Coverage({ file, master, team }: { file: DuoCounterFile; master: CalcMaster; team: Team }) {
   const { rows, unseen } = useMemo(() => duoCoverage(file, master, team), [file, master, team]);
   if (team.members.length === 0) return <p className={note}>Add Pokémon to the team to see how they fare against these duos.</p>;
@@ -55,7 +50,13 @@ function Coverage({ file, master, team }: { file: DuoCounterFile; master: CalcMa
           <td>{r.top.length ? r.top.map((t, j) => <span key={j} title={t.title}>{`${j ? "; " : ""}${t.text}`}</span>) : <span className="text-muted">—</span>}</td>
           <td>{of(r.withData)}</td></tr>))}</tbody>
     </ScrollTable>
-    <p className={note}>{scopeNote(file)}</p>
+    <div className="my-1.5 flex items-center gap-x-1">
+      <CaveatStrip testId="duos-caveat" className="my-0">Associations, not proof of a counter; on held-out weeks this ranking did worse than popularity.</CaveatStrip>
+      <InfoTip label="Duo counter ranking" href={methodUrl("team-duos")}>
+        {`Score: win rate vs its log5 expectation × n, shrunk for small n, + ${file.weights.type ?? "?"} × type matchup; weights ${file.weights_version}. ` +
+          "No Showdown data means not observed, not a bad matchup."}
+      </InfoTip>
+    </div>
     {unseen.length > 0 && <p className={note}>{`Not in this regulation and band's duo data: ${unseen.join(", ")}.`}</p>}
   </>;
 }
@@ -107,8 +108,8 @@ export function DuoPanel({ manifest, master, fetchJson, base, team }: {
   const status = index.status === "loading" || !checked
     ? "Which of your members did best against the most frequent opposing on-field duos of a regulation and rating band."
     : file?.status === "error" ? file.message
-    : shown ? `${regulationLabel(manifest, reg)}, ${BAND_LABEL[band] ?? band}: the ${shown.duos.length} most frequent opposing duos ` +
-      `(≥ ${shown.min_n} player-battles each). Data snapshot ${manifest.snapshot_date}.`
+    : shown ? `${regulationLabel(manifest, reg)}, ${BAND_LABEL[band] ?? band} · ${shown.duos.length} most frequent opposing duos, ` +
+      `n ≥ ${shown.min_n} player-battles each · ${populationName(manifest)} · Showdown replays, snapshot ${manifest.snapshot_date}`
     : "Loading the duo data…";
 
   if (index.status === "error") {

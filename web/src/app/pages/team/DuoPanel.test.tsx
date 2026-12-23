@@ -11,7 +11,7 @@ import type { Team } from "../../../team";
 import duoFile from "./v1-duos.fixture.json";
 import duoIndex from "../../../../public/data/duo_counters/index.json";
 import raw from "../calc/calc-master.fixture.json";
-import { DuoPanel, duoCoverage, scopeNote } from "./DuoPanel";
+import { DuoPanel, duoCoverage } from "./DuoPanel";
 import { DUO } from "./teams.fixtures";
 import { parseTeamMaster } from "./TeamPage";
 import v1 from "./v1-team.json";
@@ -43,8 +43,6 @@ describe("duo coverage", () => {
     expect(rows[0].top[0].text).toContain("Aa + Bb (#2");            // Urshifu, another species, ranks ahead of it
     expect(rows[0].top.map((t) => t.text).join()).not.toContain("Aa + Cc");   // 6th on duo 2
     expect(unseen).toEqual(["Gholdengo"]);
-    expect(scopeNote(FILE)).toContain("+ 0 × type matchup");         // the score's type term and its scope (#104)
-    expect(scopeNote(FILE)).toContain("no held items");
   });
 });
 
@@ -61,7 +59,7 @@ function mount(index: () => DuoIndex = () => INDEX, members = team(727)) {
     const f = INDEX.files.find((x) => x.path === u)!;
     return { ...FILE, regulation: f.regulation, rating_band: f.rating_band };
   };
-  render(<DuoPanel manifest={{ snapshot_date: "d", regulations: [] } as unknown as Manifest} master={MASTER} base="" fetchJson={fetchJson} team={members} />);
+  render(<DuoPanel manifest={{ snapshot_date: "d", population: "completed VGC battles; x", regulations: [] } as unknown as Manifest} master={MASTER} base="" fetchJson={fetchJson} team={members} />);
   return { urls };
 }
 const values = (label: string) => [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((o) => o.value);
@@ -101,9 +99,9 @@ describe("duo panel", () => {
     expect(await screen.findByText("Add Pokémon to the team to see how they fare against these duos.")).toBeTruthy();
   });
 
-  it("shows the same duos, counters, n and scope note as v1.0 on a real duo file", async () => {
+  it("shows the same duos, counters and n as v1.0 on a real duo file; one scope line, one caveat, the score in the ⓘ", async () => {
     const master = parseTeamMaster(structuredClone(raw));
-    const manifest = { ...manifestFixture([{ id: DUO.regulation, label: "Champions Reg M-A 2026" }]), snapshot_date: "2026-10-14" } as unknown as Manifest;
+    const manifest = { ...manifestFixture([{ id: DUO.regulation, label: "Champions Reg M-A 2026" }]), snapshot_date: "2026-10-14", population: "completed VGC battles; unit = player-battle" } as unknown as Manifest;
     const fetchJson = async (u: string): Promise<unknown> => structuredClone(u.endsWith("index.json") ? duoIndex
       : u === `duo_counters/${DUO.regulation}__${DUO.band}.json` ? duoFile : Promise.reject(new Error(`${u}: not in this test`)));
     render(<DuoPanel manifest={manifest} master={master} base="" fetchJson={fetchJson} team={DUO.team} />);
@@ -113,7 +111,13 @@ describe("duo panel", () => {
     const table = await screen.findByRole("table");
     const text = (e: Element) => (e.textContent ?? "").replace(/\s+/g, " ").trim();
     expect([[...table.querySelectorAll("tr")].map((r) => [...r.children].map(text))]).toEqual(v1.duos.tables);
-    expect([...screen.getByTestId("duos").querySelectorAll("p")].map(text)).toEqual(v1.duos.notes);
+    expect([...screen.getByTestId("duos").querySelectorAll("p")].map(text)).toEqual([
+      "Champions Reg M-A 2026, 1200–1399 · 8 most frequent opposing duos, n ≥ 100 player-battles each · completed VGC battles · Showdown replays, snapshot 2026-10-14",
+      "Associations, not proof of a counter; on held-out weeks this ranking did worse than popularity.",
+      v1.duos.notes[2],   // the members without data; notes[1], the scope note, is on method.html (MethodPage.test.tsx)
+    ]);
+    const tip = screen.getByRole("button", { name: "About Duo counter ranking" });
+    expect(document.getElementById(tip.getAttribute("aria-describedby")!)!.textContent).toContain("+ 0 × type matchup; weights 35412bf4ee7f.");
     expect([...table.querySelectorAll("td span[title]")].map((s) => s.getAttribute("title"))).toEqual(v1.duos.tips);
   });
 });

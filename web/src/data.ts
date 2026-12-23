@@ -456,6 +456,9 @@ export function regulationLabel(m: Manifest, id: string): string {
   return m.regulations.find((r) => r.id === id)?.label || id;
 }
 
+/** The population in a few words ("completed VGC battles"): the first part of the manifest's text, without unit and row rules. */
+export const populationName = (m: Manifest): string => m.population.split(";")[0].trim();
+
 /** BR-11 notice for a rating band: the share of player-battles without a rating, left out of every rating band;
  *  null on 'all' / 'unknown' or when the share was not reported. */
 export function unratedNote(m: Manifest, regulation: string, band: string): { share: number; regulation: string } | null {

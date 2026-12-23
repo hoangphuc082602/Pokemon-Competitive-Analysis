@@ -5,7 +5,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CalcForm } from "../../../calc";
 import type { Manifest } from "../../../data";
-import type { RecommendRequest, SwapRequest, SwapResult } from "../../../recommend";
+import { weightsNote, type RecommendRequest, type SwapRequest, type SwapResult } from "../../../recommend";
 import { cand, FILE, MASTER, stats } from "../../../recommend.fixtures";
 import { memberFromSide } from "../../../team";
 import { defaultSide } from "../../../calc";
@@ -14,7 +14,6 @@ import { Suggestions } from "./Suggestions";
 import type { TeamEngine } from "./useTeamEngine";
 
 afterEach(cleanup);
-const SET_NOTE = "Held items revealed in replays are not part of this exported common set; EV / IV spreads cannot be seen in replays.";
 const MANIFEST = {
   snapshot_date: "2026-11-20", population: "completed VGC battles; unit = player-battle", min_n: 100,
   regulations: [{ id: "regNew", label: "Reg New" }],
@@ -49,6 +48,8 @@ async function mount(engine: TeamEngine | null, team = EMPTY) {
   render(<Harness engine={engine} start={team} />);
   if (engine) await screen.findByTestId("suggestions-context");
 }
+/** The regulation and band picked, as the pickers name them. */
+const scope = () => ["Regulation", "Rating band"].map((l) => (screen.getByLabelText(l) as HTMLSelectElement).selectedOptions[0].textContent).join(", ");
 const candidates = () => screen.queryAllByRole("listitem").filter((li) => li.parentElement?.getAttribute("aria-label") === "Candidates");
 const rows = (el: HTMLElement) => [...el.querySelectorAll("tbody tr")].map((tr) => [...tr.children].map((c) => c.textContent));
 
@@ -71,10 +72,11 @@ describe("suggestions", () => {
     expect(r[0]).toEqual(["Usage", "+0.300", "30.0%", "300 of 1,000 player-battles (n = 300)"]);
     expect(r[1]).toEqual(["Lift with your members", "+0.085", "+0.850", "with Urshifu: lift 1.85 (n = 150 teams)"]);
     expect(r[2][3]).toBe("vs 1 of the 2 most-used (n = 200–200 battles each), coverage 40.0% of their usage; missing data: Calyrex — low coverage");
-    const context = screen.getByTestId("suggestions-context").textContent;
-    expect(context).toContain("snapshot 2026-11-20");
-    expect(context).toContain("population: completed VGC battles; unit = player-battle");
-    expect(context).toContain("n < 100 are hidden");
+    expect(screen.getByTestId("suggestions-context").textContent).toBe(
+      `${scope()} · 1,000 player-battles · completed VGC battles · n ≥ 100 · Showdown replays, snapshot 2026-11-20`);
+    expect(screen.getByTestId("suggestions-caveat").textContent).toMatch(/^Lift is co-occurrence, not synergy; .* not proof of a counter\.$/);
+    const tip = screen.getByRole("button", { name: "About Suggestion scores" });
+    expect(document.getElementById(tip.getAttribute("aria-describedby")!)!.textContent).toContain(`(${weightsNote(FILE)})`);
   });
 
   it("hides candidates with n < 100, and lift and matchup pairs with n < 100", async () => {
@@ -90,7 +92,7 @@ describe("suggestions", () => {
     expect(screen.getByTestId("suggestions").textContent).not.toContain("n = 99");
   });
 
-  it("shows a suggestion's common set with n as observed usage, and why held items and EV / IV are not shown", async () => {
+  it("shows a suggestion's common set with n as observed usage, with its regulation and band", async () => {
     await mount(fakeEngine().engine);
     const set = (await waitFor(() => candidates()[0])).querySelector("details")!;
     expect(set.querySelector("summary")!.textContent).toBe("Common set: observed usage, not a recommendation");
@@ -100,16 +102,14 @@ describe("suggestions", () => {
     expect(list("Abilities (share of 400 sent-out appearances)")).toEqual(["Intimidate 95.0% (n = 380)"]);
     const moves = list("Top 8 moves (share of 400 sent-out appearances)");
     expect([moves.length, moves[0]]).toEqual([8, "Move 0 97.5% (n = 390)"]);
-    expect(set.textContent).toContain(SET_NOTE);
-    expect(set.textContent).toContain(`revealed in ${FILE.regulation}, band `);
+    expect(set.querySelector("p")!.textContent).toBe(`Revealed by players of Incineroar (all forms) · ${scope()} · once per player-battle · n ≥ 100`);
     expect(screen.getByTestId("suggestions").textContent).not.toMatch(/recommended set/i);
   });
 
-  it("says when a suggestion has no common set with n ≥ 100, and still says why items / EV-IV are not shown", async () => {
+  it("says when a suggestion has no common set with n ≥ 100", async () => {
     await mount(fakeEngine([cand(892, 10191, 150)]).engine);
     const set = (await waitFor(() => candidates()[0])).querySelector("details")!;
     expect(set.textContent).toContain("No Tera type, ability or move with n ≥ 100 in this regulation and band.");
-    expect(set.textContent).toContain(SET_NOTE);
   });
 
   it("adds a suggestion to the team in one click and re-ranks without it", async () => {

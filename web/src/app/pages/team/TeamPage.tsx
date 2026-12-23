@@ -42,11 +42,7 @@ export function TeamPage(props: TeamPageProps) {
   return (
     <main className="mx-auto max-w-content px-4 pb-6 pt-8">
       <h1 className="mb-3 mt-0 text-title-sm font-bold md:text-title">Team Builder</h1>
-      <p className="my-1.5 max-w-[70ch]">
-        Up to six Pokémon with their sets, saved in this browser (no account, no server) and shared as a link that holds the
-        whole team. Open any member in the <a className="text-primary" href={props.calcUrl}>damage calculator</a>. Item clause:
-        no two Pokémon may hold the same item.
-      </p>
+      <p className="my-1.5">Up to six Pokémon, saved in this browser and shared as a link.</p>
       {data.status === "loading" && <StatusBlock kind="loading">Loading the game data…</StatusBlock>}
       {data.status === "error" && <StatusBlock kind="error">Could not load the game data ({data.message}). Reload the page to retry.</StatusBlock>}
       {data.status === "ready" && <Builder master={data.value} {...props} />}
@@ -108,11 +104,9 @@ function EngineControl({ load, start }: { load: EngineLoad; start: () => void })
       {(load.status === "idle" || load.status === "error") &&
         <Button variant="primary" onClick={start}>{load.status === "error" ? "Try again" : "Analyse and suggest"}</Button>}
       <p role="status" aria-live="polite" className="m-0 text-label text-muted">
-        {load.status === "idle" && "Runs the project's Python engine in the browser (Pyodide, about 5.6 MB on the first use, then cached); " +
-          "the team analysis and the suggestions share it."}
+        {load.status === "idle" && "Python engine in your browser, about 5.6 MB on the first use, then cached."}
         {load.status === "loading" && "Loading the Python engine…"}
-        {load.status === "ready" && `Python engine ready (loaded in ${load.engine.seconds.toFixed(1)} s). ` +
-          "The analysis and the suggestions follow every change to the team."}
+        {load.status === "ready" && `Python engine ready (loaded in ${load.engine.seconds.toFixed(1)} s).`}
         {load.status === "error" && `The Python engine could not be loaded (${load.message}). Press the button to retry.`}
       </p>
     </div>

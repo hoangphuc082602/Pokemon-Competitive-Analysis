@@ -1,9 +1,10 @@
 // Method & data (#212, #128 M9): how the figures of the site are computed, and where the data comes from. Text only: it
 // reads no data file and never loads the engine. The ⓘ tips (InfoTip) link to its anchors (links.ts METHOD_ANCHORS).
-import { useEffect, type ReactNode } from "react";
+import { useEffect } from "react";
 import { ScrollTable } from "../../../components/ui/ScrollTable";
 import { DamageCalcMethod } from "./DamageCalcMethod";
-import { Part, Source, TEXT, Topic } from "./sections";
+import { B, Part, Source, TEXT, Topic } from "./sections";
+import { TeamMethod } from "./TeamMethod";
 
 const SHOWDOWN_REPO = "https://github.com/smogon/pokemon-showdown";
 
@@ -21,7 +22,6 @@ const RULES: [regulation: string, format: string, commit: string][] = [
   ["Reg D 2023", "[Gen 9] VGC 2023 Reg D", "81c39fb3facd"],
 ];
 
-const B = ({ children }: { children: ReactNode }) => <strong className="text-text">{children}</strong>;
 const PA = <>p<sub>A</sub></>;
 const PB = <>p<sub>B</sub></>;
 
@@ -145,6 +145,7 @@ export function MethodPage({ hash = "" }: { /** The location's fragment: the sec
         </Topic>
       </section>
       <DamageCalcMethod />
+      <TeamMethod />
       <DataSources />
     </main>
   );

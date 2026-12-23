@@ -15,7 +15,7 @@ import {
   moveLabel,
   parseCalcMaster,
   calcScope,
-  rulesNote,
+  rulesSource,
   withoutMegaForms,
   spreadError,
   type CalcMaster,
@@ -94,12 +94,10 @@ describe("rules of a regulation (#131, #147)", () => {
     expect(calcScope({ ...reg, allowed_forms: null })).toEqual([6, 10034]);
   });
   it("names the source of the rules", () => {
-    expect(rulesNote(MASTER.regulations[0])).toBe(
-      "Lists only the Pokémon, the 1 Mega forms and the items this regulation allows (Pokémon Showdown format data).");
+    expect(rulesSource(MASTER.regulations[0])).toBe("Rules: Pokémon Showdown");
   });
   it("says nothing is checked without rule data", () => {
-    expect(rulesNote(unchecked)).toBe("Not checked: no rule data for this regulation. Listed: the Pokémon seen in its team " +
-      "usage, every Mega of them and every item.");
+    expect(rulesSource(unchecked)).toBe("Not checked: no rule data for this regulation");
   });
 });
 

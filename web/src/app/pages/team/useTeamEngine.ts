@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Engine } from "../../../engine";
 
 /** What the team page uses of the engine; tests pass a recorded one. */
-export type TeamEngine = Pick<Engine, "teamSummary" | "loadRecommendation" | "recommend" | "suggestSwaps" | "seconds" | "bytes">;
+export type TeamEngine = Pick<Engine, "teamSummary" | "loadRecommendation" | "recommend" | "suggestSwaps" | "seconds">;
 
 export type EngineLoad = { status: "idle" } | { status: "loading" } | { status: "error"; message: string } | { status: "ready"; engine: TeamEngine };
 

@@ -27,8 +27,8 @@ export const metaDetailUrl = (regulation: string, band: string, speciesId: numbe
 /** The blocks of the Meta Overview with an ⓘ, each a section of method.html. */
 export const META_ANCHORS = ["usage", "partners", "matchups", "trend", "tera", "smogon-usage"] as const;
 export type MetaAnchor = (typeof META_ANCHORS)[number];
-/** Every section of method.html a link can open: the Meta Overview's, the damage calc's and the data sources. */
-export const METHOD_ANCHORS = [...META_ANCHORS, "damage-calc", "data-sources"] as const;
+/** Every section of method.html a link can open: the Meta Overview's, the damage calc's, the team builder's and the data sources. */
+export const METHOD_ANCHORS = [...META_ANCHORS, "damage-calc", "team-analysis", "suggestions", "team-duos", "data-sources"] as const;
 export type MethodAnchor = (typeof METHOD_ANCHORS)[number];
 export const methodUrl = (anchor: MethodAnchor) => `./method.html#${anchor}`;
 

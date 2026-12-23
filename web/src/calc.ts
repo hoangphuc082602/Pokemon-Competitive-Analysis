@@ -168,14 +168,10 @@ export function calcScope(reg: CalcRegulation): number[] {
   return [...listedForms(reg), ...reg.mega_forms];
 }
 
-/** What a page says about a regulation's Pokémon, item and Mega lists (#131, #147): where its rules come from, or that
- * they are not checked. */
-export function rulesNote(reg: CalcRegulation): string {
-  const megas = reg.mega_forms.length;
-  if (reg.rules_source) {
-    return `Lists only the Pokémon${megas ? `, the ${megas} Mega forms` : ""} and the items this regulation allows (${reg.rules_source}).`;
-  }
-  return `Not checked: no rule data for this regulation. Listed: the Pokémon seen in its team usage${megas ? ", every Mega of them" : ""} and every item.`;
+/** Where a regulation's Pokémon, item and Mega lists come from (#131, #147), or that they are not checked: the start of the
+ * line under the regulation picker (#213, #214). */
+export function rulesSource({ rules_source }: CalcRegulation): string {
+  return rules_source ? `Rules: ${rules_source.replace(" format data", "")}` : "Not checked: no rule data for this regulation";
 }
 
 /** The master data without the Mega forms (#97), also out of every regulation's lists: a team holds the base form

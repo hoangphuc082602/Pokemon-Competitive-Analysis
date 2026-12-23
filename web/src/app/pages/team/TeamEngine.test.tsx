@@ -66,7 +66,7 @@ describe("one engine load for the analysis and the suggestions", () => {
     page(TEAMS.pair, load);
     await screen.findByRole("region", { name: "Team" });
     expect(load).not.toHaveBeenCalled();
-    expect(screen.getByText(/^Runs the project's Python engine in the browser/)).toBeTruthy();
+    expect(screen.getByText(/^Python engine in your browser/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Analyse and suggest" }));
     expect(await screen.findByText("The Python engine could not be loaded (offline). Press the button to retry.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -88,6 +88,10 @@ describe("one engine load for the analysis and the suggestions", () => {
       const suggestions = await screen.findByTestId("suggestions");
       await within(suggestions).findAllByRole("button", { name: /^Add to team: / });
       expect(reading(analysis)).toEqual(v1.analysis);
+      for (const section of within(analysis).getAllByRole("region").filter((r) => r.querySelector("h3"))) {   // #213: one line of limits, the rest behind the ⓘ
+        expect(section.querySelectorAll("p.text-muted")).toHaveLength(1);
+        expect(within(section).getByRole("button", { name: `About ${section.querySelector("h3")!.textContent}` })).toBeTruthy();
+      }
       expect(reading(suggestions)).toEqual(v1.suggestions);
       if (name === "full") expect(within(suggestions).getAllByText(/^Swap .* out for /)).toHaveLength(3);
     });
