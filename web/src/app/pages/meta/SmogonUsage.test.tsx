@@ -57,6 +57,17 @@ describe("Smogon usage section", () => {
     expect(await screen.findByRole("region", { name: "Team usage table" })).toBeTruthy();
   });
 
+  it("shows the latest month that has a Pokémon: a format can fade out in a month with none (Reg G 2024, 2026-11)", async () => {
+    const faded = { regulation: "s1", label: "Smogon Reg", month: "2026-12", path: "smogon_usage/s1__2026-12.json", rows: 0, bytes: 1 };
+    const only = { ...faded, regulation: "s3", label: "Never Played Reg", path: "smogon_usage/s3__2026-12.json" };
+    const { datasets } = SMOGON_MANIFEST;
+    page({ manifest: { ...SMOGON_MANIFEST, datasets: { ...datasets, smogon_usage: [...datasets.smogon_usage, faded, only] } } });
+    await rows();
+    const s = await section();
+    expect(s.getByTestId("smogon-source").textContent).toContain("2026-11");
+    expect(s.queryByRole("option", { name: "Never Played Reg" })).toBeNull();
+  });
+
   it("without any exported month it is empty and has no regulation to pick", async () => {
     page({ manifest: { ...SMOGON_MANIFEST, datasets: { ...SMOGON_MANIFEST.datasets, smogon_usage: [] } } });
     const s = await section();

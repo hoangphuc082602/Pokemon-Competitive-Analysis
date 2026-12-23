@@ -12,7 +12,8 @@ regulations.json (edit that file to add a regulation; no code change):
         rules_format      its name in Pokémon Showdown's format data (source of regulation_rules/<id>.json)
         spread_sources    Smogon format ids and months whose spreads are added up for it (ADR-020); a second ladder of
                           the same rules is listed here too (Reg G 2025 under Reg G 2024)
-        usage_format      optional: Smogon format id (ladder) whose monthly usage is published for it (#204, refresh.py)
+        usage_format      optional: Smogon format id (ladder) whose monthly usage is published for it (#204, #208,
+                          refresh.py); Smogon's name can differ (Reg D 2023 = ...regulationd)
 The file is checked when it is read: a mistake raises RegistryError instead of dropping a regulation silently.
 """
 from __future__ import annotations

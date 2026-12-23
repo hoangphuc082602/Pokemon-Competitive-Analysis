@@ -330,11 +330,12 @@ export async function loadTeraFile(m: Manifest, regulation: string, band: string
   return (await loadBandFile(m, "tera", regulation, band, fetchJson, base)) as unknown as TeraFile;
 }
 
-/** The latest exported month of each regulation, newest month first. */
+/** The latest month of each regulation that has a Pokémon with enough n, newest month first. A format fades out in months
+ *  with none (Reg G 2024, 2026-11: 79 battles): the month before is shown, and a regulation with only such months is left out. */
 export function latestSmogonUsage(m: Manifest): SmogonEntry[] {
   const latest = new Map<string, SmogonEntry>();
   for (const e of m.datasets.smogon_usage) {
-    if (e.month > (latest.get(e.regulation)?.month ?? "")) latest.set(e.regulation, e);
+    if (e.rows > 0 && e.month > (latest.get(e.regulation)?.month ?? "")) latest.set(e.regulation, e);
   }
   return [...latest.values()].sort((a, b) => b.month.localeCompare(a.month) || a.label.localeCompare(b.label));
 }

@@ -2,8 +2,10 @@
 
     python -m python.analytics.refresh [--out web/public/data] [--raw data/raw/smogon]
 
-So far (#204): the latest month of Smogon usage of every regulation with a `usage_format` in the registry. A month that
-is already under --out is never downloaded again (delete its file to rebuild it); earlier months stay. Writes
+So far (#204, #208): every month of Smogon usage of every regulation with a `usage_format` in the registry. A month that
+is already under --out is never downloaded again (delete its file to rebuild it), and downloads are cached under --raw, so
+a stopped backfill continues where it was. Smogon's extra folders 2023-09-DLC1 and 2023-12-DLC2 are not read: by their
+battle counts they are part of 2023-09 and 2023-12. Writes
 smogon_usage/<regulation>__<YYYY-MM>.json and lists the files in manifest.json (written by export_web, which must have
 run). Everything is fetched and checked before the first file is written. The change report says what is new.
 """
@@ -15,6 +17,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
+from urllib.error import HTTPError
 
 from python.analytics.export_web import SCHEMA_VERSION
 from python.analytics.regulation_registry import REGISTRY, Registry
@@ -33,6 +36,8 @@ class RefreshError(RuntimeError):
 class ChangeReport(NamedTuple):
     new_months: list[tuple[str, str]]   # (regulation, YYYY-MM) not in the manifest before this run
     not_published: list[str]            # regulations whose format Smogon has no month of
+    gaps: dict[str, list[str]]          # regulation -> months without a file, between two months that have one
+    no_statistics: list[str]            # months whose folder is on Smogon without statistics (yet), for any format
     unnamed: list[str]                  # item / move ids of the new months without a PokéAPI name
 
     @property
@@ -42,6 +47,9 @@ class ChangeReport(NamedTuple):
     def summary(self) -> str:
         lines = [f"new Smogon usage month: {reg} {month}" for reg, month in self.new_months] or ["no new Smogon usage month"]
         lines += [f"not published by Smogon at cutoff {CUTOFF}: {reg}" for reg in self.not_published]
+        lines += [f"months not published by Smogon at cutoff {CUTOFF}, {reg}: {', '.join(m)}" for reg, m in self.gaps.items()]
+        if self.no_statistics:
+            lines.append("no statistics on Smogon yet: " + ", ".join(self.no_statistics))
         if self.unnamed:
             lines.append("needs local PokéAPI refresh (item / move ids without a name): " + ", ".join(self.unnamed))
         return "\n".join(lines)
@@ -51,12 +59,11 @@ def _links(fetcher: Fetcher, url: str) -> list[str]:
     return re.findall(r'href="([^"]+)"', fetcher(url).decode("utf-8"))
 
 
-def _latest_month(fmt: str, months: list[str], listing: Callable[[str], list[str]]) -> str | None:
-    """The newest of `months` with a file of the format at the cutoff; None when no month has one. Stops at the
-    January before the year in its id: a regulation can start in the December before its season (Reg G 2025)."""
+def _published_months(fmt: str, months: list[str], listing: Callable[[str], list[str]]) -> list[str]:
+    """The `months` (oldest first) with a file of the format at the cutoff. Looks back to the January before the year in
+    its id: a regulation can start in the December before its season (Reg G 2025)."""
     first = f"{int(re.search(r'[0-9]{4}', fmt).group()) - 1}-01"
-    return next((m for m in sorted(months, reverse=True)
-                 if m >= first and f"{fmt}-{CUTOFF}.json" in listing(m)), None)
+    return [m for m in months if m >= first and f"{fmt}-{CUTOFF}.json" in listing(m)]
 
 
 def _write_changed(path: Path, obj) -> None:
@@ -70,30 +77,44 @@ def _write_changed(path: Path, obj) -> None:
 
 
 def refresh(out: Path, raw: Path, fetcher: Fetcher = download, registry: Registry = REGISTRY) -> ChangeReport:
-    """Adds the latest Smogon usage month of each regulation to the web data under `out`; `raw` caches the downloads."""
+    """Adds the missing Smogon usage months of each regulation to the web data under `out`; `raw` caches the downloads."""
     manifest_path = out / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
     if manifest.get("schema_version") not in EXTENDABLE:
         raise RefreshError(f"{manifest_path}: schema {manifest.get('schema_version')}, expected one of {EXTENDABLE}; "
                            "run python.analytics.export_web first")
     names = load_names()
-    months = [m.group(1) for link in _links(fetcher, f"{BASE_URL}/") if (m := re.fullmatch(r"(\d{4}-\d{2})/", link))]
+    months = sorted(m.group(1) for link in _links(fetcher, f"{BASE_URL}/")
+                    if (m := re.fullmatch(r"(\d{4}-\d{2})/", link)))
     listings: dict[str, list[str]] = {}
+    no_statistics: list[str] = []
 
     def listing(month: str) -> list[str]:
         if month not in listings:
-            listings[month] = _links(fetcher, f"{BASE_URL}/{month}/chaos/")
+            try:
+                listings[month] = _links(fetcher, f"{BASE_URL}/{month}/chaos/")
+            except HTTPError as e:
+                if e.code != 404:
+                    raise
+                listings[month] = []
+                no_statistics.append(month)
         return listings[month]
 
-    payloads, not_published = [], []
+    payloads, not_published, gaps = [], [], {}
     for reg in registry.regulations:
         if reg.usage_format is None:
             continue
-        month = _latest_month(reg.usage_format, months, listing)
-        if month is None:
+        published = _published_months(reg.usage_format, months, listing)
+        if not published:
             not_published.append(reg.id)
-        elif not (out / file_name(reg.id, month)).exists():
-            payloads.append(usage_payload(reg, month, fetch_chaos(reg.usage_format, month, CUTOFF, raw, fetcher), names))
+            continue
+        missing = [m for m in months if published[0] < m < published[-1] and m not in published]
+        if missing:
+            gaps[reg.id] = missing
+        for month in published:
+            if not (out / file_name(reg.id, month)).exists():
+                chaos = fetch_chaos(reg.usage_format, month, CUTOFF, raw, fetcher)
+                payloads.append(usage_payload(reg, month, chaos, names))
     for p in payloads:
         broken = [name for name, ok in invariants(p).items() if not ok]
         if broken:
@@ -107,7 +128,8 @@ def refresh(out: Path, raw: Path, fetcher: Fetcher = download, registry: Registr
     new = [e for e in manifest["datasets"]["smogon_usage"] if e["path"] not in listed]
     flagged = {i for e in new for i in unnamed(json.loads((out / e["path"]).read_text(encoding="utf-8")))}
     _write_changed(manifest_path, manifest)
-    return ChangeReport([(e["regulation"], e["month"]) for e in new], not_published, sorted(flagged))
+    return ChangeReport([(e["regulation"], e["month"]) for e in new], not_published, gaps, no_statistics,
+                        sorted(flagged))
 
 
 def main(argv=None) -> int:
@@ -116,12 +138,17 @@ def main(argv=None) -> int:
     ap.add_argument("--raw", type=Path, default=Path("data/raw/smogon"))
     args = ap.parse_args(argv)
     print(refresh(args.out, args.raw).summary())
-    for e in manifest_entries(args.out):
+    entries, broken = manifest_entries(args.out), []
+    for e in entries:
         p = json.loads((args.out / e["path"]).read_text(encoding="utf-8"))
         print(f"{e['path']}: {p['battles']:,} battles, {e['rows']} Pokémon, {e['bytes']:,} B; "
               f"usage total {sum(r['usage'] for r in p['rows']):.3f}")
-        print(f"  checks: {invariants(p)}")
-    return 0
+        checks = invariants(p)
+        print(f"  checks: {checks}")
+        broken += [f"{e['path']}: {name}" for name, ok in checks.items() if not ok]
+    print(f"{len(entries)} Smogon usage files, {sum(e['bytes'] for e in entries) / 1e6:.1f} MB; "
+          f"checks: {'; '.join(broken) or 'all hold'}")
+    return 1 if broken else 0
 
 
 if __name__ == "__main__":

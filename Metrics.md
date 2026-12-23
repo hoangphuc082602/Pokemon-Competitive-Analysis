@@ -193,7 +193,7 @@ Notes:
   the excess wins over the expectation (dev x n). On the test split it loses to popularity and the #46 hybrid in every
   regulation (Hit@5 0.15-0.23 vs 0.22-0.33 and 0.31-0.39; `documents/duo_counter_evaluation.md`): shown as information, not a
   validated recommendation. An association plus a heuristic, not proof of a counter.
-- **Smogon usage** (#204, ADR-026, `python.analytics.refresh`, `smogon_usage/<regulation>__<YYYY-MM>.json`, manifest schema 9):
+- **Smogon usage** (#204, #208, ADR-026, `python.analytics.refresh`, `smogon_usage/<regulation>__<YYYY-MM>.json`, manifest schema 9):
   population = the Pokémon Showdown ladder of one format and month as counted by Smogon, cutoff 1500. A **different population**
   from Team usage (public replays): never merged or compared with it, months never combined, and the cutoff is a rating weight,
   not our `1500_plus` band. `usage` = weighted share of teams with the Pokémon (about 6 in total); item / move share = weighted
@@ -201,6 +201,8 @@ Notes:
   Smogon lists it. `n` = Smogon's `Raw count`, unweighted ladder appearances **at any rating**, so it overstates the ≥ 1500
   sample; Pokémon with Raw count < 100 are hidden. Smogon publishes no count per item or move, so their shares carry the
   Pokémon's `n`. `battles` = the month's ladder battles at any rating.
+  Ladder format only, not Bo3. Smogon's extra folders `2023-09-DLC1` and `2023-12-DLC2` are not read: their battle counts
+  suggest they are part of 2023-09 and 2023-12 (inferred, Smogon does not say), so adding them would count battles twice.
 
 ## 4. Rating filter
 
