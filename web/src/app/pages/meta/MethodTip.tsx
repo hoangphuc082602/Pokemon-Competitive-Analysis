@@ -1,9 +1,10 @@
 // Method notes of each block of the Meta Overview (#153, UX-02, #212): a ⓘ next to the heading with a link to the full text
 // on method.html, and the key caveat visible in one line below the block (texts approved by the owner 2026-12-11).
+import { CaveatStrip } from "../../../components/ui/CaveatStrip";
 import { InfoTip } from "../../../components/ui/InfoTip";
-import { methodUrl, type MethodAnchor } from "../../links";
+import { methodUrl, type MetaAnchor } from "../../links";
 
-export type NoteId = Exclude<MethodAnchor, "data-sources">;
+export type NoteId = MetaAnchor;
 
 const NOTES: Record<NoteId, { tip: string; caveat?: string }> = {
   usage: {
@@ -37,7 +38,5 @@ export const MethodTip = ({ id, title }: { id: NoteId; title: string }) =>
 /** The block's key caveat, always visible; nothing for a block without one. */
 export function Caveat({ id }: { id: NoteId }) {
   const { caveat } = NOTES[id];
-  return caveat ? (
-    <p data-testid={`caveat-${id}`} className="mb-0 mt-3 max-w-[75ch] border-0 border-l-4 border-solid border-primary bg-primary-soft px-3 py-1.5 text-label text-text">{caveat}</p>
-  ) : null;
+  return caveat ? <CaveatStrip testId={`caveat-${id}`} className="mb-0 mt-3 max-w-[75ch]">{caveat}</CaveatStrip> : null;
 }

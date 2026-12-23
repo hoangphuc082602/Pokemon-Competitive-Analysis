@@ -2,9 +2,9 @@
 // reads no data file and never loads the engine. The ⓘ tips (InfoTip) link to its anchors (links.ts METHOD_ANCHORS).
 import { useEffect, type ReactNode } from "react";
 import { ScrollTable } from "../../../components/ui/ScrollTable";
-import type { MethodAnchor } from "../../links";
+import { DamageCalcMethod } from "./DamageCalcMethod";
+import { Part, Source, TEXT, Topic } from "./sections";
 
-const TEXT = "my-2 max-w-[75ch]";
 const SHOWDOWN_REPO = "https://github.com/smogon/pokemon-showdown";
 
 /** Showdown's format data each regulation's rules were read from: label, format, commit. A copy of `rules_source` in
@@ -25,27 +25,9 @@ const B = ({ children }: { children: ReactNode }) => <strong className="text-tex
 const PA = <>p<sub>A</sub></>;
 const PB = <>p<sub>B</sub></>;
 
-/** One anchor: the heading takes the focus when a link opens the page there. */
-function Topic({ id, title, children }: { id: MethodAnchor; title: string; children: ReactNode }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className="mt-6 scroll-mt-20">
-      <h3 id={`${id}-title`} tabIndex={-1} className="mb-2 mt-0 text-sub font-bold">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-const Source = ({ title, children }: { title: string; children: ReactNode }) => (
-  <>
-    <h3 className="mb-1 mt-5 text-sub font-bold">{title}</h3>
-    {children}
-  </>
-);
-
 function DataSources() {
   return (
-    <section id={"data-sources" satisfies MethodAnchor} aria-labelledby="data-sources-title" className="mt-10 scroll-mt-20">
-      <h2 id="data-sources-title" tabIndex={-1} className="mb-3 mt-0 text-section font-bold">Data sources</h2>
+    <Part id="data-sources" title="Data sources">
       <Source title="Battles: Pokémon Showdown replays">
         <p className={TEXT}>
           Team usage, partners, matchups, monthly usage, Tera and duo counters are computed from public{" "}
@@ -84,7 +66,7 @@ function DataSources() {
           and PokéAPI contributors, under the <a href="data/LICENSE-POKEAPI.txt">BSD-3-Clause licence</a>.
         </p>
       </Source>
-    </section>
+    </Part>
   );
 }
 
@@ -162,6 +144,7 @@ export function MethodPage({ hash = "" }: { /** The location's fragment: the sec
           </p>
         </Topic>
       </section>
+      <DamageCalcMethod />
       <DataSources />
     </main>
   );

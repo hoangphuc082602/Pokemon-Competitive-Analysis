@@ -1,22 +1,26 @@
 // Shared e2e helpers (#180): every page is opened with a console and network watch; a test fails on a console error,
 // a page error or a failed same-site request, and can assert that no Pyodide file was requested.
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page, type Request } from "@playwright/test";
 
 export const PYODIDE = "cdn.jsdelivr.net/pyodide";
 
 export interface Watch {
   errors: string[];
   pyodideRequests: string[];
+  /** Same-site requests under way: wait for none before leaving a page, or the browser cancels them (a watch error). */
+  pending: Set<Request>;
 }
 
 export const test = base.extend<{ watch: Watch }>({
   watch: async ({ page, baseURL }, use) => {
-    const watch: Watch = { errors: [], pyodideRequests: [] };
+    const watch: Watch = { errors: [], pyodideRequests: [], pending: new Set() };
     const site = new URL(baseURL ?? "http://127.0.0.1").origin;   // the site under test: local preview or the live site (#184)
     page.on("console", (m) => { if (m.type() === "error") watch.errors.push(`console: ${m.text()}`); });
     page.on("pageerror", (e) => watch.errors.push(`page: ${e.message}`));
     page.on("request", (r) => { if (r.url().includes(PYODIDE)) watch.pyodideRequests.push(r.url()); });
-    page.on("requestfailed", (r) => { if (r.url().startsWith(site)) watch.errors.push(`request failed: ${r.url()}`); });
+    page.on("request", (r) => { if (r.url().startsWith(site)) watch.pending.add(r); });
+    page.on("requestfinished", (r) => watch.pending.delete(r));
+    page.on("requestfailed", (r) => { watch.pending.delete(r); if (r.url().startsWith(site)) watch.errors.push(`request failed: ${r.url()}`); });
     page.on("response", (r) => { if (r.url().startsWith(site) && r.status() >= 400) watch.errors.push(`HTTP ${r.status()}: ${r.url()}`); });
     await use(watch);
     expect(watch.errors, "console / page / request errors").toEqual([]);

@@ -18,7 +18,7 @@ that compares the new page with readings or engine answers frozen from v1.0 befo
 | Insights: duo counters section | difference | Moved to `duos.html`, Insights keeps a teaser (UX-14, #136 / #138) |
 | Duo counters: duos, counters, n, scope note | passed | `DuosPage.test.tsx` (`v1-duo-notes.txt`) |
 | Damage calc: every v1.0 scenario's figures | passed | `CalcPage.test.tsx` (parity `v1-calc.json`, real engine answers); e2e default attack = Python |
-| Damage calc: notes and banner | difference | Short notes + "Method & caveats" (UX-02, #163, owner decision) |
+| Damage calc: notes and banner | difference | Short notes (UX-02, #163); the method text moved to `method.html#damage-calc`, reached through ⓘ, one caveat line and one rules line stay (#214, owner decisions); `MethodPage.test.tsx` checks every v1.0 limit and mechanic is still named |
 | Damage calc: fill a side from a saved team, `#attacker=` / `#defender=` links | passed | `CalcPage.test.tsx`; e2e `regression.e2e.ts` |
 | Team builder: six members, set editor, item clause | passed | `TeamPage.test.tsx` |
 | Team builder: save / open / delete named teams (`vgc-teams-v2`, v1 teams read) | passed | `team.test.ts`; e2e v1 and v2 saved teams |

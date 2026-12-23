@@ -1,6 +1,6 @@
-// What the damage engine does and does not model (#163): one visible caveat, the rest on request. Shorter than the v1.0
-// notice by the owner's choice (2026-12-17); MethodNote.test.tsx lists every limit and mechanic it must still name.
-import { Disclosure } from "../../../components/ui/Disclosure";
+// What the damage engine does and does not model (#163), moved from the calc page (#214). MethodPage.test.tsx lists every
+// limit and mechanic of the v1.0 page it must still name.
+import { Part, Source, TEXT } from "./sections";
 
 const NOT_MODELLED: string[] = [
   "Terrain. Weather effects other than those below: chip damage, Weather Ball, Cloud Nine, Air Lock, Utility Umbrella…",
@@ -28,31 +28,25 @@ const MODELLED: string[] = [
 
 const DATA: string[] = [
   "Stats, types, abilities and natures: PokéAPI, one set for all games, for the Pokémon in the Meta Overview. Learnsets: PokéAPI, of the selected regulation's game. A borrowed learnset is named under the move; a Pokémon without one lists every move.",
-  "Pokémon, Mega forms and items allowed: Pokémon Showdown's format data. A regulation with no rule data is not checked.",
+  "Pokémon, Mega forms and items allowed: Pokémon Showdown's format data. A regulation with no rule data is not checked: it lists the Pokémon seen in its team usage, every Mega of them and every item.",
   "Items and abilities modelled: the most used in Champions Reg M-A (Smogon usage stats, 2026-05).",
   "For a multi-hit move the range adds the same roll on every hit; the KO chances count every combination of rolls.",
+  "KO chances count one use of the move; “2HKO” = it takes at least half the HP, not the sum of two uses.",
 ];
 
-function Part({ title, lines }: { title: string; lines: string[] }) {
-  return (
-    <section>
-      <h3 className="mb-1 mt-3 text-sub font-bold text-text">{title}</h3>
-      <ul className="my-0 max-w-[75ch] pl-5">{lines.map((line, i) => <li key={i} className="my-1">{line}</li>)}</ul>
-    </section>
-  );
-}
+const Lines = ({ title, lines }: { title: string; lines: string[] }) => (
+  <Source title={title}>
+    <ul aria-label={title} className="my-0 max-w-[75ch] pl-5">{lines.map((line) => <li key={line} className="my-1">{line}</li>)}</ul>
+  </Source>
+);
 
-export function MethodNote() {
+export function DamageCalcMethod() {
   return (
-    <div className="my-3">
-      <p className="m-0 max-w-[75ch] border-0 border-l-4 border-solid border-primary bg-primary-soft px-3 py-1.5 text-label text-text">
-        Calculated from game mechanics, not observed battle data. Some effects are not modelled.
-      </p>
-      <Disclosure summary="Method & caveats">
-        <Part title="Not modelled" lines={NOT_MODELLED} />
-        <Part title="Modelled" lines={MODELLED} />
-        <Part title="Data" lines={DATA} />
-      </Disclosure>
-    </div>
+    <Part id="damage-calc" title="Damage Calculator">
+      <p className={TEXT}>Calculated from game mechanics, not observed battle data. Some effects are not modelled.</p>
+      <Lines title="Not modelled" lines={NOT_MODELLED} />
+      <Lines title="Modelled" lines={MODELLED} />
+      <Lines title="Data" lines={DATA} />
+    </Part>
   );
 }

@@ -56,7 +56,6 @@ export function ResultDetails({ result: r, attacker, defender, move }: Ready) {
           </tr>)}
         </tbody>
       </table>
-      <p className="mb-0 mt-3 text-label text-muted">KO chances count one use of the move; “2HKO” = it takes at least half the HP, not the sum of two uses.</p>
     </>
   );
 }
