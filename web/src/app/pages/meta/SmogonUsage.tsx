@@ -8,6 +8,7 @@ import { ScrollTable } from "../../../components/ui/ScrollTable";
 import { SelectField } from "../../../components/ui/SelectField";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
 import { fmt, pct } from "../insights/format";
+import { MethodTip } from "./MethodTip";
 import { HeadRow, NUM, type Column } from "./table";
 import { useBandFile } from "./useBandFile";
 
@@ -78,7 +79,10 @@ export function SmogonUsage({ manifest, fetcher, base }: { manifest: Manifest; f
   const entry = latest.find((e) => e.regulation === regulation);
   return (
     <section aria-labelledby="smogon-title" className="mt-8">
-      <h2 id="smogon-title" className="mb-3 mt-0 text-section font-bold">Smogon usage</h2>
+      <div className="mb-1 flex items-center gap-1">
+        <h2 id="smogon-title" className="m-0 text-section font-bold">Smogon usage</h2>
+        <MethodTip id="smogon-usage" title="Smogon usage" />
+      </div>
       {entry ? (
         <>
           <div className="flex flex-wrap">

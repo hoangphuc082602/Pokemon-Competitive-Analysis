@@ -11,7 +11,8 @@ that compares the new page with readings or engine answers frozen from v1.0 befo
 | Meta Overview: team usage per regulation × band, 15 rows a page, `p=` | passed | `MetaOverviewPage.test.tsx` (parity `v1-meta.json`); e2e `regression.e2e.ts` (`p=`) |
 | Meta Overview: search (`q=`), typing and BST columns, form notes | passed | `MetaOverviewPage.test.tsx`; e2e (`q=`) |
 | Meta Overview: species detail (`sp=`, `#detail`): partners, matchups, trend, Tera | passed | parity `v1-meta.json` (every block, 8 cases); e2e v1.0 README link |
-| Meta Overview: unrated-share notice, regulation labels, method notes | passed | `MetaOverviewPage.test.tsx` (notes verbatim) |
+| Meta Overview: unrated-share notice, regulation labels | passed | `MetaOverviewPage.test.tsx` |
+| Meta Overview: method notes | difference | Moved to `method.html`, verbatim but for the "Click a Pokémon…" instruction (#212, owner decision), an ⓘ links to each; `MethodPage.test.tsx` compares the text |
 | Trend chart tooltips | difference | Approved #152: HTML tooltip kept; #181: chart roles changed for screen readers (`withChartRoles` in the parity test) |
 | Insights: four findings, figures, charts, tooltips, links | passed | `InsightsPage.test.tsx` (parity `v1-insights.json`) |
 | Insights: duo counters section | difference | Moved to `duos.html`, Insights keeps a teaser (UX-14, #136 / #138) |
@@ -32,7 +33,7 @@ that compares the new page with readings or engine answers frozen from v1.0 befo
 | Light pages never load Pyodide | passed | `check:bundle`; e2e `pages.e2e.ts` (no Pyodide request) |
 
 New since v1.0 (no v1.0 counterpart): header with Tools menu and theme toggle, calc swap (#173), searchable picker
-(#174), Pokémon explorer (#175, #176), Speed analyzer (#177), Team comparison (#178), cross-page links (#171).
+(#174), Pokémon explorer (#175, #176), Speed analyzer (#177), Team comparison (#178), cross-page links (#171), Method & data page and ⓘ tips (#212).
 
 ## Visual and state checks (e2e `regression.e2e.ts`)
 

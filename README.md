@@ -28,6 +28,8 @@ The site reads a frozen data snapshot (2026-10-14: 2,547,946 completed VGC battl
 | **Duo counters** | **Team Comparison** |
 | [![Duo counters: the most frequent opposing duos and the Pokémon that did best against them](documents/img/web/duos.png)](https://hoangphuc082602.github.io/Pokemon-Competitive-Analysis/duos.html) | Two saved or shared teams side by side: speed tiers, roles, type weaknesses and synergy score ([open](https://hoangphuc082602.github.io/Pokemon-Competitive-Analysis/compare.html)). |
 
+[Method & data](https://hoangphuc082602.github.io/Pokemon-Competitive-Analysis/method.html) explains how the Meta Overview's figures are computed and names the data sources, with the PokéAPI licence and the Smogon credit; the ⓘ next to a heading links to its section.
+
 Screenshots were taken from a local build of release v2.0 on 2026-12-22 (1280×800, light theme; a dark theme follows the system or the header toggle).
 
 ## Highlights
@@ -392,7 +394,7 @@ The suite needs neither MySQL nor network access:
 - the Parquet → MySQL loader (against SQLite, including `--resume`), the name mapper, every aggregate (usage, Tera, partners, trend, dimensions) and the indexed table writer
 - the web export (rows with `n < 100` dropped, bands never summed, forbidden columns fail the export) and the calculator façade (same results as the engine, JSON in / out, no pandas on the browser path)
 
-The web app has its own tests (`cd web && npm test`: data loader and selectors, team codec and storage, insights, Showdown paste, team analysis). CI runs pytest, ESLint, Vitest, the production build, the bundle budget and the Playwright journeys on every pull request and deploys `web/` to GitHub Pages on `main`. The header (navigation, Tools menu, light / dark button kept in `localStorage` key `vgc-theme`) and the footer of every page are one React component (`web/src/app/shell/`, UI redesign #128). Every page is a React page (`web/src/app/pages/`): Meta Overview, Insights, Duo counters, the Damage Calculator, the Team Builder, the Pokémon explorer, the Speed analyzer and the Team comparison.
+The web app has its own tests (`cd web && npm test`: data loader and selectors, team codec and storage, insights, Showdown paste, team analysis). CI runs pytest, ESLint, Vitest, the production build, the bundle budget and the Playwright journeys on every pull request and deploys `web/` to GitHub Pages on `main`. The header (navigation, Tools menu, light / dark button kept in `localStorage` key `vgc-theme`) and the footer of every page are one React component (`web/src/app/shell/`, UI redesign #128). Every page is a React page (`web/src/app/pages/`): Meta Overview, Insights, Duo counters, the Damage Calculator, the Team Builder, the Pokémon explorer, the Speed analyzer, the Team comparison and Method & data (#212). The method page lists the Showdown commit each regulation's rules were read from; a unit test fails when that list differs from `calc_master.json`, so update `RULES` in `web/src/app/pages/method/MethodPage.tsx` after a rules refresh.
 
 ## Known limitations
 

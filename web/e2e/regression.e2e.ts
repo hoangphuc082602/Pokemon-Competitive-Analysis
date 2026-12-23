@@ -49,7 +49,7 @@ test.describe("v1.0 links and saved teams", () => {
   });
 });
 
-const PAGES = ["", "insights.html", "duos.html", "pokemon.html?form=727&reg=gen9vgc2025regi", "calc.html", "team.html", "speed.html", "compare.html"];
+const PAGES = ["", "insights.html", "duos.html", "pokemon.html?form=727&reg=gen9vgc2025regi", "calc.html", "team.html", "speed.html", "compare.html", "method.html"];
 const VIEWPORTS = [{ width: 360, height: 800 }, { width: 1280, height: 800 }];
 
 async function noSidewaysScroll(page: Page, path: string) {

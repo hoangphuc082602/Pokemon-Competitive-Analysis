@@ -14,6 +14,7 @@ export const BUDGETS = {
   "insights.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
   "duos.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
   "pokemon.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
+  "method.html": { maxGzipBytes: 90 * KB, mayLoadEngine: false },
   "speed.html": { maxGzipBytes: 130 * KB, mayLoadEngine: true },   // engine on request (ADR-025)
   "compare.html": { maxGzipBytes: 130 * KB, mayLoadEngine: true },   // engine on request (ADR-025)
   "calc.html": { maxGzipBytes: 130 * KB, mayLoadEngine: true },

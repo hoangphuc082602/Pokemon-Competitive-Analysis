@@ -10,6 +10,7 @@ const PAGES: { path: string; heading: string; engineOnOpen: boolean; footer: boo
   { path: "team.html", heading: "Team Builder", engineOnOpen: false, footer: true },
   { path: "speed.html", heading: "Speed Analyzer", engineOnOpen: false, footer: true },
   { path: "compare.html", heading: "Team Comparison", engineOnOpen: false, footer: true },
+  { path: "method.html", heading: "Method & data", engineOnOpen: false, footer: true },
   { path: "calc.html", heading: "Damage Calculator", engineOnOpen: true, footer: true },
 ];
 
@@ -28,7 +29,7 @@ test("the Tools menu links every page, relative to the base path", async ({ page
   await page.getByRole("button", { name: "Tools" }).click();
   const hrefs = await page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link")
     .evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
-  for (const name of ["calc", "team", "duos", "pokemon", "speed", "compare", "insights"]) {
+  for (const name of ["calc", "team", "duos", "pokemon", "speed", "compare", "insights", "method"]) {
     expect(hrefs.some((h) => h.endsWith(`/Pokemon-Competitive-Analysis/${name}.html`)), name).toBe(true);
   }
 });

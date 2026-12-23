@@ -14,7 +14,7 @@ import { StatusBlock } from "../../../components/ui/StatusBlock";
 import { TypeBadge } from "../../../components/ui/TypeBadge";
 import { fmt, pct } from "../insights/format";
 import { isBlockHash, SpeciesDetail, type DetailFiles, type Load } from "./SpeciesDetail";
-import { MethodNote } from "./MethodNote";
+import { Caveat, MethodTip } from "./MethodTip";
 import { PageHeader } from "./PageHeader";
 import { SmogonUsage } from "./SmogonUsage";
 import { bandName, CiCell, ciMark, EmptyRow, follow, GapCell, HeadRow, NUM, type Column } from "./table";
@@ -140,7 +140,7 @@ export function MetaOverviewPage({ fetchJson = realFetch, base = DATA_BASE, sear
         ? <MetaView manifest={manifest.manifest} fetcher={host.fetcher} base={base} search={host.search} hash={hash}
             replaceUrl={host.replaceUrl} />
         : (
-          <UsageFrame>
+          <UsageFrame loading={manifest.status === "loading"}>
             {manifest.status === "loading" ? <StatusBlock kind="loading">Loading…</StatusBlock>
               : <StatusBlock kind="error">{manifest.code === "schema-version" ? `Data error: ${manifest.message}`
                 : "No data has been exported yet. Run: python -m python.analytics.export_web"}</StatusBlock>}
@@ -150,12 +150,16 @@ export function MetaOverviewPage({ fetchJson = realFetch, base = DATA_BASE, sear
   );
 }
 
-function UsageFrame({ sectionRef, children }: { sectionRef?: Ref<HTMLElement>; children: ReactNode }) {
+/** `loading`: no ⓘ yet, since the frame is replaced when the manifest arrives and an open tip would close by itself. */
+function UsageFrame({ sectionRef, loading = false, children }: { sectionRef?: Ref<HTMLElement>; loading?: boolean; children: ReactNode }) {
   return (
     <section ref={sectionRef} aria-labelledby="usage-title">
-      <h2 id="usage-title" className="mb-3 mt-0 text-section font-bold">Team usage</h2>
+      <div className="mb-1 flex min-h-10 items-center gap-1">
+        <h2 id="usage-title" className="m-0 text-section font-bold">Team usage</h2>
+        {!loading && <MethodTip id="usage" title="Team usage" />}
+      </div>
       {children}
-      <MethodNote id="usage" />
+      <Caveat id="usage" />
     </section>
   );
 }
