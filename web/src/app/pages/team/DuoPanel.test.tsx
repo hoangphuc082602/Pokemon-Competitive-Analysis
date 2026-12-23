@@ -7,7 +7,8 @@ import type { DuoCounter, DuoCounterFile, DuoIndex } from "../../../duo-counters
 import { MASTER } from "../../../recommend.fixtures";
 import { manifestFixture } from "../../../services/manifest.fixtures";
 import type { Team } from "../../../team";
-import duoFile from "../../../../public/data/duo_counters/gen9championsvgc2026regm-a__1200_1399.json";
+// the duo file v1.0 was read on, frozen with that reading: a data rebuild (public/data) must not change this test
+import duoFile from "./v1-duos.fixture.json";
 import duoIndex from "../../../../public/data/duo_counters/index.json";
 import raw from "../calc/calc-master.fixture.json";
 import { DuoPanel, duoCoverage, scopeNote } from "./DuoPanel";
