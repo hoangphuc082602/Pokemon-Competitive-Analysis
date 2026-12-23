@@ -30,20 +30,15 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+from python.analytics.regulation_registry import REGISTRY
+
 STATS = ["hp", "atk", "def", "spa", "spd", "spe"]
 UNITS = {"ev": (252, 510), "sp": (32, 66)}          # max per stat, max total
-# Smogon format -> (web regulation id, unit). Only the regulations in scope of ADR-020.
-FORMATS = {
-    "gen9championsvgc2026regmc": ("gen9championsvgc2026regm-c", "sp"),
-    "gen9vgc2024regg": ("gen9vgc2024regg", "ev"),
-    "gen9vgc2025regg": ("gen9vgc2024regg", "ev"),    # Smogon's second Reg G ladder (2024-12..2025-05), same rules
-}
-# The ADR-020 sources (user decisions 2026-12-01): Champions Reg M-C = current (latest month); SV Reg G = historical,
-# every month Smogon has at cutoff 1760 under either of its Reg G format ids (checked 2026-12-01), added up.
-SCOPE = [("gen9championsvgc2026regmc", "2026-10")] + [
-    ("gen9vgc2024regg", m) for m in ["2024-04", "2024-05", "2024-06", "2024-07", "2024-08", "2024-09", "2025-05",
-                                     "2026-09", "2026-10"]] + [
-    ("gen9vgc2025regg", m) for m in ["2024-12", "2025-01", "2025-02", "2025-03", "2025-04", "2025-05"]]
+# Smogon format -> (web regulation id, unit), and the (format, month) sources of ADR-020 (user decisions 2026-12-01):
+# `spread_sources` of the regulation registry (regulations.json, #203). Champions Reg M-C = current (latest month); SV
+# Reg G = historical, every month Smogon has at cutoff 1760 under either of its Reg G format ids, added up.
+FORMATS = {fmt: (r.id, r.game.spread_unit) for r in REGISTRY.regulations for fmt, _ in r.spread_sources}
+SCOPE = [(fmt, month) for r in REGISTRY.regulations for fmt, months in r.spread_sources for month in months]
 CUTOFF = 1760
 TOP_N = 5
 MIN_RAW_COUNT = 100
