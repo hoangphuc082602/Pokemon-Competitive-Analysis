@@ -13,6 +13,7 @@ test.describe("light pages", () => {
     await expect(page).toHaveURL(/sp=\d+/);
     const detail = page.getByRole("region", { name: /^Species detail/ });
     await expect(detail.getByRole("region", { name: "Partners table" }).getByRole("row").nth(1)).toBeVisible();
+    await expect.poll(() => watch.pending.size, "files still loading").toBe(0);   // Back leaves the page: its views add no history entry
     await page.goBack();
     await expect(page).not.toHaveURL(/sp=/);
     expect(watch.pyodideRequests).toEqual([]);
@@ -47,8 +48,10 @@ test.describe("light pages", () => {
     await expect(page.getByText("Game mechanics from PokéAPI, not observed battle data.")).toBeVisible();
     const observed = page.getByRole("region", { name: "Observed in battles" });
     await expect(observed.getByText(/player-battles \(teams\) brought Incineroar/)).toBeVisible();
+    const bandFile = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/team_usage/gen9vgc2025regi__1500_plus.json"));
     await observed.getByRole("combobox", { name: "Rating band", exact: true }).selectOption("1500_plus");
     await expect(page).toHaveURL(/band=1500_plus/);
+    await bandFile;   // leaving earlier would cancel it (a watch error)
     await page.goto("pokemon.html?form=999999");
     await expect(page.getByRole("alert")).toContainText("No form “999999” in the game data");
     expect(watch.pyodideRequests).toEqual([]);
