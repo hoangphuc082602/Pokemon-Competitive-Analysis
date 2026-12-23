@@ -8,7 +8,7 @@ import v1Json from "./v1-meta.json";
 
 /** The v1.0 page on these fixtures, read before it was removed (#153). */
 const v1 = v1Json as unknown as {
-  header: { title: string; ledes: Piece[]; links: [string, string][] }; datasetSize: string; notes: Record<string, Piece>;
+  header: { title: string; ledes: Piece[]; links: [string, string][] }; datasetSize: string;
   usage: Record<string, { view: UsageView; url: string }>; detail: Record<string, DetailView>;
 };
 interface Piece { text: string; strong: string[]; sub: string[] }
@@ -89,35 +89,44 @@ describe("header and method notes (#153)", () => {
     expect(screen.getByTestId("dataset-size").textContent).toBe(v1.datasetSize);
   });
 
-  it("leaves the dataset size empty without a manifest; the usage note stays", async () => {
+  it("leaves the dataset size empty without a manifest; the usage caveat stays", async () => {
     page("", fixtureFetcher({ fail: [`${BASE}manifest.json`] }));
     await screen.findByText(/No data has been exported yet/);
     expect(screen.getByTestId("dataset-size").textContent).toBe("");
-    expect(screen.getByTestId("method-usage")).toBeTruthy();
+    expect(screen.getByTestId("caveat-usage")).toBeTruthy();
   });
 
-  it.each(Object.entries(v1.notes))("%s: the v1.0 note is in its closed disclosure, verbatim", async (id, note) => {
+  // the v1.0 notes themselves are on method.html since #212 (MethodPage.test.tsx compares them)
+  it.each([["Team usage", "usage"], ["Most frequent partners", "partners"], ["Team-level matchups", "matchups"], ["Monthly usage", "trend"],
+    ["Tera", "tera"], ["Smogon usage", "smogon-usage"]])("%s: an ⓘ next to the heading links to its method section", async (title, anchor) => {
     page("?sp=1");
     await table();
-    const box = screen.getByTestId(`method-${id}`).querySelector("details")!;
-    expect(box.open).toBe(false);
-    expect(box.querySelector("summary")!.textContent).toBe("Method & caveats");
-    expect(piece(box.querySelector("p")!)).toEqual(note);
+    fireEvent.click(screen.getByRole("button", { name: `About ${title}` }));
+    expect(screen.getByRole("link", { name: `Details: ${title}` }).getAttribute("href")).toBe(`./method.html#${anchor}`);
+  });
+
+  it("shows no ⓘ while the manifest loads: the frame is replaced then, and an open tip would close by itself", async () => {
+    const fetcher = fixtureFetcher({ hold: [`${BASE}manifest.json`] });
+    page("", fetcher);
+    expect(screen.queryByRole("button", { name: "About Team usage" })).toBeNull();
+    fetcher.release(`${BASE}manifest.json`);
+    await table();
+    expect(screen.getByRole("button", { name: "About Team usage" })).toBeTruthy();
   });
 
   it.each([["usage", "correlation, not causation"], ["partners", "co-occurrence, not synergy"], ["matchups", "team-level, not on-field"],
-    ["tera", "not comparable (survivorship)"]])("%s: the key caveat is visible without opening the note", async (id, line) => {
+    ["tera", "not comparable (survivorship)"]])("%s: the key caveat is visible without opening the tip", async (id, line) => {
     page("?sp=1");
     await table();
-    const caveat = [...screen.getByTestId(`method-${id}`).querySelectorAll("p")].find((p) => !p.closest("details"));
-    expect(caveat?.textContent).toContain(line);
+    expect(screen.getByTestId(`caveat-${id}`).textContent).toContain(line);
   });
 
-  it("a broken detail file keeps its block's caveat and note", async () => {
+  it("a broken detail file keeps its block's caveat and tip", async () => {
     page("?sp=1", fixtureFetcher({ fail: [detailUrl("partners", "r1", "all")] }));
     await table();
     await detailSettled();
-    expect(document.querySelector("#d-partners [data-testid=method-partners]")).toBeTruthy();
+    expect(document.querySelector("#d-partners [data-testid=caveat-partners]")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "About Most frequent partners" })).toBeTruthy();
   });
 });
 

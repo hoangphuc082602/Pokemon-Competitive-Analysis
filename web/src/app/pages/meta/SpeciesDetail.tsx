@@ -1,5 +1,5 @@
 // Species detail of the Meta Overview (#152, UX-03), below the usage table: partners, team-level matchups, monthly usage
-// and Tera of one species, with the values, rules and texts of the v1.0 page; method notes in MethodNote.tsx (#153).
+// and Tera of one species, with the values, rules and texts of the v1.0 page; tips and caveats in MethodTip.tsx (#153, #212).
 import type { ReactNode, Ref } from "react";
 import { chartPoints, speciesEntry, teraEntry, type Opponent, type PairFile, type Partner, type TeraFile,
   type TrendFile } from "../../../data";
@@ -8,7 +8,7 @@ import { ScrollTable } from "../../../components/ui/ScrollTable";
 import { SelectField } from "../../../components/ui/SelectField";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
 import { fmt, pct, pp } from "../insights/format";
-import { MethodNote, type NoteId } from "./MethodNote";
+import { Caveat, MethodTip, type NoteId } from "./MethodTip";
 import { bandName, CiCell, ciMark, EmptyRow, follow, GapCell, HeadRow, MarkCell, NUM, type Column, type Mark } from "./table";
 import { TrendChart } from "./TrendChart";
 import { calcFormUrl, teamAddUrl } from "../../links";
@@ -207,11 +207,14 @@ function Block<T>({ note, title, file, children }: { note: NoteId; title: string
   const id = `d-${note}`;   // the link target, as in BLOCKS
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="mt-6 scroll-mt-40 md:scroll-mt-28 lg:scroll-mt-20">
-      <h3 id={`${id}-title`} tabIndex={-1} className="mb-2 mt-0 text-sub font-bold">{title}</h3>
+      <div className="mb-0.5 flex items-center gap-1">
+        <h3 id={`${id}-title`} tabIndex={-1} className="m-0 text-sub font-bold">{title}</h3>
+        <MethodTip id={note} title={title} />
+      </div>
       {file.status === "loading" ? <StatusBlock kind="loading">Loading…</StatusBlock>
         : file.status === "error" ? <StatusBlock kind="error">{failure(file.message)}</StatusBlock>
         : children(file.data)}
-      <MethodNote id={note} />
+      <Caveat id={note} />
     </section>
   );
 }

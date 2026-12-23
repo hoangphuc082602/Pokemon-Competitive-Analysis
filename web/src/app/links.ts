@@ -4,6 +4,7 @@
 //                                               to the team shown, once: the parameter leaves the address bar
 //   calc.html?attacker=<poke_id>, ?defender=…   opens that form with the default set on that side, once
 //   ./?reg=<regulation>&band=<band>&sp=<species_id>#detail   the Meta Overview's species detail (data.ts writeFilters)
+//   method.html#<anchor>                        a section of the method page (#212), one of METHOD_ANCHORS
 // No engine: the Meta Overview imports it, so it must not import calc.ts or team.ts.
 import { writeFilters } from "../data";
 
@@ -22,6 +23,11 @@ export const teamAddUrl = (pokeId: number) => `./team.html?${ADD_PARAM}=${pokeId
 export const calcFormUrl = (side: FormSide, pokeId: number) => `./calc.html?${side}=${pokeId}`;
 export const metaDetailUrl = (regulation: string, band: string, speciesId: number) =>
   `./${writeFilters({ regulation, band, query: "", species: speciesId, page: 1 })}#detail`;
+
+/** The sections of method.html a link can open: the ⓘ tips of the Meta Overview and the data sources. */
+export const METHOD_ANCHORS = ["usage", "partners", "matchups", "trend", "tera", "smogon-usage", "data-sources"] as const;
+export type MethodAnchor = (typeof METHOD_ANCHORS)[number];
+export const methodUrl = (anchor: MethodAnchor) => `./method.html#${anchor}`;
 
 /** The form id a query parameter holds: null when absent, "invalid" when it is not a positive whole number. */
 export function readFormParam(search: string, name: string): number | null | "invalid" {

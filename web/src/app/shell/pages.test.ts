@@ -9,6 +9,7 @@ import duos from "../../../duos.html?raw";
 import pokemon from "../../../pokemon.html?raw";
 import speed from "../../../speed.html?raw";
 import compare from "../../../compare.html?raw";
+import method from "../../../method.html?raw";
 import { THEME_BOOT_SCRIPT } from "./theme";
 
 describe("duos.html (#136)", () => {
@@ -106,5 +107,16 @@ describe("compare.html (#178)", () => {
     expect(compare).toContain(`<script type="module" src="/src/app/pages/compare/main.tsx"></script>`);
     expect(compare.match(/<script type="module"/g)).toHaveLength(1);
     expect(compare.slice(0, compare.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
+  });
+});
+
+describe("method.html (#212)", () => {
+  it("is a React page: header, root and footer mounts for \"method\", its own entry", () => {
+    expect(method).toContain(`<div id="app-header" data-page="method"></div>`);
+    expect(method).toContain(`<div id="app-root"></div>`);
+    expect(method).toContain(`<footer id="app-footer"></footer>`);
+    expect(method).toContain(`<script type="module" src="/src/app/pages/method/main.tsx"></script>`);
+    expect(method.match(/<script type="module"/g)).toHaveLength(1);
+    expect(method.slice(0, method.indexOf("</head>"))).toContain(THEME_BOOT_SCRIPT);
   });
 });

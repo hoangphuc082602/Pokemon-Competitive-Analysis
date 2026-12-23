@@ -25,6 +25,7 @@ const SOURCES: Record<FooterPageId, ReactNode> = {
     when you ask for the comparison. Teams are read from this browser or a link, never sent anywhere.</>,
   pokemon: <>Game data from {pokeApi}; observed figures from public {showdown} replays (snapshot date above). No usernames, replay ids or
     individual battles are published.</>,
+  method: <>Sources and licences: <a href="#data-sources">Data sources</a>.</>,
 };
 
 export const DISCLAIMER = "Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, " +

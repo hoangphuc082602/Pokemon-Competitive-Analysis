@@ -242,6 +242,6 @@ describe("DuosPage notes keep the v1.0 text (Insights section 5)", () => {
       squash(dd("n").textContent), squash(dd("Baseline").textContent),
       ...[...screen.getByTestId("duo-notes").querySelectorAll("p")].map((p) => squash(p.textContent)),
     ];
-    expect(got).toEqual(v1Notes.trim().split("\n"));
+    expect(got).toEqual(v1Notes.trim().split(/\r?\n/));
   });
 });

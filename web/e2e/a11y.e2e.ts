@@ -16,6 +16,7 @@ const PAGES: { path: string; heading: string; then?: (page: Page) => Promise<voi
   { path: "", heading: "Pokémon VGC Meta Overview", then: async (page) => {
     await page.getByRole("region", { name: "Team usage table" }).getByRole("row").nth(1).getByRole("link").click();
     await expect(page.getByRole("region", { name: "Partners table" })).toBeVisible();
+    await page.getByRole("button", { name: "About Most frequent partners" }).click();   // audited with an open ⓘ
   } },
   { path: "insights.html", heading: "Insights" },
   { path: "duos.html", heading: "Duo counters", then: async (page) => { await page.locator("summary").first().click(); } },
@@ -35,6 +36,7 @@ const PAGES: { path: string; heading: string; then?: (page: Page) => Promise<voi
     await expect(page.getByRole("heading", { level: 2, name: /Speed at level 50$/ })).toBeVisible({ timeout: 90_000 });
   } },
   { path: "compare.html", heading: "Team Comparison" },
+  { path: "method.html", heading: "Method & data" },
 ];
 
 for (const theme of ["light", "dark"] as const) {

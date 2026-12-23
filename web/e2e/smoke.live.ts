@@ -5,7 +5,7 @@ import { expect, test, PYODIDE } from "./fixtures";
 
 const PAGES: [string, string][] = [["", "Pokémon VGC Meta Overview"], ["insights.html", "Insights"], ["duos.html", "Duo counters"],
   ["pokemon.html?form=727", "Pokémon Explorer"], ["team.html", "Team Builder"], ["speed.html", "Speed Analyzer"],
-  ["compare.html", "Team Comparison"], ["calc.html", "Damage Calculator"]];
+  ["compare.html", "Team Comparison"], ["method.html", "Method & data"], ["calc.html", "Damage Calculator"]];
 
 for (const [path, heading] of PAGES) {
   test(`live: ${path || "index.html"} opens with its data, links answer`, async ({ page, watch, request }) => {

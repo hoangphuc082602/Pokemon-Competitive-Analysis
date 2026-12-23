@@ -11,13 +11,14 @@ import teamV1 from "./v1-footers/team.html.txt?raw";
 afterEach(cleanup);
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
-/** The pages that had a v1.0 footer; the Pokémon explorer (#175), the Speed analyzer (#177) and the Team comparison (#178) are new. */
-type V1Page = Exclude<FooterPageId, "pokemon" | "speed" | "compare">;
+/** The pages that had a v1.0 footer; the Pokémon explorer (#175), the Speed analyzer (#177), the Team comparison (#178)
+ *  and the method page (#212) are new. */
+type V1Page = Exclude<FooterPageId, "pokemon" | "speed" | "compare" | "method">;
 const FILE: Record<V1Page, string> = { meta: "index.html", insights: "insights.html", calc: "calc.html", team: "team.html" };
 
 /** The v1.0 footer paragraphs of each page (text of each <p>, extracted from the HTML before M4 moved it here). */
 const V1: Record<V1Page, string> = { meta: indexV1, insights: insightsV1, calc: calcV1, team: teamV1 };
-const v1Paragraphs = (page: V1Page) => V1[page].trim().split("\n");
+const v1Paragraphs = (page: V1Page) => V1[page].trim().split(/\r?\n/);
 
 describe("AppFooter", () => {
   for (const page of Object.keys(FILE) as V1Page[]) {
