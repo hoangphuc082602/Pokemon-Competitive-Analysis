@@ -308,7 +308,7 @@ describe("species detail: opening, switching, going back", () => {
 
   it("in a band without detail files, still names the view and offers the way back", async () => {
     await ready("?reg=r1&band=1200_1399&sp=7", undefined, "#d-tera");
-    expect(scrolledTo()).toEqual(["detail"]);   // the block does not exist: its link lands on the detail
+    await waitFor(() => expect(scrolledTo()).toEqual(["detail"]));   // the block does not exist: its link lands on the detail
     expect(screen.getByTestId("detail-bar").textContent).toContain("Low Band Mon · Reg One · 1200–1399");
     expect(screen.queryByRole("navigation", { name: "Species detail sections" })).toBeNull();
     follow("↑ Back to the table");

@@ -223,7 +223,7 @@ describe("Team builder in React", () => {
     const confirm = vi.fn(() => true);
     const { location } = page({ hash: `#team=${encodeTeam(team)}`, confirm });
     await loaded();
-    expect(location.current()).toBe("");   // reloading does not re-open it
+    await waitFor(() => expect(location.current()).toBe(""));   // cleared in an effect, after the form shows; reloading does not re-open it
     expect(status()).toBe("Team opened from a share link. It is not saved: press Save to keep it in this browser. Your saved teams are unchanged.");
     expect((member(1).getByLabelText("Tera type") as HTMLSelectElement).value).toBe("fire");
     location.go("#team=2.5.abc");
@@ -258,7 +258,7 @@ describe("team.html?add=<poke_id> (#171)", () => {
     await waitFor(() => expect(forms()).toEqual(["727", "987"]));   // the form is added after the data loads (an effect)
     expect((screen.getByLabelText("Team name") as HTMLInputElement).value).toBe("Mine");
     expect(status()).toBe("Flutter-Mane added to the team. It is not saved yet: press Save to keep it.");
-    expect(query.clear).toHaveBeenCalledWith(["add"]);
+    await waitFor(() => expect(query.clear).toHaveBeenCalledWith(["add"]));   // in an effect too
     cleanup();
     page({ search: query.current, storage: saved([727]) });   // reloading: the parameter is gone, nothing is added twice
     await loaded();
