@@ -3,7 +3,8 @@
     gen9vgc*            -> scarlet-violet   (Scarlet / Violet VGC regulations)
     gen9championsvgc*   -> champions        (Pokémon Champions regulations; PokéAPI version group id 32, learn method train)
 
-A regulation of no listed family raises UnmappedRegulationError: add its family here (and crawl its version group,
+The Games and their version groups are in the regulation registry (regulations.json, #203). A regulation of no listed
+Game raises UnmappedRegulationError: add the Game there (and crawl its version group,
 docs/ai-onboarding/04-WORKFLOWS.md) instead of falling back silently to another game's learnsets (BR-05).
 Abilities are not split per game in PokéAPI: every gen 9 regulation uses the current abilities (past_abilities lists
 abilities a Pokémon had up to an earlier generation, e.g. Gengar's Levitate up to generation VI, so none applies).
@@ -19,9 +20,9 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
-FAMILIES = ((re.compile(r"gen9vgc\d{4}reg[a-z0-9-]+"), "scarlet-violet"),
-            (re.compile(r"gen9championsvgc\d{4}reg[a-z0-9-]+"), "champions"))
-VERSION_GROUPS = tuple(dict.fromkeys(g for _, g in FAMILIES))   # every version group a regulation can use
+from python.analytics.regulation_registry import REGISTRY
+
+VERSION_GROUPS = tuple(dict.fromkeys(g.version_group for g in REGISTRY.games))   # every version group a regulation can use
 
 
 RULES_DIR = Path(__file__).with_name("regulation_rules")
@@ -59,13 +60,13 @@ def learnset_name(group: str) -> str:
 
 
 class UnmappedRegulationError(ValueError):
-    """A regulation of no family in FAMILIES."""
+    """A regulation of no Game in the registry."""
 
 
 def version_group(regulation: str) -> str:
-    """PokéAPI version group of `regulation`'s learnsets; UnmappedRegulationError when its family is not listed."""
-    for pattern, group in FAMILIES:
-        if pattern.fullmatch(regulation):
-            return group
+    """PokéAPI version group of `regulation`'s learnsets; UnmappedRegulationError when its Game is not listed."""
+    game = REGISTRY.game_of(regulation)
+    if game is not None:
+        return game.version_group
     raise UnmappedRegulationError(f"regulation {regulation!r} has no game data source (version group): "
-                                  f"add its family to python/analytics/regulation_sources.py")
+                                  f"add its Game to python/analytics/regulations.json")

@@ -20,7 +20,9 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-VGC_PREFIXES = ("gen9vgc", "gen9championsvgc")
+from python.analytics.regulation_registry import REGISTRY
+
+VGC_PREFIXES = tuple(g.prefix for g in REGISTRY.games)
 BAND_LABELS = ["below_1200", "1200_1399", "1400_1499", "1500_plus"]     # + 'unknown' (NULL rating) and 'all'
 Z = 1.959964  # 95% two-sided
 

@@ -55,12 +55,13 @@ from python.analytics.batches import battle_chunks
 from python.analytics.matchup_stats import build_matchup_table
 from python.analytics.partner_stats import build_partner_table
 from python.analytics.pokemon_usage import form_keys, load_scope, rating_band
+from python.analytics.regulation_registry import REGISTRY
 from python.recommendation.components import usage_component
 from python.recommendation.scorer import MIN_MATCHUP_COVERAGE, MIN_N, TOP_META, WEIGHTS, ComponentTables, rank
 from python.recommendation.tuning import (MAX_TEAMS, WEIGHTS_FILE, load_weights, tune, weights_label, weights_record,
                                           write_weights)
 
-HEADLINE = "gen9championsvgc2026regm-a"   # Champions Reg M-A: the headline of the report (#46)
+HEADLINE = REGISTRY.evaluation_headline   # Champions Reg M-A: the headline of the report (#46)
 
 MIN_PAIR_N = 100              # a pair seen on fewer teams never contributes (hide n < 100)
 LIFT_COLUMNS = ["regulation", "rating_band", "species_a_id", "species_b_id", "teams_both", "lift"]

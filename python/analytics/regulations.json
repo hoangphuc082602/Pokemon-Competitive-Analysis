@@ -1,0 +1,22 @@
+{
+ "games": [
+  {"name": "Scarlet/Violet", "prefix": "gen9vgc", "version_group": "scarlet-violet", "spread_unit": "ev"},
+  {"name": "Champions", "prefix": "gen9championsvgc", "version_group": "champions", "spread_unit": "sp"}
+ ],
+ "evaluation_headline": "gen9championsvgc2026regm-a",
+ "regulations": [
+  {"id": "gen9vgc2023regd", "label": "Reg D 2023", "game": "Scarlet/Violet", "active": true, "replay_formats": ["gen9vgc2023regd"], "rules_format": "[Gen 9] VGC 2023 Reg D", "spread_sources": []},
+  {"id": "gen9vgc2024regf", "label": "Reg F 2024", "game": "Scarlet/Violet", "active": true, "replay_formats": ["gen9vgc2024regf", "gen9vgc2024regfbo3"], "rules_format": "[Gen 9] VGC 2024 Reg F", "spread_sources": []},
+  {"id": "gen9vgc2024regg", "label": "Reg G 2024", "game": "Scarlet/Violet", "active": true, "replay_formats": ["gen9vgc2024regg", "gen9vgc2024reggbo3"], "rules_format": "[Gen 9] VGC 2024 Reg G", "spread_sources": [{"format": "gen9vgc2024regg", "months": ["2024-04", "2024-05", "2024-06", "2024-07", "2024-08", "2024-09", "2025-05", "2026-09", "2026-10"]}, {"format": "gen9vgc2025regg", "months": ["2024-12", "2025-01", "2025-02", "2025-03", "2025-04", "2025-05"]}]},
+  {"id": "gen9vgc2024regh", "label": "Reg H 2024", "game": "Scarlet/Violet", "active": true, "replay_formats": ["gen9vgc2024regh", "gen9vgc2024reghbo3"], "rules_format": "[Gen 9] VGC 2024 Reg H", "spread_sources": []},
+  {"id": "gen9vgc2025regg", "label": "Reg G 2025", "game": "Scarlet/Violet", "active": true, "replay_formats": ["gen9vgc2025regg", "gen9vgc2025reggbo3"], "rules_format": "[Gen 9] VGC 2025 Reg G", "spread_sources": []},
+  {"id": "gen9vgc2025regh", "label": "Reg H 2025", "game": "Scarlet/Violet", "active": true, "replay_formats": ["gen9vgc2025regh", "gen9vgc2025reghbo3"], "rules_format": "[Gen 9] VGC 2025 Reg H", "spread_sources": []},
+  {"id": "gen9vgc2025regi", "label": "Reg I 2025", "game": "Scarlet/Violet", "active": true, "replay_formats": ["gen9vgc2025regi", "gen9vgc2025regibo3"], "rules_format": "[Gen 9] VGC 2025 Reg I", "spread_sources": []},
+  {"id": "gen9vgc2025regj", "label": "Reg J 2025", "game": "Scarlet/Violet", "active": true, "replay_formats": ["gen9vgc2025regjbo3"], "rules_format": "[Gen 9] VGC 2025 Reg J", "spread_sources": []},
+  {"id": "gen9vgc2026regf", "label": "Reg F 2026", "game": "Scarlet/Violet", "active": true, "replay_formats": ["gen9vgc2026regf", "gen9vgc2026regfbo3"], "rules_format": "[Gen 9] VGC 2026 Reg F", "spread_sources": []},
+  {"id": "gen9vgc2026regi", "label": "Reg I 2026", "game": "Scarlet/Violet", "active": true, "replay_formats": ["gen9vgc2026regi", "gen9vgc2026regibo3"], "rules_format": "[Gen 9] VGC 2026 Reg I", "spread_sources": []},
+  {"id": "gen9championsvgc2026regm-a", "label": "Champions Reg M-A 2026", "game": "Champions", "active": true, "replay_formats": ["gen9championsvgc2026regma", "gen9championsvgc2026regmabo3"], "rules_format": "[Gen 9 Champions] VGC 2026 Reg M-A", "spread_sources": []},
+  {"id": "gen9championsvgc2026regm-b", "label": "Champions Reg M-B 2026", "game": "Champions", "active": false, "replay_formats": ["gen9championsvgc2026regmb", "gen9championsvgc2026regmbbo3"], "rules_format": "[Gen 9 Champions] VGC 2026 Reg M-B", "spread_sources": []},
+  {"id": "gen9championsvgc2026regm-c", "label": "Champions Reg M-C 2026", "game": "Champions", "active": false, "replay_formats": ["gen9championsvgc2026regmc", "gen9championsvgc2026regmcbo3"], "rules_format": "[Gen 9 Champions] VGC 2026 Reg M-C", "spread_sources": [{"format": "gen9championsvgc2026regmc", "months": ["2026-10"]}]}
+ ]
+}

@@ -5,14 +5,14 @@
 **New**
 - One header on every page: page links, a Tools menu, a light / dark theme toggle (default: the system's; kept under `vgc-theme`).
 - **Duo counters** (`duos.html`): the most frequent opposing duos of a regulation and band with their top counters (moved out of Insights, which keeps a teaser).
-- **Pokémon Explorer** (`pokemon.html?form=&reg=&band=`): one form's mechanics (typing, base stats, abilities, moves) and, apart from them, what was observed for it (usage, win rate vs band, n, partners, matchups, Tera).
+- **Pokémon Explorer** (`pokemon.html?form=&reg=&band=`): one form's mechanics (typing, base stats, abilities, moves) and, apart from them, what was observed for it (usage, win rate vs band, n); partners, matchups, Tera and the trend are a link to the Meta Overview.
 - **Speed Analyzer** (`speed.html`): a set's level-50 Speed against every Pokémon of a regulation under named spreads (Pyodide, ADR-025).
 - **Team Comparison** (`compare.html`): two saved or shared teams side by side.
 - Damage calc: swap attacker and defender; searchable Pokémon picker (also in the team builder).
 - Links between pages: species → calc / team, team member → Meta detail, `?add=` to the team builder.
 
 **Changed**
-- All pages in React + Tailwind (ADR-023); every figure, link format and saved team of v1.0 kept (see `PARITY.md`).
+- All pages in React + Tailwind (ADR-023); every figure and saved team of v1.0 kept (see `PARITY.md`). Team share links made by v1.0 (`#team=1.…`) are refused with a message: the format changed when Tera types were added.
 - Damage calc notes shortened, the full list under "Method & caveats".
 - Team builder: one "Analyse and suggest" button loads the engine once for analysis and suggestions.
 - Charts have a table view; keyboard and screen-reader fixes (axe: no violations on any page, light and dark).
