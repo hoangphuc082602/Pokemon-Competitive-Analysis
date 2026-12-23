@@ -1,6 +1,6 @@
 // Fixture data for the MetaOverviewPage tests (#151, #152): a manifest, species_forms.json, team usage files and the four
 // species detail files, keyed by URL.
-import type { FetchJson, FormMaster, Opponent, PairFile, Partner, TeamUsage, TeraFile, TrendFile, TrendPoint,
+import type { FetchJson, FormMaster, Opponent, PairFile, Partner, SmogonMon, SmogonUsage, TeamUsage, TeraFile, TrendFile, TrendPoint,
   UsageRow } from "../../../data";
 import { manifestFixture } from "../../../services/manifest.fixtures";
 
@@ -99,6 +99,26 @@ export const MANIFEST = { ...manifest, datasets: { ...manifest.datasets,
   team_usage: entries("team_usage", FILES), partners: entries("partners", DETAIL), matchups: entries("matchups", DETAIL),
   trend: entries("trend", DETAIL), tera: entries("tera", DETAIL) } };
 
+/** Smogon usage (#204): "s1" has two months (20 Pokémon in the latest), "s2" one; neither is a replay regulation. */
+export const smogonUrl = (reg: string, month: string) => `${BASE}smogon_usage/${reg}__${month}.json`;
+const mon = (name: string, over: Partial<SmogonMon> = {}): SmogonMon => ({ name, raw_count: 700, usage: 0.01, items: [], moves: [], ...over });
+const smogon = (regulation: string, label: string, month: string, rows: SmogonMon[]): SmogonUsage => ({
+  regulation, label, month, cutoff: 1500, battles: 1063949, min_raw_count: 100, rows });
+const SMOGON: Record<string, SmogonUsage> = {
+  [smogonUrl("s1", "2026-10")]: smogon("s1", "Smogon One", "2026-10", [mon("Old Month Mon")]),
+  [smogonUrl("s1", "2026-11")]: smogon("s1", "Smogon One", "2026-11", [
+    mon("Sneasler", { raw_count: 693541, usage: 0.34544,
+      items: [{ id: "whiteherb", name: "white-herb", share: 0.4249 }, { id: "nothing", name: null, share: 0.2 },
+        { id: "leek", name: null, share: 0.1 }, { id: "fourthitem", name: "fourth-item", share: 0.05 }],
+      moves: [{ id: "closecombat", name: "close-combat", share: 0.9959 }, { id: "uturn", name: "u-turn", share: 0.5 },
+        { id: "protect", name: "protect", share: 0.4 }, { id: "fakeout", name: "fake-out", share: 0.3 },
+        { id: "fifthmove", name: "fifth-move", share: 0.2 }] }),
+    ...Array.from({ length: 19 }, (_, i) => mon(`Smogon Filler ${i + 2}`))]),
+  [smogonUrl("s2", "2026-09")]: smogon("s2", "Smogon Two", "2026-09", [mon("Other Reg Mon")]),
+};
+export const SMOGON_MANIFEST = { ...MANIFEST, datasets: { ...MANIFEST.datasets, smogon_usage: Object.entries(SMOGON).map(([url, f]) => ({
+  regulation: f.regulation, label: f.label, month: f.month, path: url.slice(BASE.length), rows: f.rows.length, bytes: 1 })) } };
+
 /** A fetcher over the fixtures; `fail` lists URLs that reject, `hold` URLs that answer only after `release(url)`. */
 export function fixtureFetcher(opts: { manifest?: unknown; fail?: string[]; hold?: string[] } = {}) {
   const calls: string[] = [];
@@ -109,7 +129,8 @@ export function fixtureFetcher(opts: { manifest?: unknown; fail?: string[]; hold
     if (opts.fail?.includes(url)) throw new Error(`${url}: HTTP 500`);
     if (url === `${BASE}manifest.json`) return opts.manifest ?? MANIFEST;
     if (url === `${BASE}species_forms.json`) return FORMS;
-    if (FILES[url] ?? DETAIL[url]) return FILES[url] ?? DETAIL[url];
+    const file = FILES[url] ?? DETAIL[url] ?? SMOGON[url];
+    if (file) return file;
     throw new Error(`${url}: HTTP 404`);
   };
   return { fetchJson, calls, release: (url: string) => waiting.get(url)?.() };

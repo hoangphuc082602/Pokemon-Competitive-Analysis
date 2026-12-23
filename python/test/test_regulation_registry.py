@@ -57,6 +57,7 @@ def _set(key, value):
     (_set("replay_formats", ["gen9championsvgc2026regma"]), "not of"),
     (_set("spread_sources", [{"format": "gen9vgc2023regd", "months": ["2023-13"]}]), "YYYY-MM"),
     (_set("spread_sources", [{"format": "gen9vgc2023regd", "months": []}]), "YYYY-MM"),
+    (_set("usage_format", "gen9championsvgc2026regma"), "not of"),
     (lambda d: d["regulations"].append(d["regulations"][0]), "twice"),
     (lambda d: d.__setitem__("evaluation_headline", "gen9vgc2099regz"), "evaluation_headline"),
 ])

@@ -19,7 +19,7 @@ export const MANIFEST = {
     team_usage: [entry("tu_all.json", "all"), entry("tu_low.json", "below_1200"), entry("tu_high.json", "1500_plus")],
     species_forms: { path: "species_forms.json", rows: 0, bytes: 0 },
     partners: [entry("partners_all.json", "all")], matchups: [], trend: [],
-    tera: [entry("tera_all.json", "all")], recommendation: [],
+    tera: [entry("tera_all.json", "all")], recommendation: [], smogon_usage: [],
   },
 };
 

@@ -5,6 +5,6 @@ export function manifestFixture(regulations: unknown[] = [{ id: "r" }]) {
   return {
     schema_version: SCHEMA_VERSION, snapshot_date: "2026-10-14", min_n: 100, population: "p",
     totals: { battles: 2547946, player_battles: 5095892 }, regulations, bands: [],
-    datasets: { team_usage: [], partners: [], matchups: [], trend: [], tera: [], recommendation: [] },
+    datasets: { team_usage: [], partners: [], matchups: [], trend: [], tera: [], recommendation: [], smogon_usage: [] },
   };
 }

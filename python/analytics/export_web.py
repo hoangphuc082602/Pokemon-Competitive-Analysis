@@ -16,6 +16,7 @@ Reads pokemon_usage_stats (Parquet, in batches; CSV fallback in chunks) and regu
                                            (pokemon_usage_monthly; 'unknown' month left out)
     tera/<regulation>__<band>.json         per species: Tera rate, win rate with / without Tera and each vs the band
                                            baseline, Tera type split (pokemon_tera_summary, pokemon_tera_types)
+    (smogon_usage/<regulation>__<month>.json  written by python.analytics.refresh (#204); kept and listed in the manifest)
     recommendation/<regulation>__<band>.json  the component tables and weights of the hybrid scorer (#56,
                                            python.recommendation.scorer, run in the browser through Pyodide): usage
                                            members (form_basis rows of one species_id x poke_id added up, as the
@@ -64,10 +65,11 @@ import pyarrow.parquet as pq
 from python.analytics.dim_tables import parse_regulation
 from python.analytics.pokemon_usage import wilson
 from python.analytics.regulation_sources import UnmappedRegulationError, version_group
+from python.analytics.smogon_usage import manifest_entries
 from python.recommendation import scorer
 from python.recommendation.tuning import PLACEHOLDER, WEIGHTS_FILE, load_weights
 
-SCHEMA_VERSION = 8              # v8: common set info in the recommendation dataset (#58); v7: recommendation dataset (#56); v6: species_forms with poke_id, typing and base stats (#25); v5: baselines for trend + Tera, unrated share (BR-11); v4: trend + tera datasets (#14); v3: partners + matchups (#13); v2: one row per form (#24)
+SCHEMA_VERSION = 9              # v9: smogon_usage dataset (#204, ADR-026); v8: common set info in the recommendation dataset (#58); v7: recommendation dataset (#56); v6: species_forms with poke_id, typing and base stats (#25); v5: baselines for trend + Tera, unrated share (BR-11); v4: trend + tera datasets (#14); v3: partners + matchups (#13); v2: one row per form (#24)
 MIN_N = 100
 KEYS = ["regulation", "rating_band", "species_id", "species", "poke_id", "form", "form_basis"]
 NO_FORM = -1                     # poke_id of unobserved / species_only rows while grouping (NULL in the output)
@@ -745,7 +747,8 @@ def export(agg: Path, out: Path, batch_size: int = 500_000, snapshot_date: str |
                      "partners": _write_pair_files(out, "partners", partners, PARTNER_COLUMNS, "partners"),
                      "matchups": _write_pair_files(out, "matchups", matchups, OPPONENT_COLUMNS, "opponents"),
                      "trend": _write_trend_files(out, trend), "tera": _write_tera_files(out, tera, baselines),
-                     "recommendation": _write_recommendation_files(out, rec, usage, rec_weights, sets, tera)},
+                     "recommendation": _write_recommendation_files(out, rec, usage, rec_weights, sets, tera),
+                     "smogon_usage": manifest_entries(out)},
         "recommendation_weights": rec_weights,
     }
     _write_json(out / "manifest.json", manifest)
