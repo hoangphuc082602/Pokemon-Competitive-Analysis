@@ -1,8 +1,12 @@
 // Shared e2e helpers (#180): every page is opened with a console and network watch; a test fails on a console error,
 // a page error or a failed same-site request, and can assert that no Pyodide file was requested.
 import { test as base, expect, type Page, type Request } from "@playwright/test";
+import { SPRITE_HOST } from "../src/components/pokemon-editor/Sprite";
 
 export const PYODIDE = "cdn.jsdelivr.net/pyodide";
+
+/** The e2e project answers the sprite host (#215) with this empty image, so CI does not depend on it. */
+export const SPRITE_RESPONSE = { contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"/>' };
 
 export interface Watch {
   errors: string[];
@@ -12,6 +16,10 @@ export interface Watch {
 }
 
 export const test = base.extend<{ watch: Watch }>({
+  context: async ({ context }, use, info) => {
+    if (info.project.name === "e2e") await context.route(`${SPRITE_HOST}**`, (route) => route.fulfill(SPRITE_RESPONSE));
+    await use(context);   // perf and the live smoke test load the real images
+  },
   watch: async ({ page, baseURL }, use) => {
     const watch: Watch = { errors: [], pyodideRequests: [], pending: new Set() };
     const site = new URL(baseURL ?? "http://127.0.0.1").origin;   // the site under test: local preview or the live site (#184)

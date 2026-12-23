@@ -65,6 +65,10 @@ function DataSources() {
           Stats, types, abilities, moves, items, natures and learnsets come from <a href="https://pokeapi.co/">PokéAPI</a>, © Paul Hallett
           and PokéAPI contributors, under the <a href="data/LICENSE-POKEAPI.txt">BSD-3-Clause licence</a>.
         </p>
+        <p className={TEXT}>
+          The Pokémon sprites are © The Pokémon Company. They are not part of this site: your browser loads them from the{" "}
+          <a href="https://github.com/PokeAPI/sprites">PokeAPI/sprites</a> repository through the jsDelivr CDN.
+        </p>
       </Source>
     </Part>
   );

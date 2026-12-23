@@ -20,13 +20,26 @@ const FILE: Record<V1Page, string> = { meta: "index.html", insights: "insights.h
 const V1: Record<V1Page, string> = { meta: indexV1, insights: insightsV1, calc: calcV1, team: teamV1 };
 const v1Paragraphs = (page: V1Page) => V1[page].trim().split(/\r?\n/);
 
+/** Added after v1.0 (#215). */
+const SPRITE_CREDIT = "Pokémon sprites: © The Pokémon Company, from PokeAPI/sprites, loaded from the jsDelivr CDN.";
+
 describe("AppFooter", () => {
   for (const page of Object.keys(FILE) as V1Page[]) {
     it(`keeps the v1.0 footer text of ${FILE[page]} word for word`, () => {
       const { container } = render(<AppFooter page={page} />);
-      expect([...container.querySelectorAll("p")].map((p) => squash(p.textContent ?? ""))).toEqual(v1Paragraphs(page));
+      expect([...container.querySelectorAll("p")].map((p) => squash(p.textContent ?? "")).filter((t) => t !== SPRITE_CREDIT)).toEqual(v1Paragraphs(page));
     });
   }
+
+  it("credits the sprites on the pages that show them, and only there (#215)", () => {
+    const credited = (["meta", "insights", "calc", "team", "speed", "compare", "pokemon", "method"] as FooterPageId[]).filter((page) => {
+      const { container } = render(<AppFooter page={page} />);
+      const found = squash(container.textContent ?? "").includes(SPRITE_CREDIT);
+      cleanup();
+      return found;
+    });
+    expect(credited).toEqual(["calc", "team", "speed"]);
+  });
 
   it("keeps the links: sources, the PokéAPI licence (relative), Pyodide on the calc page only", () => {
     const hrefs = (page: FooterPageId) => {
@@ -39,7 +52,7 @@ describe("AppFooter", () => {
     expect(hrefs("calc")).toContain("https://pyodide.org/");
     expect(hrefs("team")).not.toContain("https://pyodide.org/");
     expect(hrefs("compare")).toEqual(["https://pokeapi.co/", "data/LICENSE-POKEAPI.txt", "https://pyodide.org/"]);
-    expect(hrefs("speed")).toEqual(["https://pokeapi.co/", "data/LICENSE-POKEAPI.txt", "https://pyodide.org/"]);
+    expect(hrefs("speed")).toEqual(["https://pokeapi.co/", "data/LICENSE-POKEAPI.txt", "https://pyodide.org/", "https://github.com/PokeAPI/sprites"]);
     expect(hrefs("pokemon")).toEqual(["https://pokeapi.co/", "data/LICENSE-POKEAPI.txt", "https://replay.pokemonshowdown.com/"]);
   });
 });

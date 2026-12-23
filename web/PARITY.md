@@ -30,11 +30,12 @@ that compares the new page with readings or engine answers frozen from v1.0 befo
 | Team builder: meta duos panel | passed | `DuoPanel.test.tsx` (parity `v1-team.json`) |
 | Team builder: explanatory notes | difference | One scope line and one caveat per block; the notes moved to `method.html` (`#team-analysis`, `#suggestions`, `#team-duos`), reached through ⓘ (#213, owner decision); `MethodPage.test.tsx` checks the v1.0 texts |
 | Team builder: one engine load for analysis and suggestions | difference | One "Analyse and suggest" button (UX-06, #169) |
-| Footers (sources, licences, Pyodide) | passed | `AppFooter.test.tsx` (v1.0 text word for word) |
+| Footers (sources, licences, Pyodide) | passed | `AppFooter.test.tsx` (v1.0 text word for word; a sprite credit line added on calc and team, #215) |
 | Light pages never load Pyodide | passed | `check:bundle`; e2e `pages.e2e.ts` (no Pyodide request) |
 
 New since v1.0 (no v1.0 counterpart): header with Tools menu and theme toggle, calc swap (#173), searchable picker
-(#174), Pokémon explorer (#175, #176), Speed analyzer (#177), Team comparison (#178), cross-page links (#171), Method & data page and ⓘ tips (#212).
+(#174), Pokémon explorer (#175, #176), Speed analyzer (#177), Team comparison (#178), cross-page links (#171), Method & data page and ⓘ tips (#212),
+Pokémon sprites in the set editor of the calc, team builder and Speed analyzer (#215, `sprites.e2e.ts`).
 
 ## Visual and state checks (e2e `regression.e2e.ts`)
 

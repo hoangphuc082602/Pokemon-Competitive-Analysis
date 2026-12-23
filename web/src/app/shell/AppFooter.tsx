@@ -1,4 +1,4 @@
-// Shared site footer (#128, M4): each page's v1.0 footer text, verbatim (sources, licences, disclaimer).
+// Shared site footer (#128, M4): each page's v1.0 footer text, verbatim (sources, licences, disclaimer), and the sprite credit (#215).
 // Each page's entry (src/app/pages/<page>/main.tsx) renders it into <footer id="app-footer"> and styles it.
 import type { ReactNode } from "react";
 import type { PageId } from "./nav";
@@ -28,6 +28,9 @@ const SOURCES: Record<FooterPageId, ReactNode> = {
   method: <>Sources and licences: <a href="#data-sources">Data sources</a>.</>,
 };
 
+/** The pages with the set editor show sprites (#215). */
+const SPRITE_PAGES: readonly FooterPageId[] = ["calc", "team", "speed"];
+
 export const DISCLAIMER = "Non-commercial fan project. Not affiliated with or endorsed by Pokémon Showdown, Smogon, PokéAPI, " +
   "Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo.";
 
@@ -35,6 +38,8 @@ export function AppFooter({ page }: { page: FooterPageId }) {
   return (
     <>
       <p>{SOURCES[page]}</p>
+      {SPRITE_PAGES.includes(page) && <p>Pokémon sprites: © The Pokémon Company, from <a href="https://github.com/PokeAPI/sprites">PokeAPI/sprites</a>,
+        loaded from the jsDelivr CDN.</p>}
       <p>{DISCLAIMER}</p>
     </>
   );
