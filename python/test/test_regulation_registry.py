@@ -41,6 +41,12 @@ def test_champions_m_b_and_m_c_wait_for_the_local_pipeline():     # activated by
     assert [r.label for r in REGISTRY.regulations if not r.active] == ["Champions Reg M-B 2026", "Champions Reg M-C 2026"]
 
 
+def test_every_regulation_has_the_smogon_ladder_format_of_its_usage():        # #208; Bo3 is another ladder
+    for r in REGISTRY.regulations:
+        assert r.usage_format and not r.usage_format.endswith("bo3")
+        assert r.usage_format.replace("regulation", "reg") == r.id.replace("-", "")
+
+
 def test_the_rules_format_is_the_one_each_rule_file_was_read_from():
     sources = {p.stem: json.loads(p.read_text(encoding="utf-8"))["source"]["format"] for p in RULES_DIR.glob("*.json")}
     listed = {r.id: r.rules_format for r in REGISTRY.regulations}

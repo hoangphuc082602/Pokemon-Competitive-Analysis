@@ -1,13 +1,15 @@
-"""#204 (ADR-026): Smogon usage through the data-update entry point. Seam: refresh.refresh with a fake fetcher and a
+"""#204, #208 (ADR-026): Smogon usage through the data-update entry point. Seam: refresh.refresh with a fake fetcher and a
 synthetic `chaos` file; asserted on the written files, the manifest and the change report."""
 import copy
 import json
+from urllib.error import HTTPError
 
 import pytest
 
+from python.analytics import refresh as entry_point
 from python.analytics.export_web import SCHEMA_VERSION
-from python.analytics.refresh import RefreshError, refresh
-from python.analytics.regulation_registry import REGISTRY_PATH, parse_registry
+from python.analytics.refresh import RefreshError
+from python.analytics.regulation_registry import REGISTRY, REGISTRY_PATH, parse_registry
 from python.analytics.smogon_spreads import BASE_URL, SpreadError
 from python.analytics.smogon_usage import invariants, names_from_master
 
@@ -16,6 +18,11 @@ FMT = "gen9championsvgc2026regmc"
 FILE = f"smogon_usage/{MC}__2026-11.json"
 MANIFEST = {"schema_version": 8, "snapshot_date": "2026-10-14", "min_n": 100, "regulations": [{"id": "r"}],
             "datasets": {"team_usage": [{"regulation": "r"}]}, "recommendation_weights": {"version": "v"}}
+ONLY_MC = REGISTRY._replace(regulations=tuple(r for r in REGISTRY.regulations if r.id == MC))
+
+
+def refresh(out, raw, site, registry=ONLY_MC):
+    return entry_point.refresh(out, raw, site, registry)
 
 
 def _mon(raw, usage, items, moves):
@@ -52,7 +59,11 @@ class Site:
 
 
 def _site(**months):
-    return Site(months or {"2026-10": {f"{FMT}-1500.json": _chaos()}, "2026-11": {f"{FMT}-1500.json": _chaos()}})
+    return Site(months or {"2026-11": {f"{FMT}-1500.json": _chaos()}})
+
+
+def _published(*months):
+    return _site(**{m: {f"{FMT}-1500.json": _chaos()} for m in months})
 
 
 @pytest.fixture
@@ -70,11 +81,14 @@ def _snapshot(out):
     return {str(p.relative_to(out)): p.read_bytes() for p in out.rglob("*") if p.is_file()}
 
 
-def test_the_latest_month_is_written_with_its_source_and_reported(out, tmp_path):
-    site = _site()
-    report = refresh(out, tmp_path / "raw", site)
-    assert report.new_months == [(MC, "2026-11")]
-    assert [p.name for p in (out / "smogon_usage").iterdir()] == [f"{MC}__2026-11.json"]
+def test_every_published_month_is_written_as_its_own_file_and_reported(out, tmp_path):
+    report = refresh(out, tmp_path / "raw", _published("2026-10", "2026-11"))
+    assert report.new_months == [(MC, "2026-10"), (MC, "2026-11")]
+    assert sorted(p.name for p in (out / "smogon_usage").iterdir()) == [f"{MC}__2026-10.json", f"{MC}__2026-11.json"]
+
+
+def test_a_month_file_names_its_source(out, tmp_path):
+    refresh(out, tmp_path / "raw", _site())
     f = _json(out / FILE)
     assert (f["regulation"], f["label"], f["month"], f["format"]) == (MC, "Champions Reg M-C 2026", "2026-11", FMT)
     assert (f["cutoff"], f["battles"], f["min_raw_count"]) == (1500, 5000, 100)
@@ -116,24 +130,25 @@ def test_the_manifest_lists_the_month_and_keeps_everything_else(out, tmp_path):
 
 
 def test_a_second_run_downloads_nothing_and_changes_no_file(out, tmp_path):
-    refresh(out, tmp_path / "raw", _site())
-    before, site = _snapshot(out), _site()
+    months = ("2026-08", "2026-10", "2026-11")
+    refresh(out, tmp_path / "raw", _published(*months))
+    before, site = _snapshot(out), _published(*months)
     report = refresh(out, tmp_path / "other_raw", site)               # no raw cache, as in CI
     assert report.new_months == [] and not report.changed
     assert site.downloads == [] and _snapshot(out) == before
 
 
 def test_a_new_month_is_added_beside_the_earlier_one_never_combined(out, tmp_path):
-    refresh(out, tmp_path / "raw", _site(**{"2026-10": {f"{FMT}-1500.json": _chaos()}}))
+    refresh(out, tmp_path / "raw", _published("2026-10"))
     october = (out / f"smogon_usage/{MC}__2026-10.json").read_bytes()
-    report = refresh(out, tmp_path / "raw", _site())
+    report = refresh(out, tmp_path / "raw", _published("2026-10", "2026-11"))
     assert report.new_months == [(MC, "2026-11")]
     assert (out / f"smogon_usage/{MC}__2026-10.json").read_bytes() == october
     assert [f["month"] for f in _json(out / "manifest.json")["datasets"]["smogon_usage"]] == ["2026-10", "2026-11"]
     assert _json(out / FILE)["battles"] == 5000
 
 
-def test_the_latest_month_is_the_latest_that_has_the_format_at_1500(out, tmp_path):
+def test_only_a_month_with_the_ladder_format_at_1500_is_read(out, tmp_path):
     site = _site(**{"2026-10": {f"{FMT}-1500.json": _chaos()},
                     "2026-11": {f"{FMT}-1760.json": {}, f"{FMT}bo3-1500.json": {}}})
     assert refresh(out, tmp_path / "raw", site).new_months == [(MC, "2026-10")]
@@ -144,6 +159,56 @@ def test_a_format_smogon_does_not_publish_is_reported_not_an_error(out, tmp_path
     assert (report.new_months, report.not_published) == ([], [MC])
     assert MC in report.summary()
     assert not (out / "smogon_usage").exists()
+
+
+def test_a_month_without_the_format_between_two_published_ones_is_reported_not_an_error(out, tmp_path):
+    has = {f"{FMT}-1500.json": _chaos()}
+    site = _site(**{"2026-07": {}, "2026-08": has, "2026-09": {}, "2026-10": has, "2026-11": {}})
+    report = refresh(out, tmp_path / "raw", site)
+    assert report.new_months == [(MC, "2026-08"), (MC, "2026-10")]
+    assert report.gaps == {MC: ["2026-09"]}                             # not before it started or after it ended
+    assert f"{MC}: 2026-09" in report.summary()
+
+
+def test_a_month_folder_without_statistics_yet_is_not_an_error(out, tmp_path):
+    site = _published("2026-10", "2026-11")
+
+    def fetcher(url):
+        if url == f"{BASE_URL}/2026-11/chaos/":
+            raise HTTPError(url, 404, "Not Found", None, None)
+        return site(url)
+    report = refresh(out, tmp_path / "raw", fetcher)
+    assert (report.new_months, report.no_statistics) == ([(MC, "2026-10")], ["2026-11"])
+    assert "no statistics on Smogon yet: 2026-11" in report.summary()
+
+
+def test_another_http_error_stops_the_run_instead_of_hiding_a_month(out, tmp_path):
+    before, site = _snapshot(out), _published("2026-10", "2026-11")
+
+    def fetcher(url):
+        if url == f"{BASE_URL}/2026-11/chaos/":
+            raise HTTPError(url, 503, "Unavailable", None, None)
+        return site(url)
+    with pytest.raises(HTTPError):
+        refresh(out, tmp_path / "raw", fetcher)
+    assert _snapshot(out) == before
+
+
+def test_a_stopped_backfill_does_not_fetch_its_downloads_again(out, tmp_path):
+    first = _site(**{"2026-10": {f"{FMT}-1500.json": _chaos()}, "2026-11": {f"{FMT}-1500.json": _chaos(cutoff=1760)}})
+    with pytest.raises(SpreadError):
+        refresh(out, tmp_path / "raw", first)
+    site = _published("2026-10", "2026-11")
+    assert len(refresh(out, tmp_path / "raw", site).new_months) == 2
+    assert [u.split("/")[-3] for u in site.downloads] == ["2026-11"]
+
+
+def test_every_regulation_of_the_registry_gets_the_months_of_its_own_format(out, tmp_path):
+    published = {f"{r.usage_format}-1500.json": _chaos(metagame=r.usage_format) for r in REGISTRY.regulations}
+    report = refresh(out, tmp_path / "raw", _site(**{"2023-06": published}), registry=REGISTRY)
+    assert report.new_months == [("gen9vgc2023regd", "2023-06")] + [      # Smogon calls its format "...regulationd"
+        (r.id, "2023-06") for r in REGISTRY.regulations if "2024" in r.id]
+    assert sorted(report.not_published) == sorted(r.id for r in REGISTRY.regulations if "2025" in r.id or "2026" in r.id)
 
 
 @pytest.mark.parametrize("wrong", [{"cutoff": 1760}, {"metagame": "gen9ou"}])
@@ -192,7 +257,7 @@ def test_names_map_the_showdown_id_to_the_pokeapi_name(tmp_path):
 
 
 def test_a_regulation_can_start_in_the_december_before_its_season(out, tmp_path):    # Reg G 2025: played from 2024-12
-    site = _site(**{"2025-12": {f"{FMT}-1500.json": _chaos()}})
+    site = _published("2025-12")
     assert refresh(out, tmp_path / "raw", site).new_months == [(MC, "2025-12")]
 
 
