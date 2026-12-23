@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { rulesSource, type CalcForm, type CalcMaster } from "../../../calc";
 import { PokemonEditor } from "../../../components/pokemon-editor/PokemonEditor";
+import type { UsageFile } from "../../../components/pokemon-editor/smogon-usage";
 import { Button } from "../../../components/ui/Button";
 import { SelectField } from "../../../components/ui/SelectField";
 import { calcLink, createTeamStore, MAX_MEMBERS, MAX_NAME, TERA_TYPES, type CalcSide, type Team, type TeamStore } from "../../../team";
@@ -86,7 +87,9 @@ export function useTeamBuilder(master: CalcMaster, env: BuilderEnv): TeamBuilder
 
 const field = "min-h-10 w-full rounded-r2 border border-control-border bg-surface px-2.5 py-1.5 font-sans text-table text-text";
 
-export function TeamBuilder({ master, api, env, metaLink }: { master: CalcMaster; api: TeamBuilderApi; env: BuilderEnv; metaLink?: MetaLinker }) {
+export function TeamBuilder({ master, api, env, metaLink, smogon }: {
+  master: CalcMaster; api: TeamBuilderApi; env: BuilderEnv; metaLink?: MetaLinker; smogon?: UsageFile;
+}) {
   const { state, store, setState } = api;
   const [{ confirm, copy, pageUrl, calcUrl }] = useState(env);
   const scope = useMemo(() => teamScope(state.regulation), [state.regulation]);
@@ -145,7 +148,7 @@ export function TeamBuilder({ master, api, env, metaLink }: { master: CalcMaster
             const link = (side: CalcSide) => `${calcUrl}${calcLink(side, member)}`;
             return (
               <li key={slot.key} className="min-w-0">
-                <PokemonEditor legend={`Pokémon ${i + 1}`} master={master} scope={scope} rules={TEAM_RULES} set={slot.set} teraTypes={TERA_TYPES}
+                <PokemonEditor legend={`Pokémon ${i + 1}`} master={master} scope={scope} rules={TEAM_RULES} set={slot.set} teraTypes={TERA_TYPES} smogon={smogon}
                   onChange={(set) => setState((s) => editMember(s, slot.key, set))} />
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-table">
                   <a className="text-primary" href={link("attacker")}>Attacker in calc ↗</a>

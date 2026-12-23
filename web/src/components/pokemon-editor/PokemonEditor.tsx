@@ -7,6 +7,7 @@ import { SelectField } from "../ui/SelectField";
 import { TypeBadge } from "../ui/TypeBadge";
 import { Sprite } from "./Sprite";
 import { formChoices, formOf, itemChoices, moveChoices, pickForm, STAT_LABEL, type EditorRules, type EditorScope, type PokemonSet } from "./editor-state";
+import { usageOfForm, type UsageFile } from "./smogon-usage";
 
 const rowSprite = (o: { value: string }) => <Sprite pokeId={Number(o.value)} size={32} alt="" />;
 const NONE = { value: "", label: "—" };
@@ -34,18 +35,22 @@ function StatInputs({ legend, max, values, onChange }: {
   );
 }
 
-export function PokemonEditor({ legend, master, scope, rules, set, onChange, teraTypes, children }: {
+export function PokemonEditor({ legend, master, scope, rules, set, onChange, teraTypes, smogon, children }: {
   legend: string; master: CalcMaster; scope: EditorScope; rules: EditorRules; set: PokemonSet; onChange: (set: PokemonSet) => void;
   /** Lists a Tera type control with these types (team builder). */
   teraTypes?: readonly string[];
+  /** Orders the items and moves by Smogon usage (#209); without data for the form, the usual order. */
+  smogon?: UsageFile;
   /** Shown above the Pokémon picker, e.g. "From a saved team". */
   children?: ReactNode;
 }) {
   const form = formOf(master, set.formId);
   const forms = useMemo(() => formChoices(master, scope, rules, { formId: set.formId }), [master, scope, rules, set.formId]);
-  const items = useMemo(() => itemChoices(master, scope, rules, { item: set.item }), [master, scope, rules, set.item]);
-  const moves = useMemo(() => set.moves.map((_, i) => moveChoices(master, scope, rules, { formId: set.formId, moves: set.moves }, i)),
-    [master, scope, rules, set.formId, set.moves]);
+  const usageFile = smogon?.file ?? null;
+  const usage = useMemo(() => usageFile && usageOfForm(usageFile, form), [usageFile, form]);
+  const items = useMemo(() => itemChoices(master, scope, rules, { item: set.item }, usage?.items), [master, scope, rules, set.item, usage]);
+  const moves = useMemo(() => set.moves.map((_, i) => moveChoices(master, scope, rules, { formId: set.formId, moves: set.moves }, i, usage?.moves)),
+    [master, scope, rules, set.formId, set.moves, usage]);
   const natures = useMemo(() => master.natures.map((n) => ({ value: n.name, label: natureLabel(n) })), [master]);
   const edit = (change: Partial<PokemonSet>) => onChange({ ...set, ...change });
   const optional = rules.moveSlots > 1;
@@ -78,6 +83,8 @@ export function PokemonEditor({ legend, master, scope, rules, set, onChange, ter
           value={String(set.moves[i] ?? "")} options={optional ? [NONE, ...list] : list}
           onChange={(v) => edit({ moves: set.moves.map((id, j) => (j === i ? (v === "" ? null : Number(v)) : id)) })} />)}
       </div>}
+      {(usage || smogon?.failed) && <p data-testid="smogon-source" className="my-2 text-label text-muted">
+        {usage?.source ?? "Smogon usage could not be loaded: usual order."}</p>}
       {moveNote && <p className="my-2 text-label text-muted">{moveNote}</p>}
       <p className="mb-1 mt-3 text-label font-semibold text-muted">EVs</p>
       <StatInputs legend="EVs" max={MAX_EV} values={set.evs} onChange={(evs) => edit({ evs })} />
