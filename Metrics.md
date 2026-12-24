@@ -200,7 +200,8 @@ Notes:
   share of that Pokémon's own appearances (items at most 1, "no item" included; moves at most 4). A Mega is its own row, as
   Smogon lists it. `n` = Smogon's `Raw count`, unweighted ladder appearances **at any rating**, so it overstates the ≥ 1500
   sample; Pokémon with Raw count < 100 are hidden. Smogon publishes no count per item or move, so their shares carry the
-  Pokémon's `n`. `battles` = the month's ladder battles at any rating.
+  Pokémon's `n`. `battles` = the month's ladder battles at any rating. The calc and the team builder order their item and
+  move lists by these shares (#209): latest month of the picked regulation, the form's own row only, else the usual order.
   Ladder format only, not Bo3. Smogon's extra folders `2023-09-DLC1` and `2023-12-DLC2` are not read: their battle counts
   suggest they are part of 2023-09 and 2023-12 (inferred, Smogon does not say), so adding them would count battles twice.
 

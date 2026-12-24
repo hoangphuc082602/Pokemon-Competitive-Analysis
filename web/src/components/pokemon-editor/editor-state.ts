@@ -3,6 +3,7 @@
 import {
   defaultSide, displayName, moveLabel, movesFor, STATS, type CalcForm, type CalcMaster, type CalcMove, type SideInput, type Stat, type Stats,
 } from "../../calc";
+import type { Shares } from "./smogon-usage";
 
 /** Suffix of a choice kept although the regulation does not allow or list it. */
 export const OUTSIDE = "not in this regulation";
@@ -147,25 +148,41 @@ export function formChoices(master: CalcMaster, scope: EditorScope, rules: Edito
   return list;
 }
 
-/** The items listed, grouped by category; an item kept from outside the regulation comes last, in a group of its own. */
-export function itemChoices(master: CalcMaster, scope: EditorScope, rules: EditorRules, set: Pick<PokemonSet, "item">): ChoiceGroup[] {
+const NO_SHARES: Shares = new Map();
+const shareText = (share: number) => (share < 0.0005 ? "<0.1%" : `${(100 * share).toFixed(1)}%`);
+/** The choices with a share first, highest first and labelled with it, then the others in their own order (#209). */
+function byShare<T extends { name: string }>(entries: T[], shares: Shares, choice: (e: T) => Choice): { used: Choice[]; rest: T[] } {
+  const share = (e: T) => shares.get(e.name) ?? 0;
+  const used = entries.filter((e) => share(e) > 0).sort((a, b) => share(b) - share(a))
+    .map((e) => ({ ...choice(e), label: `${choice(e).label} · ${shareText(share(e))}` }));
+  return { used, rest: entries.filter((e) => share(e) <= 0) };
+}
+
+/** The items listed: those with a Smogon share, then the others grouped by category; an item kept from outside the regulation comes last, in a group of its own. */
+export function itemChoices(master: CalcMaster, scope: EditorScope, rules: EditorRules, set: Pick<PokemonSet, "item">, shares = NO_SHARES): ChoiceGroup[] {
   const allowed = scope.itemNames && new Set(scope.itemNames);
   const groups = new Map<string, Choice[]>();
-  for (const it of master.items) {
-    if (allowed && !allowed.has(it.name)) continue;
+  const choice = (it: { name: string }) => ({ value: it.name, label: displayName(it.name) });
+  const { used, rest } = byShare(master.items.filter((it) => !allowed || allowed.has(it.name)), shares, choice);
+  for (const it of rest) {
     const label = displayName(it.category);
-    groups.set(label, [...(groups.get(label) ?? []), { value: it.name, label: displayName(it.name) }]);
+    groups.set(label, [...(groups.get(label) ?? []), choice(it)]);
   }
   const list = [...groups].map(([label, options]) => ({ label, options })).sort(byLabel);
+  if (used.length > 0) list.unshift({ label: "Smogon usage", options: used });
   if (set.item && !itemListed(master, scope, set.item) && keepsItem(master, scope, rules, set.item)) {
     list.push({ label: "Outside the regulation", options: [{ value: set.item, label: `${displayName(set.item)} (${OUTSIDE})` }] });
   }
   return list;
 }
 
-export function moveChoices(master: CalcMaster, scope: EditorScope, rules: EditorRules, set: Pick<PokemonSet, "formId" | "moves">, slot: number): Choice[] {
+/** The moves of one slot: those with a Smogon share, then the others by name. */
+export function moveChoices(master: CalcMaster, scope: EditorScope, rules: EditorRules, set: Pick<PokemonSet, "formId" | "moves">, slot: number,
+  shares = NO_SHARES): Choice[] {
   const moves = learned(master, scope, set.formId);
-  const list = moves.map((m) => ({ value: String(m.id), label: moveLabel(m) }));
+  const choice = (m: CalcMove) => ({ value: String(m.id), label: moveLabel(m) });
+  const { used, rest } = byShare(moves, shares, choice);
+  const list = [...used, ...rest.map(choice)];
   const picked = set.moves[slot];
   const outside = rules.keepOutside && !moves.some((m) => m.id === picked) ? master.moves.find((m) => m.id === picked) : undefined;
   if (outside) list.push({ value: String(outside.id), label: `${moveLabel(outside)} (${OUTSIDE})` });

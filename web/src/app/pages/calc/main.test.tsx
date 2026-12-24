@@ -35,7 +35,7 @@ it("opens a Team builder link on its side and drops it from the address bar, on 
   expect(document.querySelector("#app-header nav")).toBeTruthy();
   expect(document.querySelector("#app-footer")!.textContent).toContain("Pyodide (MPL-2.0)");
   expect(urls.filter((u) => u.endsWith("calc_master.json"))).toHaveLength(1);
-  expect(urls.filter((u) => u.endsWith("manifest.json"))).toHaveLength(0);   // no snapshot badge on this page
+  expect(urls.filter((u) => u.endsWith("manifest.json"))).toHaveLength(1);   // for the Smogon usage of the lists (#209)
 
   await act(async () => {
     window.location.hash = LINK.replace("#defender", "#attacker");

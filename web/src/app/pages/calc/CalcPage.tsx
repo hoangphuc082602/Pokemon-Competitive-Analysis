@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { displayName, type CalcField } from "../../../calc";
 import { PokemonEditor } from "../../../components/pokemon-editor/PokemonEditor";
+import { useSmogonUsage } from "../../../components/pokemon-editor/smogon-usage";
 import { Button } from "../../../components/ui/Button";
 import { CaveatStrip } from "../../../components/ui/CaveatStrip";
 import { InfoTip } from "../../../components/ui/InfoTip";
@@ -77,7 +78,7 @@ function useEngine(loadEngineArg: () => Promise<CalcEngine>): { engine: Load<Cal
   return { engine, retry: () => { setEngine({ status: "loading" }); setAttempt((n) => n + 1); } };
 }
 
-function Calculator({ data, loadEngine, storage, hash: hashArg, query: queryArg }: CalcPageProps & { data: CalcData }) {
+function Calculator({ data, fetchJson, base, loadEngine, storage, hash: hashArg, query: queryArg }: CalcPageProps & { data: CalcData }) {
   const { master } = data;
   const [hash] = useState(hashArg);
   const [query] = useState(queryArg);
@@ -104,6 +105,7 @@ function Calculator({ data, loadEngine, storage, hash: hashArg, query: queryArg 
 
   const { sides, regulation } = state;
   const scope = useMemo(() => regulationScope(regulation), [regulation]);
+  const smogon = useSmogonUsage(fetchJson, base, regulation.id);
   const ready = engine.status === "ready" ? engine.value : null;
   const outcome = useMemo(() => ready && calculate(data, sides, field, ready), [data, sides, field, ready]);
 
@@ -121,7 +123,7 @@ function Calculator({ data, loadEngine, storage, hash: hashArg, query: queryArg 
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
           <div className="md:col-span-2"><Button onClick={swap}>⇄ Swap attacker and defender</Button></div>
           {SIDES.map(([side, legend]) => (
-            <PokemonEditor key={side} legend={legend} master={master} scope={scope} rules={SIDE_RULES[side]} set={sides[side]}
+            <PokemonEditor key={side} legend={legend} master={master} scope={scope} rules={SIDE_RULES[side]} set={sides[side]} smogon={smogon}
               onChange={(set) => setState((s) => ({ ...s, sides: { ...s.sides, [side]: set } }))}>
               {/* keyed: after another regulation the same member can be picked again */}
               <SavedTeamPicker key={regulation.id} data={data} storage={storage} onPick={(member) => setState((s) => loadMember(data, s, side, member))} />

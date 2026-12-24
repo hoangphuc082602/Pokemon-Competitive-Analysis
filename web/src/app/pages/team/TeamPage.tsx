@@ -3,6 +3,7 @@
 // (#170). Mounted on team.html by main.tsx (#170).
 import { useEffect, useState } from "react";
 import { parseCalcMaster, withoutMegaForms, type CalcMaster } from "../../../calc";
+import { useSmogonUsage } from "../../../components/pokemon-editor/smogon-usage";
 import { Button } from "../../../components/ui/Button";
 import { StatusBlock } from "../../../components/ui/StatusBlock";
 import { BAND_LABEL, regulationLabel, type FetchJson, type Manifest } from "../../../data";
@@ -54,12 +55,13 @@ function Builder({ master, ...props }: TeamPageProps & { master: CalcMaster }) {
   const api = useTeamBuilder(master, props);
   const { load, start } = useTeamEngine(props.loadEngine);
   const manifest = useManifest(props.fetchJson, props.base);
+  const smogon = useSmogonUsage(props.fetchJson, props.base, api.state.regulation.id);
   const team = useDebounced(api.team, DEBOUNCE_MS);
   const engine = load.status === "ready" ? load.engine : null;
   const metaLink = manifest.status === "ready" ? metaLinker(master, manifest.manifest) : undefined;
   return (
     <>
-      <TeamBuilder master={master} api={api} env={props} metaLink={metaLink} />
+      <TeamBuilder master={master} api={api} env={props} metaLink={metaLink} smogon={smogon} />
       <section aria-labelledby="engine-title" className="my-6">
         <h2 id="engine-title" className="mb-2 mt-0 text-section font-bold">Analysis and suggestions</h2>
         <EngineControl load={load} start={start} />

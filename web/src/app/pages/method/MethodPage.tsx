@@ -144,7 +144,8 @@ export function MethodPage({ hash = "" }: { /** The location's fragment: the sec
             with the Pokémon, weighted by Smogon for the cutoff; a Mega is its own row. Item and move shares are
             weighted shares of that Pokémon's appearances. <B>n</B> is Smogon's raw count, at any rating; Pokémon under 100 are
             hidden. <B>This is not Team usage</B>: the battles, the weighting and the cutoff differ, so the two percentages
-            cannot be compared.
+            cannot be compared. The damage calculator and the team builder list a Pokémon's items and moves in this order,
+            with the share; without data for the form, the usual order.
           </p>
         </Topic>
       </section>
