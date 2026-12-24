@@ -303,3 +303,23 @@ def test_a_wrong_file_already_in_the_cache_is_refused(out, tmp_path):
     with pytest.raises(SpreadError, match="cutoff"):
         refresh(out, tmp_path / "raw", _site())
     assert not (out / "smogon_usage").exists()
+
+
+def _run(out, tmp_path, monkeypatch, site):
+    """The command as the data-update job runs it (#205); returns the PR body it wrote, or None."""
+    monkeypatch.setattr(entry_point, "REGISTRY", ONLY_MC)
+    body = tmp_path / "pr_body.md"
+    assert entry_point.main(["--out", str(out), "--raw", str(tmp_path / "raw"), "--pr-body", str(body)], site) == 0
+    return body.read_text(encoding="utf-8") if body.exists() else None
+
+
+def test_the_command_writes_the_change_report_as_a_pr_body(out, tmp_path, monkeypatch):
+    lines = _run(out, tmp_path, monkeypatch, _site()).splitlines()
+    assert f"- new Smogon usage month: {MC} 2026-11" in lines
+    assert "- needs local PokéAPI refresh (item / move ids without a name): brandnewitem" in lines
+
+
+def test_the_command_writes_no_pr_body_when_nothing_is_new(out, tmp_path, monkeypatch):
+    _run(out, tmp_path, monkeypatch, _site())
+    (tmp_path / "pr_body.md").unlink()
+    assert _run(out, tmp_path, monkeypatch, _site()) is None

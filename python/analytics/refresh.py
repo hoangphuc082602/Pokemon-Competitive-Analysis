@@ -1,13 +1,14 @@
 """Data-update entry point (ADR-026): what can be refreshed without MySQL, the replays or a PokéAPI crawl.
 
-    python -m python.analytics.refresh [--out web/public/data] [--raw data/raw/smogon]
+    python -m python.analytics.refresh [--out web/public/data] [--raw data/raw/smogon] [--pr-body FILE]
 
 So far (#204, #208): every month of Smogon usage of every regulation with a `usage_format` in the registry. A month that
 is already under --out is never downloaded again (delete its file to rebuild it), and downloads are cached under --raw, so
 a stopped backfill continues where it was. Smogon's extra folders 2023-09-DLC1 and 2023-12-DLC2 are not read: by their
 battle counts they are part of 2023-09 and 2023-12. Writes
 smogon_usage/<regulation>__<YYYY-MM>.json and lists the files in manifest.json (written by export_web, which must have
-run). Everything is fetched and checked before the first file is written. The change report says what is new.
+run). Everything is fetched and checked before the first file is written. The change report says what is new;
+--pr-body also writes it as Markdown, only when there is something new (the data-update job, #205, opens a PR from it).
 """
 from __future__ import annotations
 
@@ -53,6 +54,11 @@ class ChangeReport(NamedTuple):
         if self.unnamed:
             lines.append("needs local PokéAPI refresh (item / move ids without a name): " + ", ".join(self.unnamed))
         return "\n".join(lines)
+
+    def pr_body(self) -> str:
+        return ("Opened by the data-update job (`.github/workflows/data-update.yml`, ADR-026). Review the change report "
+                "and the CI result before merging.\n\n## Change report\n\n"
+                + "\n".join(f"- {line}" for line in self.summary().splitlines()) + "\n")
 
 
 def _links(fetcher: Fetcher, url: str) -> list[str]:
@@ -132,12 +138,16 @@ def refresh(out: Path, raw: Path, fetcher: Fetcher = download, registry: Registr
                         sorted(flagged))
 
 
-def main(argv=None) -> int:
+def main(argv=None, fetcher: Fetcher = download) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, default=Path("web/public/data"))
     ap.add_argument("--raw", type=Path, default=Path("data/raw/smogon"))
+    ap.add_argument("--pr-body", type=Path, help="write the change report here as Markdown when something is new")
     args = ap.parse_args(argv)
-    print(refresh(args.out, args.raw).summary())
+    report = refresh(args.out, args.raw, fetcher, REGISTRY)
+    print(report.summary())
+    if args.pr_body and report.changed:
+        args.pr_body.write_text(report.pr_body(), encoding="utf-8")
     entries, broken = manifest_entries(args.out), []
     for e in entries:
         p = json.loads((args.out / e["path"]).read_text(encoding="utf-8"))
