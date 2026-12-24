@@ -9,7 +9,8 @@ import pytest
 from python.analytics import refresh as entry_point
 from python.analytics.export_web import SCHEMA_VERSION
 from python.analytics.refresh import RefreshError
-from python.analytics.regulation_registry import REGISTRY, REGISTRY_PATH, parse_registry
+from python.analytics.regulation_registry import REGISTRY, REGISTRY_PATH
+from python.analytics.regulation_updates import HEAD_URL
 from python.analytics.smogon_spreads import BASE_URL, SpreadError
 from python.analytics.smogon_usage import invariants, names_from_master
 
@@ -18,11 +19,24 @@ FMT = "gen9championsvgc2026regmc"
 FILE = f"smogon_usage/{MC}__2026-11.json"
 MANIFEST = {"schema_version": 8, "snapshot_date": "2026-10-14", "min_n": 100, "regulations": [{"id": "r"}],
             "datasets": {"team_usage": [{"regulation": "r"}]}, "recommendation_weights": {"version": "v"}}
-ONLY_MC = REGISTRY._replace(regulations=tuple(r for r in REGISTRY.regulations if r.id == MC))
+CALC = {"schema_version": 8, "regulations": [], "forms": [], "items": []}
+HEAD = "a" * 40
 
 
-def refresh(out, raw, site, registry=ONLY_MC):
-    return entry_point.refresh(out, raw, site, registry)
+def write_config(folder, ids):
+    """The committed files refresh updates (python/analytics), with only the regulations `ids`."""
+    data = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+    rows = [r for r in data["regulations"] if r["id"] in ids]
+    (folder / "regulation_rules").mkdir(parents=True, exist_ok=True)
+    (folder / "regulations.json").write_text(json.dumps({**{k: v for k, v in data.items() if k != "regulations"},
+        "evaluation_headline": rows[0]["id"], "regulations": []}, indent=1).replace(
+        '"regulations": []', '"regulations": [\n  ' + ",\n  ".join(json.dumps(r) for r in rows) + "\n ]"), encoding="utf-8")
+    (folder / "regulation_flags.json").write_text("{}\n", encoding="utf-8")
+    return folder
+
+
+def refresh(out, raw, site):
+    return entry_point.refresh(out, raw, site, out.parent / "config", out.parent / "rules.json")
 
 
 def _mon(raw, usage, items, moves):
@@ -38,13 +52,21 @@ def _chaos(cutoff=1500, metagame=FMT, data=None):
 
 
 class Site:
-    """A fake smogon.com/stats: months -> the chaos files it publishes; records every request."""
+    """A fake smogon.com/stats (months -> the chaos files it publishes) and Pokémon Showdown repository (`showdown`: path
+    -> text or None; no format unless given); records every request."""
 
-    def __init__(self, months):
-        self.months, self.calls = months, []
+    def __init__(self, months, showdown=lambda path: "export const Formats: F = [\n];\n"):
+        self.months, self.showdown, self.calls = months, showdown, []
 
     def __call__(self, url):
         self.calls.append(url)
+        if url == HEAD_URL:
+            return json.dumps({"sha": HEAD}).encode()
+        if f"/{HEAD}/" in url:
+            text = self.showdown(url.split(f"/{HEAD}/")[1])
+            if text is None:
+                raise HTTPError(url, 404, "Not Found", None, None)
+            return text.encode()
         path = url.removeprefix(BASE_URL).strip("/")
         if not path:
             return "".join(f'<a href="{m}/">{m}/</a>' for m in ["2014-11", "2026-01-H1", *self.months]).encode()
@@ -70,6 +92,8 @@ def _published(*months):
 def out(tmp_path):
     (tmp_path / "web").mkdir()
     (tmp_path / "web" / "manifest.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
+    (tmp_path / "web" / "calc_master.json").write_text(json.dumps(CALC), encoding="utf-8")
+    write_config(tmp_path / "config", [MC])
     return tmp_path / "web"
 
 
@@ -205,7 +229,8 @@ def test_a_stopped_backfill_does_not_fetch_its_downloads_again(out, tmp_path):
 
 def test_every_regulation_of_the_registry_gets_the_months_of_its_own_format(out, tmp_path):
     published = {f"{r.usage_format}-1500.json": _chaos(metagame=r.usage_format) for r in REGISTRY.regulations}
-    report = refresh(out, tmp_path / "raw", _site(**{"2023-06": published}), registry=REGISTRY)
+    write_config(tmp_path / "config", [r.id for r in REGISTRY.regulations])
+    report = refresh(out, tmp_path / "raw", _site(**{"2023-06": published}))
     assert report.new_months == [("gen9vgc2023regd", "2023-06")] + [      # Smogon calls its format "...regulationd"
         (r.id, "2023-06") for r in REGISTRY.regulations if "2024" in r.id]
     assert sorted(report.not_published) == sorted(r.id for r in REGISTRY.regulations if "2025" in r.id or "2026" in r.id)
@@ -231,11 +256,13 @@ def test_without_a_manifest_it_can_extend_it_stops_before_any_request(out, tmp_p
 
 
 def test_only_regulations_with_a_usage_format_are_read(out, tmp_path):
-    data = copy.deepcopy(json.loads(REGISTRY_PATH.read_text(encoding="utf-8")))
+    path = tmp_path / "config" / "regulations.json"
+    data = _json(path)
     for r in data["regulations"]:
         r.pop("usage_format", None)
+    path.write_text(json.dumps(data), encoding="utf-8")
     site = _site()
-    assert not refresh(out, tmp_path / "raw", site, registry=parse_registry(data)).new_months
+    assert not refresh(out, tmp_path / "raw", site).new_months
     assert site.downloads == []
 
 
@@ -251,9 +278,11 @@ def test_invariants_name_what_does_not_hold(out, tmp_path):
 
 def test_names_map_the_showdown_id_to_the_pokeapi_name(tmp_path):
     (tmp_path / "item_raw.csv").write_text("item_id,item_name,effect\n1,focus-sash,\"Holds on, once.\"\n", encoding="utf-8")
+    (tmp_path / "stats_raw.csv").write_text("poke_id,pokemon\n122,mr-mime\n", encoding="utf-8")
     (tmp_path / "move_raw.csv").write_text("move_id,move_name\n1,u-turn\n2,will-o-wisp\n", encoding="utf-8")
     assert names_from_master(tmp_path) == {"items": {"focussash": "focus-sash"},
-                                           "moves": {"uturn": "u-turn", "willowisp": "will-o-wisp"}}
+                                           "moves": {"uturn": "u-turn", "willowisp": "will-o-wisp"},
+                                           "pokemon": {"mrmime": "mr-mime"}}
 
 
 def test_a_regulation_can_start_in_the_december_before_its_season(out, tmp_path):    # Reg G 2025: played from 2024-12
@@ -305,21 +334,22 @@ def test_a_wrong_file_already_in_the_cache_is_refused(out, tmp_path):
     assert not (out / "smogon_usage").exists()
 
 
-def _run(out, tmp_path, monkeypatch, site):
+def _run(out, tmp_path, site):
     """The command as the data-update job runs it (#205); returns the PR body it wrote, or None."""
-    monkeypatch.setattr(entry_point, "REGISTRY", ONLY_MC)
     body = tmp_path / "pr_body.md"
-    assert entry_point.main(["--out", str(out), "--raw", str(tmp_path / "raw"), "--pr-body", str(body)], site) == 0
+    assert entry_point.main(["--out", str(out), "--raw", str(tmp_path / "raw"), "--pr-body", str(body),
+                             "--config", str(tmp_path / "config"),
+                             "--rules-table", str(tmp_path / "rules.json")], site) == 0
     return body.read_text(encoding="utf-8") if body.exists() else None
 
 
-def test_the_command_writes_the_change_report_as_a_pr_body(out, tmp_path, monkeypatch):
-    lines = _run(out, tmp_path, monkeypatch, _site()).splitlines()
+def test_the_command_writes_the_change_report_as_a_pr_body(out, tmp_path):
+    lines = _run(out, tmp_path, _site()).splitlines()
     assert f"- new Smogon usage month: {MC} 2026-11" in lines
     assert "- needs local PokéAPI refresh (item / move ids without a name): brandnewitem" in lines
 
 
-def test_the_command_writes_no_pr_body_when_nothing_is_new(out, tmp_path, monkeypatch):
-    _run(out, tmp_path, monkeypatch, _site())
+def test_the_command_writes_no_pr_body_when_nothing_is_new(out, tmp_path):
+    _run(out, tmp_path, _site())
     (tmp_path / "pr_body.md").unlink()
-    assert _run(out, tmp_path, monkeypatch, _site()) is None
+    assert _run(out, tmp_path, _site()) is None

@@ -3,24 +3,15 @@
 import { useEffect } from "react";
 import { ScrollTable } from "../../../components/ui/ScrollTable";
 import { DamageCalcMethod } from "./DamageCalcMethod";
+import rules from "./regulation-rules.json";
 import { B, Part, Source, TEXT, Topic } from "./sections";
 import { TeamMethod } from "./TeamMethod";
 
 const SHOWDOWN_REPO = "https://github.com/smogon/pokemon-showdown";
 
 /** Showdown's format data each regulation's rules were read from: label, format, commit. A copy of `rules_source` in
- *  calc_master.json, so that the page need not load that file; MethodPage.test.tsx fails when they differ. */
-const RULES: [regulation: string, format: string, commit: string][] = [
-  ["Champions Reg M-A 2026", "[Gen 9 Champions] VGC 2026 Reg M-A", "81c39fb3facd"],
-  ["Reg I 2026", "[Gen 9] VGC 2026 Reg I", "6765d8422d28"],
-  ["Reg F 2026", "[Gen 9] VGC 2026 Reg F", "6765d8422d28"],
-  ["Reg J 2025", "[Gen 9] VGC 2025 Reg J", "acdbd55ee5be"],
-  ["Reg I 2025", "[Gen 9] VGC 2025 Reg I", "acdbd55ee5be"],
-  ["Reg H 2025", "[Gen 9] VGC 2025 Reg H", "08bcb3991275"],
-  ["Reg G 2024", "[Gen 9] VGC 2024 Reg G", "6e1ca1e3dcda"],
-  ["Reg F 2024", "[Gen 9] VGC 2024 Reg F", "d99f4bc97815"],
-  ["Reg D 2023", "[Gen 9] VGC 2023 Reg D", "81c39fb3facd"],
-];
+ *  calc_master.json, so that the page need not load that file; written by the data-update job and calc_master (#210). */
+const RULES = rules as [regulation: string, format: string, commit: string][];
 
 const PA = <>p<sub>A</sub></>;
 const PB = <>p<sub>B</sub></>;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens (or updates) the pull request of the data-update job (#205, ADR-026). Never pushes to main.
+# Opens (or updates) the pull request of the data-update job (#205, #210, ADR-026). Never pushes to main.
 #   data_update_pr.sh <pr-body.md>     run in a full clone of main after python.analytics.refresh --pr-body <pr-body.md>
 # No body file = nothing new = no PR. The branch belongs to the job: it is rebuilt from main on every change, unless
 # somebody else has committed to it while its PR is open. gh and git push authenticate with GH_TOKEN.
@@ -7,10 +7,11 @@ set -euo pipefail
 
 body=$1
 branch=data-update
-data=web/public/data
+data=(web/public/data python/analytics/regulations.json python/analytics/regulation_flags.json
+  python/analytics/regulation_rules web/src/app/pages/method/regulation-rules.json)     # what refresh writes
 bot_name="github-actions[bot]"
 bot_email="41898282+github-actions[bot]@users.noreply.github.com"
-title="Data update: new Smogon usage months"
+title="Data update: Smogon usage, rules, regulations"
 # the token goes from the environment to git through gh: never in a URL, a git config file or a command line
 auth=(-c credential.helper= -c "credential.helper=!gh auth git-credential")
 
@@ -19,7 +20,7 @@ if [ ! -f "$body" ]; then
   exit 0
 fi
 
-git add -- "$data"
+git add -- "${data[@]}"
 git -c user.name="$bot_name" -c user.email="$bot_email" commit --quiet -m "$title"
 
 # a fork can have a branch of the same name: only a PR from this repository counts
@@ -29,7 +30,7 @@ remote_tip=$(git "${auth[@]}" ls-remote origin "refs/heads/$branch" | cut -f1)
 
 if [ -n "$pr" ] && [ -n "$remote_tip" ]; then
   git "${auth[@]}" fetch --quiet origin "$remote_tip"
-  if git diff --quiet "$remote_tip" HEAD -- "$data"; then
+  if git diff --quiet "$remote_tip" HEAD -- "${data[@]}"; then
     echo "Pull request #$pr already has these files: nothing to do."
     exit 0
   fi
