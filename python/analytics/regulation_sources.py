@@ -27,6 +27,7 @@ VERSION_GROUPS = tuple(dict.fromkeys(g.version_group for g in REGISTRY.games))  
 
 RULES_DIR = Path(__file__).with_name("regulation_rules")
 RULES_SCHEMA = 1                         # <regulation>.json written by python/crawl_data/data_regulation_rules.py
+RULES_SOURCE = "Pokémon Showdown format data, "      # rules_source = this + "<format> @ <commit>"
 MEGA_FORM = re.compile(r"-mega(-|$)")    # PokéAPI Mega form names: charizard-mega-x, floette-mega, magearna-original-mega
 
 
@@ -44,11 +45,16 @@ def load_rules(regulation: str, rules_dir: Path = RULES_DIR) -> RegulationRules 
     if not path.exists():
         return None
     rule = json.loads(path.read_text(encoding="utf-8"))
+    return parse_rules(rule, regulation, str(path))
+
+
+def parse_rules(rule: dict, regulation: str, where: str = "rule file") -> RegulationRules:
+    """The rules in the content of a rule file; ValueError when it is of another schema or regulation."""
     if (rule["schema_version"], rule["regulation"]) != (RULES_SCHEMA, regulation):
-        raise ValueError(f"{path}: schema {rule['schema_version']} of {rule['regulation']!r}, expected {RULES_SCHEMA} "
+        raise ValueError(f"{where}: schema {rule['schema_version']} of {rule['regulation']!r}, expected {RULES_SCHEMA} "
                          f"of {regulation!r}: run python.crawl_data.data_regulation_rules again")
     source = rule["source"]
-    return RegulationRules(f"Pokémon Showdown format data, {source['format']} @ {source['commit'][:12]}",
+    return RegulationRules(f"{RULES_SOURCE}{source['format']} @ {source['commit'][:12]}",
                            frozenset(rule["forms"]) | frozenset(rule["secondary_forms"]), frozenset(rule["items"]),
                            frozenset(rule["mega_forms"]))
 

@@ -51,6 +51,15 @@ NEUTRAL_RULES = frozenset({"VGC Timer", "Open Team Sheets", "Force Open Team She
 Read = Callable[[str], "str | None"]     # path in the Showdown repo -> text, None when the commit has no such file
 
 
+class UnknownNames(ShowdownDataError):
+    """Pokémon, Megas or items of the rules (`names`, Showdown's) without a PokéAPI name."""
+
+    def __init__(self, names: list[str]):
+        super().__init__(f"{len(names)} names without a PokéAPI name in the crawled data (crawl newer data or "
+                         f"add them to {OVERRIDES.name}): {names}")
+        self.names = names
+
+
 def showdown_id(name: str) -> str:
     """Showdown's toID: "Charizard-Mega-X" -> "charizardmegax"."""
     return re.sub(r"[^a-z0-9]", "", name.lower())
@@ -245,8 +254,7 @@ def to_pokeapi(found: dict, pokemon: set[str], items: set[str]) -> tuple[dict, d
     main = [*found["forms"], *found["megas"]]
     missing = [n for n in main if form(n) is None] + [n for n in found["items"] if item(n) is None]
     if missing:
-        raise ShowdownDataError(f"{len(missing)} names without a PokéAPI name in the crawled data (crawl newer data or "
-                                f"add them to {OVERRIDES.name}): {missing}")
+        raise UnknownNames(missing)
     sources: dict[str, list[str]] = {}
     for n in main:
         sources.setdefault(form(n), []).append(n)
@@ -273,6 +281,10 @@ def build(read: Read, regulation: str, commit: str, pokemon: set[str], items: se
             "source": {"repository": f"https://github.com/{REPO}", "commit": commit, "format": found["format"],
                        "mod": found["mod"], "retrieved": retrieved},
             "bans": found["bans"], **rule}, notes
+
+
+def rule_text(rule: dict) -> str:
+    return json.dumps(rule, ensure_ascii=False, indent=1) + "\n"
 
 
 # ---------------------------------------------------------------- command line
@@ -317,7 +329,7 @@ def main(argv=None) -> int:
     rule, notes = build(cached_reader(commit, args.cache), args.regulation, commit, pokemon, items,
                         dt.date.today().isoformat())
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(rule, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    target.write_text(rule_text(rule), encoding="utf-8", newline="\n")
     print(target)
     _print_checks(rule, notes, before)
     return 0

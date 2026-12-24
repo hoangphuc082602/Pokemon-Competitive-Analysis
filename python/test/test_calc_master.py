@@ -362,3 +362,10 @@ def test_a_learnset_lists_the_weather_and_terrain_moves_the_form_learns(master):
     assert _get(out, 10194)["learnsets"][SV]["field_moves"] == ["grassy-terrain"]   # borrowed with its source (Calyrex)
     assert {m["name"] for m in out["moves"]} == {"flamethrower", "flare-blitz", "shadow-ball", "counter", "low-kick"}
     assert out["schema_version"] == 8
+
+
+def test_without_rules_only_the_megas_of_the_listed_species_are_listed():      # #210: the forms are the whole document's
+    forms = [{"poke_id": i, "species": s, "form": f, "mega": "mega" in f} for i, s, f in [
+        (6, "Charizard", "charizard"), (10034, "Charizard", "charizard-mega-x"), (10037, "Alakazam", "alakazam-mega")]]
+    entry, = calc_master.regulation_entries(forms, [], [{"id": M_A, "label": "M-A", "poke_ids": [6]}], {M_A: None})
+    assert (entry["forms"], entry["mega_forms"], entry["allowed_forms"]) == ([6], [10034], None)

@@ -52,11 +52,12 @@ import pandas as pd
 
 from python.analytics.dim_tables import parse_regulation
 from python.analytics.export_web import FORBIDDEN, form_master
-from python.analytics.regulation_sources import (MEGA_FORM, RULES_DIR, VERSION_GROUPS, RegulationRules, learnset_name,
-                                                 load_rules, version_group)
+from python.analytics.regulation_sources import (MEGA_FORM, RULES_DIR, RULES_SOURCE, VERSION_GROUPS, RegulationRules,
+                                                 learnset_name, load_rules, version_group)
 from python.calculations.nature_calc import STAT_MAPPING
 from python.recommendation.duo_type import TERRAIN_MOVES, WEATHER_MOVES
 
+RULES_TABLE = Path(__file__).resolve().parents[2] / "web/src/app/pages/method/regulation-rules.json"
 SCHEMA_VERSION = 8   # 8: regulations[].allowed_forms, items, rules_source (was mega_forms_source) (#147); 7: regulations[].mega_forms_source, only allowed Megas (#131); 6: learnsets[].field_moves (#119); 5: Mega forms, forms[].mega, regulations[].mega_forms (#97); 4: moves without a base power, fixed_damage (#103); 3: learnsets per version group (#37); 2: items (#17)
 STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"]
 FILES = ("stats_raw.csv", "pokemon_type_raw.csv", "data_type.csv", "type_effectiveness.csv", "ability_raw.csv", "pokemon_ability.csv",
@@ -189,24 +190,9 @@ def build(master: Path, forms: list[dict], regulations: list[dict], rules_dir: P
                           "abilities_from": None if own_abilities or default == pid else default,
                           "mega": bool(MEGA_FORM.search(f["form"])),
                           "learnsets": {g: _learnset(learnsets, g, pid, default) for g in games}})
-    exported = {f["poke_id"] for f in out_forms}
     items = _held_items(t["item_raw.csv"])
-    regs = []
-    for r in sorted(regulations, key=_newest_first):
-        rid, rule = r["id"], rules[r["id"]]
-        listed = {int(p) for p in r["poke_ids"]} & exported & given
-        can_list, megas = scope[rid] & exported, set()
-        if groups_used[rid] in MEGA_GROUPS:
-            megas = {m for p in can_list for m in megas_of.get(species_of.get(p, p), ())} & exported - listed
-            if allowed[rid] is not None:
-                megas &= allowed[rid].megas
-        if rule is not None:
-            listed &= can_list | allowed[rid].megas             # an allowed Mega in its team usage stays in forms
-        regs.append({"id": rid, "label": r["label"], "version_group": groups_used[rid], "forms": sorted(listed),
-                     "allowed_forms": None if rule is None else sorted(can_list | listed),
-                     "mega_forms": sorted(megas),
-                     "items": None if rule is None else [i["name"] for i in items if i["name"] in rule.items],
-                     "rules_source": None if rule is None else rule.source})
+    seen = [{**r, "poke_ids": given & {int(p) for p in r["poke_ids"]}} for r in regulations]
+    regs = regulation_entries(out_forms, items, seen, rules)
     used = sorted({m for f in out_forms for ls in f["learnsets"].values() for m in ls["moves"]})
     natures = [{"name": str(r.nature_name), "increased": _stat(r.increased_stat), "decreased": _stat(r.decreased_stat)}
                for r in t["pokemon_nature_info.csv"].itertuples(index=False)]
@@ -215,6 +201,42 @@ def build(master: Path, forms: list[dict], regulations: list[dict], rules_dir: P
              for a, d, m in zip(te["attack_type_id"], te["defense_type_id"], te["multiplier"]) if float(m) != 1.0]
     return {"schema_version": SCHEMA_VERSION, "level": 50, "regulations": regs, "forms": out_forms, "skipped": skipped,
             "moves": [damaging[m] for m in used], "natures": natures, "type_chart": chart, "items": items}
+
+
+def regulation_entries(forms: list[dict], items: list[dict], regulations: list[dict],
+                       rules: dict[str, RegulationRules | None]) -> list[dict]:
+    """`regulations[]` of the document from its own `forms` and `items`, so the data-update job can rebuild it without the
+    PokéAPI crawl (#210). `regulations`: {id, label, poke_ids seen in its team usage}; `rules`: id -> rule or None."""
+    by_id = {f["poke_id"]: f for f in forms}
+    entries = []
+    for r in sorted(regulations, key=_newest_first):
+        rule, group = rules[r["id"]], version_group(r["id"])
+        seen = {int(p) for p in r["poke_ids"]} & by_id.keys()
+        can_list = seen if rule is None else {p for p, f in by_id.items() if f["form"] in rule.forms}
+        megas: set[int] = set()
+        if group in MEGA_GROUPS:
+            species = {by_id[p]["species"] for p in can_list}
+            megas = {p for p, f in by_id.items() if f["mega"] and f["species"] in species
+                     and (rule is None or f["form"] in rule.mega_forms)} - seen
+        if rule is not None:                                    # an allowed Mega in its team usage stays in forms
+            seen = {p for p in seen if p in can_list or by_id[p]["form"] in rule.mega_forms}
+        entries.append({"id": r["id"], "label": r["label"], "version_group": group, "forms": sorted(seen),
+                        "allowed_forms": None if rule is None else sorted(can_list | seen),
+                        "mega_forms": sorted(megas),
+                        "items": None if rule is None else [i["name"] for i in items if i["name"] in rule.items],
+                        "rules_source": None if rule is None else rule.source})
+    return entries
+
+
+def rules_table(regulations: list[dict]) -> str:
+    """The Method page's table (RULES_TABLE): [label, Showdown format, commit] of each entry of `regulations[]` with
+    rules, so that the page need not load calc_master.json."""
+    rows = []
+    for r in regulations:
+        if r["rules_source"] is not None:
+            fmt, _, commit = r["rules_source"].removeprefix(RULES_SOURCE).rpartition(" @ ")
+            rows.append([r["label"], fmt, commit])
+    return "[\n" + ",\n".join(f"  {json.dumps(row, ensure_ascii=False)}" for row in rows) + "\n]\n"
 
 
 def _megas_of_species(stats: pd.DataFrame) -> dict[int, list[int]]:
@@ -277,14 +299,17 @@ def read_regulations(data: Path) -> list[dict]:
     """The manifest regulations of a web export with the poke_ids of their team_usage/<id>__all.json. Species-level
     rows (masked / unlisted forms, #24: poke_id null) add no form: none is guessed (BR-05); the forms seen of such a
     species have rows of their own."""
-    regs = []
-    for r in json.loads((Path(data) / "manifest.json").read_text(encoding="utf-8"))["regulations"]:
-        path = Path(data) / "team_usage" / f"{r['id']}__all.json"
-        if not path.exists():
-            raise CalcMasterError(f"{path} not found (run export_web first)")
-        rows = json.loads(path.read_text(encoding="utf-8"))["rows"]
-        regs.append({"id": r["id"], "label": r["label"], "poke_ids": [int(x["poke_id"]) for x in rows if x["poke_id"] is not None]})
-    return regs
+    regs = json.loads((Path(data) / "manifest.json").read_text(encoding="utf-8"))["regulations"]
+    return [{"id": r["id"], "label": r["label"], "poke_ids": seen_forms(data, r["id"])} for r in regs]
+
+
+def seen_forms(data: Path, regulation: str) -> list[int]:
+    """The poke_ids in team_usage/<regulation>__all.json of a web export."""
+    path = Path(data) / "team_usage" / f"{regulation}__all.json"
+    if not path.exists():
+        raise CalcMasterError(f"{path} not found (run export_web first)")
+    rows = json.loads(path.read_text(encoding="utf-8"))["rows"]
+    return [int(x["poke_id"]) for x in rows if x["poke_id"] is not None]
 
 
 def _print_checks(data: dict, forms: list[dict], regulations: list[dict], rules_dir: Path = RULES_DIR) -> None:
@@ -327,6 +352,8 @@ def main(argv=None) -> int:
     ap.add_argument("--data", type=Path, default=Path("web/public/data"),
                     help="web export: species_forms.json, manifest.json, team_usage/")
     ap.add_argument("--out", type=Path, default=Path("web/public/data/calc_master.json"))
+    ap.add_argument("--rules-table", type=Path,
+                    help="also write the Method page's rules table (web/src/app/pages/method/regulation-rules.json)")
     args = ap.parse_args(argv)
 
     forms = json.loads((args.data / "species_forms.json").read_text(encoding="utf-8"))
@@ -335,6 +362,8 @@ def main(argv=None) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     args.out.write_text(text, encoding="utf-8")
+    if args.rules_table:
+        args.rules_table.write_text(rules_table(data["regulations"]), encoding="utf-8", newline="\n")
     print(f"{args.out}: {len(text.encode('utf-8')):,} B; forms {len(data['forms'])} of {len(forms)} in "
           f"species_forms.json; skipped (no typing / base stats): {len(data['skipped'])} {data['skipped'][:10]}; "
           f"default regulation {data['regulations'][0]['id'] if data['regulations'] else None}")

@@ -12,6 +12,9 @@ SCRIPT = Path(__file__).parents[2] / ".github" / "scripts" / "data_update_pr.sh"
 BASH = shutil.which("bash")
 pytestmark = pytest.mark.skipif(BASH is None or (os.name == "nt" and "MSYSTEM" not in os.environ),
                                 reason="needs bash (on Windows: run pytest from Git Bash)")
+DATA = "web/public/data/month.json"
+CONFIG = [f"python/analytics/{f}" for f in ("regulations.json", "regulation_flags.json", "regulation_rules/r.json")] + [
+    "web/src/app/pages/method/regulation-rules.json"]
 # `gh pr list` answers with the PR number in the file `open_pr`, if there is one
 GH = """#!/usr/bin/env bash
 echo "$*" >> "$GH_DIR/calls"
@@ -27,7 +30,8 @@ class Repo:
         (tmp / "gh" / "gh").chmod(0o755)
         self.git("init", "-q", "--bare", "-b", "main", str(self.remote), cwd=tmp)
         self.checkout()
-        self.write("old")
+        for path in (DATA, *CONFIG):
+            self.write("old", path)
         self.git("add", ".")
         self.git("commit", "-qm", "start")
         self.git("push", "-q", "origin", "HEAD:main")
@@ -42,18 +46,18 @@ class Repo:
         self.clone = self.tmp / f"clone{len(list(self.tmp.glob('clone*')))}"
         self.git("clone", "-q", str(self.remote), str(self.clone), cwd=self.tmp)
 
-    def write(self, text):
-        path = self.clone / "web" / "public" / "data" / "month.json"
+    def write(self, text, path=DATA):
+        path = self.clone / path
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def job(self, data=None):
-        """One run in a new clone: `data` = what refresh wrote, None = nothing new. Returns (exit code, `gh` changes)."""
+    def job(self, data=None, path=DATA):
+        """One run in a new clone: `data` = what refresh wrote to `path`, None = nothing new. Returns (exit code, `gh` changes)."""
         self.checkout()
         body = self.tmp / "body.md"
         body.unlink(missing_ok=True)
         if data:
-            self.write(data)
+            self.write(data, path)
             body.write_text("report", encoding="utf-8")
         calls = self.tmp / "gh" / "calls"
         calls.unlink(missing_ok=True)
@@ -69,8 +73,8 @@ class Repo:
     def heads(self):
         return dict(reversed(line.split()) for line in self.git("ls-remote", "--heads", "origin").splitlines())
 
-    def proposed(self):
-        return self.git("--git-dir", str(self.remote), "show", "data-update:web/public/data/month.json")
+    def proposed(self, path=DATA):
+        return self.git("--git-dir", str(self.remote), "show", f"data-update:{path}")
 
 
 @pytest.fixture
@@ -102,6 +106,14 @@ def test_newer_data_updates_the_open_pr(repo):
     repo.pr_is_open()
     assert repo.job("newer") == (0, ["api PATCH repos/{owner}/{repo}/pulls/7"])
     assert repo.proposed() == "newer"
+
+
+@pytest.mark.parametrize("path", CONFIG)
+def test_a_rule_flag_or_registry_change_alone_opens_and_updates_the_pr(repo, path):       # #210
+    assert repo.job("new", path) == (0, ["pr create --base main --head data-update"])
+    repo.pr_is_open()
+    assert repo.job("newer", path) == (0, ["api PATCH repos/{owner}/{repo}/pulls/7"])
+    assert repo.proposed(path) == "newer"
 
 
 def test_a_branch_left_by_a_closed_pr_is_reused(repo):

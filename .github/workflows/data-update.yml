@@ -1,7 +1,7 @@
 name: Data update
 
-# Once a month, or by hand: adds the new Smogon usage months and opens a pull request with the change report (#205,
-# ADR-026). Never pushes to main. The pull request is made with DATA_BOT_TOKEN (fine-grained token of this repository
+# Once a month, or by hand: adds the new Smogon usage months, follows Pokémon Showdown's rules, proposes new regulations
+# (#210) and opens a pull request with the change report (#205, ADR-026). Never pushes to main. The pull request is made with DATA_BOT_TOKEN (fine-grained token of this repository
 # only: contents + pull requests, read and write), because one made with GITHUB_TOKEN would not start CI.yml.
 on:
   schedule:

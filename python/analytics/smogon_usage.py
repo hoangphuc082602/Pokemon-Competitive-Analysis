@@ -12,7 +12,8 @@ smogon_usage/<regulation>__<YYYY-MM>.json: source, regulation, format, month, cu
     raw_count   Smogon's Raw count: unweighted ladder appearances at any rating, so not the size of the >= 1500 sample.
                 Below MIN_RAW_COUNT the Pokémon is hidden; Smogon gives no count per item or move
     names       items / moves carry Showdown's id and the PokéAPI name from smogon_names.json (committed, so CI needs no
-                PokéAPI data); name = null when it is not there: flagged by refresh, never guessed
+                PokéAPI data); name = null when it is not there: flagged by refresh, never guessed. Its Pokémon names
+                serve the rule files (#210)
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ NAMES_PATH = Path(__file__).with_name("smogon_names.json")
 
 
 def load_names(path: Path = NAMES_PATH) -> dict[str, dict[str, str]]:
-    """{"items": {Showdown id: PokéAPI name}, "moves": {...}}"""
+    """{"items": {Showdown id: PokéAPI name}, "moves": {...}, "pokemon": {...}}"""
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -97,11 +98,13 @@ def invariants(payload: dict) -> dict[str, bool]:
 
 
 def names_from_master(master: Path) -> dict[str, dict[str, str]]:
-    """Showdown id (letters and digits of the name) -> PokéAPI name, from the crawled item_raw.csv and move_raw.csv."""
+    """Showdown id (letters and digits of the name) -> PokéAPI name, from the crawled item_raw.csv, move_raw.csv
+    and stats_raw.csv."""
     def read(file: str, column: str) -> dict[str, str]:
         with open(master / file, encoding="utf-8", newline="") as f:
             return {re.sub(r"[^a-z0-9]", "", n): n for n in sorted(r[column] for r in csv.DictReader(f))}
-    return {"items": read("item_raw.csv", "item_name"), "moves": read("move_raw.csv", "move_name")}
+    return {"items": read("item_raw.csv", "item_name"), "moves": read("move_raw.csv", "move_name"),
+            "pokemon": read("stats_raw.csv", "pokemon")}
 
 
 def main(argv=None) -> int:
@@ -111,7 +114,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     names = names_from_master(args.master)
     NAMES_PATH.write_text(json.dumps(names, indent=0, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-    print(f"wrote {len(names['items'])} items, {len(names['moves'])} moves to {NAMES_PATH}")
+    print(f"wrote {len(names['items'])} items, {len(names['moves'])} moves, {len(names['pokemon'])} Pokémon to {NAMES_PATH}")
     return 0
 
 
