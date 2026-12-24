@@ -1,0 +1,53 @@
+name: Data update
+
+# Once a month, or by hand: adds the new Smogon usage months and opens a pull request with the change report (#205,
+# ADR-026). Never pushes to main. The pull request is made with DATA_BOT_TOKEN (fine-grained token of this repository
+# only: contents + pull requests, read and write), because one made with GITHUB_TOKEN would not start CI.yml.
+on:
+  schedule:
+    - cron: "17 6 5 * *"      # the 5th, 06:17 UTC; a month Smogon has not published yet is found by the next run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-update
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HAS_TOKEN: ${{ secrets.DATA_BOT_TOKEN != '' }}
+    steps:
+      - name: Check that the secret DATA_BOT_TOKEN exists
+        if: env.HAS_TOKEN != 'true'
+        run: |
+          echo "::error::Create the repository secret DATA_BOT_TOKEN (README, Data update job)."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Refresh the data
+        shell: bash
+        run: python -m python.analytics.refresh --pr-body "$RUNNER_TEMP/pr_body.md"
+
+      - name: Open or update the pull request
+        shell: bash
+        run: bash .github/scripts/data_update_pr.sh "$RUNNER_TEMP/pr_body.md"
+        env:
+          GH_TOKEN: ${{ secrets.DATA_BOT_TOKEN }}
