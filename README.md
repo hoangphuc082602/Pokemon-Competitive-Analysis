@@ -131,6 +131,7 @@ Python · pandas · NumPy · PyArrow / Parquet · SQLAlchemy + PyMySQL · MySQL 
 ```text
 .
 ├── python/
+│   ├── pipeline.py        # the local replay pipeline as one resumable command
 │   ├── crawl_data/        # PokéAPI crawlers (data_*.py) and the replay scraper (data_vgc.py)
 │   ├── calculations/      # stats, nature, type chart, damage, KO %, speed, roles, team validation
 │   ├── database/          # db_connection.py (reads .env), table loaders, to_sql.py (Parquet -> MySQL)
@@ -247,9 +248,26 @@ The prototype reads the master data from MySQL, so step 3 must be done first. It
 
 ### 5. Battle-log pipeline (optional)
 
+**The whole pipeline in one command** (#206), from the replay crawl to the web export (steps 5, 6, 8 and 9 below, and the name map of 7):
+
 ```bash
-pip install poke-env                                  # only needed for the replay scraper
-python -m python.crawl_data.data_vgc --num_workers 4  # scrape replay logs -> data/vgc_data/*.parquet
+python -m python.pipeline --output-dir data/output --dry-run   # list the steps, their state and why each would run; runs nothing
+python -m python.pipeline --output-dir data/output             # first run
+python -m python.pipeline --output-dir data/output --resume    # after a crash, or when there is something new: skips finished steps
+```
+
+Steps run one at a time, each in its own process; the first failure stops the run. Finished steps leave a marker (`data/pipeline/<step>/_DONE`; the parser has its own, below). A step runs again when its arguments or a file it reads or wrote have changed, and so does every step after it that reads its output. After a change of code, delete the step's marker folder. A run without `--resume` refuses to start over earlier results.
+
+- The replay formats come from the active regulations of `python/analytics/regulations.json`. A format is crawled only if no file in `data/vgc_data/` holds its replays; `--formats F…` limits the crawl to some formats, `--formats` alone turns it off. To fetch newer replays of a format crawled this way, delete its `data/vgc_data/<format>.parquet` and use `--resume`.
+- `--skip-mysql` leaves out the event-table load (step 6, always with `--resume`, never truncating) and the aggregate tables in MySQL. The name map still reads the Pokémon master data from MySQL.
+- `--workers` (default 3) and `--chunk-rows` (default 10,000) go to the parser.
+- Not included: PokéAPI crawls, rule files, Smogon data (`python.analytics.refresh`), `eda_report` and the recommender evaluations.
+
+The same steps by hand:
+
+```bash
+python -m python.crawl_data.data_vgc --all-replays --logs data/battle_logs --out data/vgc_data --num_workers 4   # replay logs of every active format -> data/battle_logs/*.json -> data/vgc_data/<format>.parquet
+# without --all-replays: only open-team-sheet battles without Zoroark (VGC-Bench's selection; needs `pip install poke-env`); use another --logs and --out for it, the two selections must not mix
 
 # parse: the replay id becomes battle_id
 python parser/runner.py --data-dir data/vgc_data --out-dir data/output --workers 4 --id-col id
@@ -257,7 +275,7 @@ python parser/runner.py --data-dir data/vgc_data --out-dir data/output --workers
 python parser/runner.py --help                        # all options (--chunk-rows, --batch, --limit-rows, --dry-run ...)
 ```
 
-Memory stays flat: logs are read in chunks (`--chunk-rows`) and only a few tasks are in flight. Each source file is written to `data/output/parts/<file>/` and marked `_DONE`, so a crash only loses the file being processed; when all files are done the parts are merged into one `<table>.parquet` per table (the `parts/` folder can then be deleted). A full run (3.6M battles) takes under an hour on the author's machine.
+Memory stays flat: logs are read in chunks (`--chunk-rows`) and only a few tasks are in flight. Each source file is written to `data/output/parts/<file>/` and marked `_DONE`, so a crash only loses the file being processed; when all files are done the parts are merged into one `<table>.parquet` per table (the `parts/` folder can then be deleted, but the pipeline command and `--resume` need it to skip finished files). A full run (3.6M battles) takes under an hour on the author's machine.
 
 ### 6. Load Parquet into MySQL
 

@@ -472,6 +472,12 @@ def _battle_ids(part: Path) -> set[str]:
     return set(pq.read_table(path, columns=["battle_id"]).column(0).to_pylist())
 
 
+def part_done(part: Path, source: Path) -> bool:
+    """Whether `part` holds the finished parse of `source` as it is now (a source file replaced later does not count)."""
+    marker = part / "_DONE"
+    return marker.exists() and marker.stat().st_mtime_ns >= source.stat().st_mtime_ns
+
+
 def _log_column(pf: "pq.ParquetFile", log_col: Optional[str]) -> str:
     names = pf.schema_arrow.names
     if log_col:
@@ -554,7 +560,7 @@ def run(
     """Parse every parquet file in data_dir.
 
     Each source file is written to its own folder out_dir/parts/<file>/ and marked with a _DONE file when
-    complete, so a crash only loses the file being processed (--resume skips finished files). When every file
+    complete, so a crash only loses the file being processed (--resume skips finished files, unless the source file is newer). When every file
     is done the parts are merged into out_dir/<table>.parquet.
     """
     stats = RunStats()
@@ -583,7 +589,7 @@ def run(
         with ErrorLog(error_log_path, append=resume) as err_log:
             for pq_idx, pq_path in enumerate(parquet_files, start=1):
                 part = parts_dir / pq_path.stem
-                if not dry_run and (part / "_DONE").exists():
+                if not dry_run and part_done(part, pq_path):
                     ids = _battle_ids(part)
                     seen_battle_ids |= ids
                     stats.parsed_ok += len(ids)
@@ -619,7 +625,8 @@ def run(
 
     if not dry_run and part_dirs:
         log.info("Merging %d part(s) into %s", len(part_dirs), out_dir)
-        merge_parts(out_dir, part_dirs)
+        # in the order they were finished: a new file's rows go after the rows to_sql may already have loaded
+        merge_parts(out_dir, sorted(part_dirs, key=lambda p: (p / "_DONE").stat().st_mtime_ns))
 
     # ── Summary ───────────────────────────────────────────────────────────────
     log.info("\n" + "=" * 60)
