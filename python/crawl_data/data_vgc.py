@@ -1,23 +1,29 @@
 """
-Battle log scraping module for VGC-Bench.
+Battle log scraping module, from VGC-Bench.
 
-Scrapes battle replay logs from Pokemon Showdown's replay database for use
-in behavior cloning. Filters logs to ensure they have complete team information
-and are suitable for training data extraction.
+Scrapes battle replay logs from Pokemon Showdown's replay database into
+<logs>/logs_<format>.json (a rerun continues from it) and, with --out, writes each finished
+format as <out>/<format>.parquet, the source files of parser/runner.py (#206).
+
+By default only the replays VGC-Bench can learn from are kept: both teams declared (open team
+sheets), no Zoroark. --all-replays keeps every replay: the population of our metrics.
 """
 
 import argparse
 import json
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import requests
-from poke_env.battle import Pokemon
 
 from python.analytics.regulation_registry import REGISTRY
+from python.crawl_data.pokeapi_crawl import fetch_json
 
 FORMATS = REGISTRY.crawl_formats()   # python/analytics/regulations.json (#203)
 
@@ -29,7 +35,8 @@ def to_id_str(name):
 
 
 def scrape_logs(
-    num_workers: int, increment: int, battle_format: str, max_logs: int | None = None
+    num_workers: int, increment: int, battle_format: str, max_logs: int | None = None,
+    logs_dir: Path = Path("battle_logs"), all_replays: bool = False,
 ) -> bool:
     """
     Scrape battle logs from Pokemon Showdown replay database.
@@ -42,11 +49,13 @@ def scrape_logs(
         increment: Number of battles to search through when finding logs.
         battle_format: Pokemon Showdown format string to scrape.
         max_logs: If set, stop after collecting this many total valid logs.
+        logs_dir: Folder of the JSON files.
+        all_replays: Keep every replay instead of those is_training_log accepts.
 
     Returns:
         True if no new logs were found (scraping complete), False otherwise.
     """
-    logs_path = Path(f"battle_logs/logs_{battle_format}.json")
+    logs_path = logs_dir / f"logs_{battle_format}.json"
     if logs_path.exists():
         with logs_path.open("r") as f:
             old_logs = json.load(f)
@@ -67,23 +76,49 @@ def scrape_logs(
     new_logs = {
         lj["id"]: (lj["uploadtime"], lj["log"])
         for lj in log_jsons
-        if lj is not None
-        and lj["log"].count("|poke|p1|") == 6
-        and lj["log"].count("|poke|p2|") == 6
-        and "|turn|1" in lj["log"]
-        and "|showteam|" in lj["log"].split("\n|\n")[0]
-        and can_distinguish_team_members(lj["log"].split("\n|\n")[0], "p1")
-        and can_distinguish_team_members(lj["log"].split("\n|\n")[0], "p2")
-        and "Zoroark" not in lj["log"]
-        and "Zorua" not in lj["log"]
+        if lj is not None and (all_replays or is_training_log(lj["log"]))
     }
     logs = {**old_logs, **new_logs}
     if max_logs is not None:
         logs = dict(list(logs.items())[:max_logs])
     print(f"{battle_format}:", len(logs))
-    with logs_path.open("w") as f:
+    logs_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = logs_path.with_suffix(".tmp")      # an interrupted write must not lose the replays already there
+    with tmp.open("w") as f:
         json.dump(logs, f)
+    os.replace(tmp, logs_path)
     return len(logs) == len(old_logs)
+
+
+def is_training_log(log: str) -> bool:
+    """VGC-Bench's selection: a started battle whose two teams of six are declared and can be told apart."""
+    preview = log.split("\n|\n")[0]
+    return (
+        log.count("|poke|p1|") == 6
+        and log.count("|poke|p2|") == 6
+        and "|turn|1" in log
+        and "|showteam|" in preview
+        and can_distinguish_team_members(preview, "p1")
+        and can_distinguish_team_members(preview, "p2")
+        and "Zoroark" not in log
+        and "Zorua" not in log
+    )
+
+
+def write_source_file(logs: dict[str, tuple[int, str]], battle_format: str, out: Path) -> Path:
+    """Write the replays of one format as a source file of the parser; complete or not there at all."""
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{battle_format}.parquet"
+    tmp = path.with_suffix(".tmp")
+    rows = list(logs.items())
+    schema = pa.schema({"id": pa.string(), "log": pa.string(), "uploadtime": pa.int64(), "formatid": pa.string()})
+    with pq.ParquetWriter(tmp, schema) as writer:
+        for i in range(0, len(rows), 1000):
+            writer.write_table(pa.Table.from_pylist(
+                [{"id": ident, "log": log, "uploadtime": int(time), "formatid": battle_format}
+                 for ident, (time, log) in rows[i:i + 1000]], schema=schema))
+    os.replace(tmp, path)
+    return path
 
 
 def can_distinguish_team_members(log: str, player_role: str) -> bool:
@@ -100,6 +135,8 @@ def can_distinguish_team_members(log: str, player_role: str) -> bool:
     Returns:
         True if all Pokemon can be uniquely distinguished.
     """
+    from poke_env.battle import Pokemon     # only this selection needs poke-env
+
     teampreview_mons = [
         Pokemon(9, details=dets)
         for dets in re.findall(r"\|poke\|" + player_role + r"\|([^,|]+)", log)
@@ -145,9 +182,12 @@ def get_battle_idents(
     if newest is not None:
         oldest_ = 2_000_000_000
         while oldest_ >= newest:
+            before = oldest_
             battle_idents, oldest_ = update_battle_idents(
                 battle_idents, battle_format, oldest_
             )
+            if oldest_ == before:
+                break
     # Collecting games that are older than anything we've seen yet
     while len(battle_idents) < num_battles:
         o = oldest
@@ -174,10 +214,11 @@ def update_battle_idents(
         Tuple of (updated battle_idents set, new oldest timestamp).
     """
     site = "https://replay.pokemonshowdown.com"
-    response = requests.get(
-        f"{site}/search.json?format={battle_format}&before={oldest + 1}"
+    new_battle_jsons = fetch_json(
+        requests, f"{site}/search.json?format={battle_format}&before={oldest + 1}"
     )
-    new_battle_jsons = json.loads(response.text)
+    if not new_battle_jsons:
+        return battle_idents, oldest
     oldest = new_battle_jsons[-1]["uploadtime"]
     battle_idents |= {
         bj["id"] for bj in new_battle_jsons if bj["id"].startswith(battle_format)
@@ -193,12 +234,16 @@ def get_log_json(ident: str) -> dict[str, Any] | None:
         ident: Battle identifier string.
 
     Returns:
-        Dictionary containing log data, or None if fetch failed.
+        Dictionary containing log data, or None if the replay no longer exists.
+        Any other failure is raised after retries: a replay skipped here would never be fetched again.
     """
     site = "https://replay.pokemonshowdown.com"
-    response = requests.get(f"{site}/{ident}.json")
-    if response:
-        return json.loads(response.text)
+    try:
+        return fetch_json(requests, f"{site}/{ident}.json")
+    except requests.HTTPError as e:
+        if e.response is not None and e.response.status_code == 404:
+            return None
+        raise
 
 
 def get_rating(log: str, role: str) -> int | None:
@@ -212,7 +257,9 @@ def get_rating(log: str, role: str) -> int | None:
     Returns:
         Player's rating as an integer, or None if not available.
     """
-    start_index = log.index(f"|player|{role}|")
+    start_index = log.find(f"|player|{role}|")
+    if start_index < 0:
+        return None
     split_str = log[start_index : log.index("\n", start_index)].split("|")
     if len(split_str) > 5:
         rating_str = split_str[5]
@@ -220,24 +267,40 @@ def get_rating(log: str, role: str) -> int | None:
         return rating
 
 
-def main(num_workers: int, read_increment: int):
-    """
-    Main entry point for scraping battle logs.
+def main(argv=None) -> None:
+    """Scrape every requested format and print its rating distribution."""
+    parser = argparse.ArgumentParser(description="Scrape replay logs from Pokemon Showdown")
+    parser.add_argument("--formats", nargs="+", choices=FORMATS, default=FORMATS, metavar="FORMAT",
+                        help="replay formats (default: those of every active regulation)")
+    parser.add_argument("--all-replays", action="store_true",
+                        help="keep every replay, not only open-team-sheet battles without Zoroark")
+    parser.add_argument("--logs", type=Path, default=Path("battle_logs"), help="folder of the JSON files")
+    parser.add_argument("--out", type=Path,
+                        help="also write <format>.parquet here for parser/runner.py (data/vgc_data)")
+    parser.add_argument("--num_workers", type=int, default=1, help="number of parallel log scrapers")
+    parser.add_argument(
+        "--read_increment",
+        type=int,
+        default=4000,
+        help=(
+            "number of logs to read through when filtering through logs (if too low,"
+            " scraper may prematurely think there are no more logs to scrape)"
+        ),
+    )
+    args = parser.parse_args(argv)
 
-    Scrapes logs for all configured formats and prints statistics about
-    the collected data including rating distributions.
-
-    Args:
-        num_workers: Number of parallel download threads.
-        read_increment: Number of battles to search through per iteration.
-    """
-    for fmt in FORMATS:
+    for fmt in args.formats:
         done = False
         while not done:
-            done = scrape_logs(num_workers, read_increment, fmt)
-        with open(f"battle_logs/logs_{fmt}.json", "r") as file:
+            done = scrape_logs(args.num_workers, args.read_increment, fmt, logs_dir=args.logs,
+                               all_replays=args.all_replays)
+        with (args.logs / f"logs_{fmt}.json").open() as file:
             log_dict = json.load(file)
             logs = [log for _, log in log_dict.values()]
+        if not logs:
+            raise SystemExit(f"{fmt}: no replays kept")
+        if args.out:
+            print(f"{fmt}: wrote {write_source_file(log_dict, fmt, args.out)}")
 
         def players_in_range(logs, low, high):
             return len(
@@ -273,18 +336,4 @@ total logs = {len(logs)}
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Scrapes logs into data/ folder")
-    parser.add_argument(
-        "--num_workers", type=int, default=1, help="number of parallel log scrapers"
-    )
-    parser.add_argument(
-        "--read_increment",
-        type=int,
-        default=4000,
-        help=(
-            "number of logs to read through when filtering through logs (if too low,"
-            " scraper may prematurely think there are no more logs to scrape)"
-        ),
-    )
-    args = parser.parse_args()
-    main(args.num_workers, args.read_increment)
+    main()

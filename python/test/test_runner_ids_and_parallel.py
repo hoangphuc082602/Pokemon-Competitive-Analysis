@@ -147,3 +147,17 @@ def test_leftovers_of_an_interrupted_file_are_discarded_on_resume(two_files, tmp
     run(two_files, tmp_path / "out", None, 100, 0, False, id_col="id", resume=True)
     assert not (part2 / "junk.txt").exists() and (part2 / "_DONE").exists()
     assert len(_battle_ids(tmp_path / "out")) == 4
+
+
+def test_resume_parses_a_source_file_replaced_since_and_appends_new_files(two_files, tmp_path):
+    out = tmp_path / "out"
+    run(two_files, out, None, 100, 0, False, id_col="id")
+    before = pd.read_parquet(out / "battle.parquet")["battle_id"].tolist()
+    # a file whose name sorts first: its rows still go after those of the earlier run (to_sql --resume needs that)
+    pd.DataFrame({"id": ["gen9vgc2024regf-9"], "log": [LOG]}).to_parquet(two_files / "A new format.parquet")
+    run(two_files, out, None, 100, 0, False, id_col="id", resume=True)
+    assert pd.read_parquet(out / "battle.parquet")["battle_id"].tolist() == before + ["gen9vgc2024regf-9"]
+
+    pd.DataFrame({"id": ["gen9vgc2024regf-9", "gen9vgc2024regf-10"], "log": [LOG, OTHER]}).to_parquet(two_files / "A new format.parquet")
+    run(two_files, out, None, 100, 0, False, id_col="id", resume=True)
+    assert len(pd.read_parquet(out / "battle.parquet")) == len(before) + 2
