@@ -39,7 +39,10 @@ def rating_band(rating) -> np.ndarray:
 
 
 def regulation_of(format_id: pd.Series) -> pd.Series:
-    return format_id.str.replace("(bo3)", "", regex=False).str.replace("bo3", "", regex=False)
+    """Project regulation id of each battle. A few logs name the format by its Showdown id, which has no dash
+    ('gen9championsvgc2026regmc'): the same regulation as '...regm-c'."""
+    out = format_id.str.replace("(bo3)", "", regex=False).str.replace("bo3", "", regex=False)
+    return out.replace({r.id.replace("-", ""): r.id for r in REGISTRY.regulations if "-" in r.id})
 
 
 def wilson(wins: pd.Series, n: pd.Series) -> tuple[pd.Series, pd.Series]:
@@ -98,6 +101,16 @@ def load_scope(out_dir: Path) -> pd.DataFrame:
         u = players.loc[players["side"] == side].set_index("battle_id")["username"].astype(object)
         scope[f"{side}_user"] = u.groupby(level=0).first().reindex(scope.index).to_numpy()
     return scope[["regulation", "month", "p1_win", "p1_rating", "p2_rating", "p1_user", "p2_user"]]
+
+
+def completed_share(out_dir: Path, totals: pd.DataFrame) -> pd.DataFrame:
+    """Per regulation: parsed battles, completed ones (the population) and their share in %."""
+    formats = pq.read_table(out_dir / "battle.parquet", columns=["format_id"]).to_pandas()["format_id"].astype(str)
+    parsed = regulation_of(formats[formats.str.startswith(VGC_PREFIXES)]).value_counts()
+    completed = totals[totals["rating_band"] == "all"].set_index("regulation")["battles"].astype(int)
+    out = pd.DataFrame({"parsed": parsed, "completed": completed}).fillna(0).astype(int).sort_index()
+    out["completed_%"] = (100 * out["completed"] / out["parsed"]).round(2)
+    return out.rename_axis("regulation")
 
 
 def band_totals(scope: pd.DataFrame) -> pd.DataFrame:
@@ -223,8 +236,11 @@ def main(argv=None) -> int:
     usage.to_csv(args.out / "pokemon_usage_stats.csv", index=False)
     totals.to_csv(args.out / "regulation_totals.csv", index=False)
     print(totals[totals["rating_band"] == "all"].drop(columns="rating_band").to_string(index=False))
-    print("\nPlayer-battles per rating band (all regulations):")
-    print(totals[totals["rating_band"] != "all"].groupby("rating_band")["player_battles"].sum().to_string())
+    print("\nCompleted-battle share:")
+    print(completed_share(args.output_dir, totals).to_string())
+    print("\nPlayer-battles per rating band:")
+    print(totals.pivot(index="regulation", columns="rating_band", values="player_battles")
+          .reindex(columns=[*BAND_LABELS, "unknown", "all"]).fillna(0).astype(int).to_string())
     print(f"\n{len(usage):,} usage rows; {unmapped:,} in-scope team slots had a name missing from the mapping (excluded)")
     a = usage[usage["rating_band"] == "all"]
     slots, pb = int(a["appearances"].sum()), int(totals.loc[totals["rating_band"] == "all", "player_battles"].sum())

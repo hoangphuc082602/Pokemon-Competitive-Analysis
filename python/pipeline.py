@@ -9,7 +9,7 @@ Run from the repository root:
 When a step is finished:
     crawl:<format>  its replays are in a file of data/vgc_data (crawled here or obtained otherwise). One step per replay
                     format of an active regulation; --formats limits them. To fetch newer replays of a crawled format,
-                    delete its data/vgc_data/<format>.parquet: the crawl continues from data/battle_logs.
+                    delete its data/vgc_data/<format>.parquet: the crawl continues from data/battle_logs/<format>.
     parse           the runner marked every source file <output-dir>/parts/<file>/_DONE and merged the parts after that.
                     Keep parts/: without it every file is parsed again.
     the others      data/pipeline/<step>/_DONE exists, written after the step succeeded, and still describes the command

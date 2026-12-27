@@ -13,7 +13,7 @@ It combines a **battle-log parsing pipeline** (3.6M Pokémon Showdown replays), 
 
 ## The web app
 
-The site reads a frozen replay-data snapshot (2026-10-14: 2,547,946 completed VGC battles, 9 regulations from Reg D 2023 to Champions Reg M-A 2026). Every figure shows its population, regulation, rating band and `n`; rows with `n < 100` are hidden.
+The site reads a frozen replay-data snapshot (2026-12-27: 3,306,376 completed VGC battles, 11 regulations from Reg D 2023 to Champions Reg M-C 2026). Every figure shows its population, regulation, rating band and `n`; rows with `n < 100` are hidden.
 
 | Meta Overview | Insights |
 |---|---|
@@ -34,7 +34,7 @@ Screenshots were taken from a local build of release v2.0 on 2026-12-22 (1280×8
 
 ## Highlights
 
-- **Real-scale data.** 3.64M parsed replays (2.55M of them VGC, Regulation D 2023 → Champions Reg M-A 2026) and 82M move events, parsed in under an hour and resumable after a crash.
+- **Real-scale data.** 4.41M parsed replays (3.32M of them VGC, Regulation D 2023 → Champions Reg M-C 2026) and 98M move events, parsed in under an hour and resumable after a crash.
 - **Hand-written state-machine parser.** Turns raw Showdown logs into 15 relational tables, streaming to Parquet in batches so memory stays flat. Uses the replay id as `battle_id`, records the real species / form of every event (not the player's nickname) and resolves the forms Showdown hides at team preview.
 - **Data quality as a first-class concern.** Findings that changed the design are documented below, e.g. hashing the log head as an id silently dropped 2.4% of battles; reading the avatar id as a rating corrupted 163k ratings.
 - **Metrics with denominators.** [`Metrics.md`](Metrics.md) defines scope, population and formulas; every aggregate row carries its sample size and a Wilson interval. Aggregates cover usage, win rate, rating bands, Tera, teammate lift and monthly trends.
@@ -49,15 +49,15 @@ The figures below come from the author's local MySQL instance. **The datasets ar
 
 | Battle data (Showdown replays) | Rows | Master data (PokéAPI) | Rows |
 |---|---:|---|---:|
-| `battle` | 3,642,499 | `pokemon_species` | 1,025 |
-| `battle_team_slot` | 43,537,949 | `moves` | 919 |
-| `battle_move` | 82,621,051 | `ability` | 311 |
-| `battle_damage` | 74,061,318 | `item` | 2,120 |
-| `battle_field_state` | 28,236,595 | `pokemon_moves` (learnsets) | 45,969 |
-| `battle_switch` | 24,039,407 | `type_effectiveness` | 120 |
-| `battle_faint` | 19,998,380 | `pokemon_stats` | 1,350 |
+| `battle` | 4,407,011 | `pokemon_species` | 1,025 |
+| `battle_team_slot` | 52,712,083 | `moves` | 919 |
+| `battle_move` | 97,933,754 | `ability` | 311 |
+| `battle_damage` | 87,230,457 | `item` | 2,120 |
+| `battle_field_state` | 33,491,998 | `pokemon_moves` (learnsets) | 45,969 |
+| `battle_switch` | 28,210,066 | `type_effectiveness` | 120 |
+| `battle_faint` | 23,788,908 | `pokemon_stats` | 1,350 |
 
-About 30% of the crawled replays are not VGC (Doubles OU, National Dex Doubles, 2v2 Doubles). They stay in the database but are excluded from every VGC statistic through the `vgc_battles` scope table.
+About 25% of the crawled replays are not VGC (Doubles OU, National Dex Doubles, 2v2 Doubles). They stay in the database but are excluded from every VGC statistic through the `vgc_battles` scope table.
 
 ## Architecture
 
@@ -258,7 +258,7 @@ python -m python.pipeline --output-dir data/output --resume    # after a crash, 
 
 Steps run one at a time, each in its own process; the first failure stops the run. Finished steps leave a marker (`data/pipeline/<step>/_DONE`; the parser has its own, below). A step runs again when its arguments or a file it reads or wrote have changed, and so does every step after it that reads its output. After a change of code, delete the step's marker folder. A run without `--resume` refuses to start over earlier results.
 
-- The replay formats come from the active regulations of `python/analytics/regulations.json`. A format is crawled only if no file in `data/vgc_data/` holds its replays; `--formats F…` limits the crawl to some formats, `--formats` alone turns it off. To fetch newer replays of a format crawled this way, delete its `data/vgc_data/<format>.parquet` and use `--resume`.
+- The replay formats come from the active regulations of `python/analytics/regulations.json`. A format is crawled only if no file in `data/vgc_data/` holds its replays; `--formats F…` limits the crawl to some formats, `--formats` alone turns it off. A crawl fetches about 7 replays per second (measured 2026-12-25), so a format with hundreds of thousands of replays takes many hours; stopped, it continues from its last batch of 4,000. To fetch newer replays of a format crawled this way, delete its `data/vgc_data/<format>.parquet` and use `--resume`.
 - `--skip-mysql` leaves out the event-table load (step 6, always with `--resume`, never truncating) and the aggregate tables in MySQL. The name map still reads the Pokémon master data from MySQL.
 - `--workers` (default 3) and `--chunk-rows` (default 10,000) go to the parser.
 - Not included: PokéAPI crawls, rule files, Smogon data (`python.analytics.refresh`), `eda_report` and the recommender evaluations.
@@ -266,7 +266,7 @@ Steps run one at a time, each in its own process; the first failure stops the ru
 The same steps by hand:
 
 ```bash
-python -m python.crawl_data.data_vgc --all-replays --logs data/battle_logs --out data/vgc_data --num_workers 4   # replay logs of every active format -> data/battle_logs/*.json -> data/vgc_data/<format>.parquet
+python -m python.crawl_data.data_vgc --all-replays --logs data/battle_logs --out data/vgc_data --num_workers 4   # replay logs of every active format -> data/battle_logs/<format>/*.parquet (one file per 4,000 replays) -> data/vgc_data/<format>.parquet
 # without --all-replays: only open-team-sheet battles without Zoroark (VGC-Bench's selection; needs `pip install poke-env`); use another --logs and --out for it, the two selections must not mix
 
 # parse: the replay id becomes battle_id
@@ -431,7 +431,7 @@ The web app has its own tests (`cd web && npm test`: data loader and selectors, 
 These are tracked openly rather than hidden:
 
 - **Damage calculator** does not model terrain, statuses other than burn, or item and ability damage modifiers beyond a first batch yet. That batch (#66) is the most used damage items and abilities of Champions Reg M-A in Smogon's usage stats (2026-05, all ratings): seven type-boosting items, seven resist berries (all seventeen and Chilan Berry, on any Normal move, since #120), Technician, Fairy Aura, -ate abilities / Normalize and Multiscale, next to Guts and Adaptability. Multiscale assumes the defender is at full HP and a berry is assumed uneaten; Fairy Aura counts the attacker's and the defender's ability only (no allies, no Aura Break); Mega Floette has it (#97). Focus Sash (#94) is read from the defender's item: at full HP (assumed) a hit that would KO leaves 1 HP, so the OHKO chance is 0 and the page names the share of rolls it stops; the rolls match @smogon/calc 0.10.0, whose KO text ignores the sash, and the rule follows Pokémon Showdown's item code (Mold Breaker does not break an item). A multi-hit move breaks it (the first hit leaves 1 HP, the next KOs); Klutz / Magic Room / Embargo and a sash already used are not modelled. Multi-hit moves (#94) take their hit range from PokéAPI's move_meta (min / max hits), with the four Gen 9 moves PokéAPI lacks (Population Bomb, Tachyon Cutter, Triple Dive, Twin Beam) from @smogon/calc's move data; the visitor picks the hits (Auto: the fixed count, 3 for 2–5 hits, 5 with Skill Link, the most for Triple Axel / Triple Kick / Population Bomb). The damage range adds up the same roll on every hit, as @smogon/calc does, while the KO chances count every combination of the hits' own rolls. Loaded Dice, Parental Bond, Beat Up, Dragon Darts hitting two targets, Scale Shot's stat changes and misses are not modelled. Tough Claws (×1.3 on contact moves), Mega Launcher and Sharpness (×1.5 on pulse / slicing moves) (#95) read the move's flags from a list taken from @smogon/calc 0.10.0's Gen 9 move data (PokéAPI has no move flags), matched to PokéAPI move names; Alluring Voice is left out of contact moves, as in Pokémon Showdown's move data (@smogon/calc marks it). Protective Pads, Punching Glove and Long Reach removing contact, Strong Jaw, Iron Fist and Punk Rock are not modelled. Mold Breaker beyond Multiscale and a defender's Unaware (#91) is not modelled (nor Ability Shield / Full Metal Body stopping it); Teravolt / Turboblaze count as Mold Breaker everywhere it is modelled (#97, as @smogon/calc). Tera changes the attacker's STAB only: the defender's Tera type, Tera Blast, Stellar, the 60-power floor for weak Tera-type moves and Protean / Libero STAB are not modelled. Wind Rider's immunity to wind moves is not modelled either (it needs a list of wind moves). A defender's Air Balloon makes it immune to Ground moves and an Iron Ball lets Ground moves hit a Flying or Levitate holder (#119, `type_calc`, as @smogon/calc; an item, so Mold Breaker does not change it; the balloon is assumed unpopped); a defender's Ring Target makes its type immunities neutral (×1; Levitate and other ability immunities stay, #120). The spread-move reduction (×0.75) is a box the visitor ticks; the page does not check the move's targets or how many Pokémon are in range. A critical hit (×1.5) is also a box: the crit chance is not computed, Battle Armor / Shell Armor do not block it. Screens on the defender's side (Reflect, Light Screen, Aurora Veil) are boxes, with a Singles box (×0.5 instead of ×0.67); a critical hit ignores them and Aurora Veil does not stack with Reflect / Light Screen, but Infiltrator, screen-breaking moves (Brick Break, Psychic Fangs) and the turns left are not modelled. Weather is a picker (none / sun / rain / snow / sand): sun / rain change Fire and Water moves, snow / sand give an Ice-type defender Def ×1.5 / a Rock-type defender SpD ×1.5 after its stage; Snow Warning / Sand Stream, like Drought / Drizzle, are not read (pick the weather). Cloud Nine / Air Lock, Utility Umbrella, Hydro Steam, Weather Ball, weather abilities (Chlorophyll, Protosynthesis, Sand Force...), weather chip damage, the defender's Tera type and primal weather are not modelled. Stat stages are pickers (attacker Atk / SpA / Def, defender Def / SpD / Atk), the final stage; a critical hit ignores the attacking stat's drops and the defender's boosts. #91: Foul Play uses the defender's Atk and Atk stage, Body Press the attacker's Def and Def stage; a defender's Unaware ignores the attacking stat's stage (Foul Play's too, as @smogon/calc 0.10.0; Mold Breaker ignores it), an attacker's Unaware the defender's defence stage; the result line names each stage a critical hit or Unaware ignored. Intimidate, Simple, Contrary and other stage-changing effects are not applied (the visitor sets the final stage); Sacred Sword / Darkest Lariat ignoring the defence stage, Psyshock / Psystrike (special against Def), Shell Side Arm, Photon Geyser and Hustle are not modelled. Burn is a box for the attacker: Guts and Facade react to it (Atk ×1.5 / power ×2, not halved) but not to paralysis or poison, which are not modelled.
-- **Replay data is a frozen snapshot** (2026-10-14): a new one means re-running the export and committing `web/public/data/`. Only Smogon usage and the legality rules have a monthly job, and its pull request is reviewed by hand (see Data update job).
+- **Replay data is a frozen snapshot** (2026-12-27): a new one means re-running the export and committing `web/public/data/`. Only Smogon usage and the legality rules have a monthly job, and its pull request is reviewed by hand (see Data update job).
 - **Calculator / team game data.** The calculator lists the Pokémon of the selected regulation with its game's learnsets (Scarlet / Violet or Champions). Where PokéAPI has no learnset for a form in that game, the page shows one from the default form or from the other game, and says which. Both pages list only the Pokémon, Mega forms and items the selected regulation allows (`python/analytics/regulation_rules/`, from Pokémon Showdown's format data, #147); a regulation without a rule file is not checked, and the page says so. The rules are Showdown's, not the official documents; limits per team (one or two restricted Pokémon) are not checked. A team member the selected regulation does not allow stays in the team and is named. Abilities are not split per game. Team analysis has no Tera, weather, Tailwind or Trick Room, and its synergy score is a simple tally, not a validated measure.
 - **Share links** carry the whole team in the URL fragment: a link from another link version is refused, not converted.
 - **Player table.** `players` has one row per player-battle; a deduplicated players table does not exist yet, so per-player statistics are not available.

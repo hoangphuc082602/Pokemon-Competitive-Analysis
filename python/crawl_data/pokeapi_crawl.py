@@ -19,7 +19,8 @@ import pandas as pd
 import requests
 
 log = logging.getLogger(__name__)
-RETRY_STATUS = (429, 500, 502, 503, 504)
+RETRY_STATUS = (429, 500, 502, 503, 504, 520, 521, 522, 523, 524)        # 52x: Cloudflare could not reach the site
+CUT_SHORT = (requests.exceptions.ChunkedEncodingError, requests.exceptions.JSONDecodeError)     # incomplete or no JSON
 API_URL = "https://pokeapi.co/api/v2/"
 POKEMON_URL = f"{API_URL}pokemon/"
 ALTERNATE_FORM_MIN_ID = 10001          # /pokemon ids of alternate forms (Mega, regional, ...)
@@ -32,15 +33,15 @@ def ref_id(ref: dict) -> int:
 
 def fetch_json(session, url: str, retries: int = 4, backoff: float = 1.0,
                sleep: Callable[[float], None] | None = None) -> dict:
-    """GET `url` as JSON. Rate limits, server errors, timeouts and connection errors are retried `retries` times,
-    waiting backoff, 2*backoff, 4*backoff... (`sleep`, default time.sleep); any other HTTP error (e.g. 404) is
+    """GET `url` as JSON. Rate limits, server errors, timeouts, connection errors and broken answers are retried
+    `retries` times, waiting backoff, 2*backoff, 4*backoff... (`sleep`, default time.sleep); any other HTTP error (e.g. 404) is
     raised at once."""
     for attempt in range(retries + 1):
         try:
             res = session.get(url, timeout=30)
             res.raise_for_status()
             return res.json()
-        except (requests.Timeout, requests.ConnectionError, requests.HTTPError) as e:
+        except (requests.Timeout, requests.ConnectionError, requests.HTTPError, *CUT_SHORT) as e:
             transient = not isinstance(e, requests.HTTPError) or res.status_code in RETRY_STATUS
             if not transient or attempt == retries:
                 raise
