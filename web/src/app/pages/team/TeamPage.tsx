@@ -87,10 +87,13 @@ function Builder({ master, ...props }: TeamPageProps & { master: CalcMaster }) {
   );
 }
 
-/** A member's species in the Meta Overview: the team's regulation when the data has it (else the newest), band "all". */
+/** A member's species in the Meta Overview: the team's regulation when the data has it (else the newest it has: a new
+ *  regulation has rules before replays, #232), band "all". */
 export function metaLinker(master: CalcMaster, manifest: Manifest): MetaLinker {
   return (pokeId, regulation) => {
-    const reg = manifest.regulations.find((r) => r.id === regulation) ?? manifest.regulations[0];
+    const inData = (id: string) => manifest.regulations.find((r) => r.id === id);
+    const newest = master.regulations.find((r) => inData(r.id));
+    const reg = inData(regulation) ?? (newest && inData(newest.id)) ?? manifest.regulations[0];
     const species = speciesIdOf(master.forms, pokeId);
     if (!reg || species === null) return null;
     const bands = reg.bands ?? [];

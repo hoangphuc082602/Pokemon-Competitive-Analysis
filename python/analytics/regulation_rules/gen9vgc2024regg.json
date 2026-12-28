@@ -3,10 +3,10 @@
  "regulation": "gen9vgc2024regg",
  "source": {
   "repository": "https://github.com/smogon/pokemon-showdown",
-  "commit": "6e1ca1e3dcdad8dfa5f92b04022738f363c322a3",
+  "commit": "3d04c821e98f0eb57591433cd517e0a25963319e",
   "format": "[Gen 9] VGC 2024 Reg G",
   "mod": "gen9",
-  "retrieved": "2026-12-16"
+  "retrieved": "2026-12-28"
  },
  "bans": [
   "Greninja-Bond",
@@ -594,6 +594,7 @@
   "riolu",
   "roaring-moon",
   "rockruff",
+  "rockruff-own-tempo",
   "rolycoly",
   "rookidee",
   "rotom",
@@ -717,6 +718,8 @@
   "tandemaus",
   "tarountula",
   "tatsugiri-curly",
+  "tatsugiri-droopy",
+  "tatsugiri-stretchy",
   "tauros",
   "tauros-paldea-aqua-breed",
   "tauros-paldea-blaze-breed",
@@ -836,8 +839,6 @@
   "minior-yellow",
   "morpeko-hangry",
   "palafin-hero",
-  "tatsugiri-droopy",
-  "tatsugiri-stretchy",
   "terapagos-stellar",
   "terapagos-terastal",
   "zacian-crowned",
@@ -1049,6 +1050,7 @@
   "power-lens",
   "power-weight",
   "premier-ball",
+  "pretty-wing",
   "prism-scale",
   "protective-pads",
   "protector",

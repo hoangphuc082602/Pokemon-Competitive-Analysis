@@ -7,7 +7,8 @@ regulations.json (edit that file to add a regulation; no code change):
     regulations           in crawl order:
         id                the project's id (MySQL, exports, web); its Game is the one whose prefix it starts with
         label             as dim_tables.parse_regulation names it
-        active            false: listed, but its replays are not crawled yet
+        active            false: listed, but its replays are not crawled and it is not on the site; true: crawled, and with a
+                          rule file on the site before it has replays (calc_master, #232)
         replay_formats    Pokémon Showdown format ids of its replays (ladder, Bo3)
         rules_format      its name in Pokémon Showdown's format data (source of regulation_rules/<id>.json)
         spread_sources    Smogon format ids and months whose spreads are added up for it (ADR-020); a second ladder of

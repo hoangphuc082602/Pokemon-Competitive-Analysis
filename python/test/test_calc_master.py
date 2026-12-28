@@ -8,6 +8,7 @@ import pytest
 
 from python.analytics import calc_master
 from python.analytics.calc_master import CalcMasterError, main, read_regulations
+from python.analytics.regulation_registry import REGISTRY
 from python.analytics.regulation_sources import UnmappedRegulationError
 
 SV, CH = "scarlet-violet", "champions"
@@ -57,6 +58,7 @@ def master(tmp_path):
          [(6, "charizard", 6, 78, 84, 78, 109, 85, 100), (25, "pikachu", 25, 35, 55, 40, 50, 50, 90),
           (898, "calyrex", 898, 100, 80, 80, 80, 80, 80), (10194, "calyrex-shadow", 898, 100, 85, 80, 165, 100, 150),
           (10034, "charizard-mega-x", 6, 78, 130, 111, 130, 85, 100)])
+    _csv(m, "pokemon_species.csv", ["species_id", "species"], [(6, "charizard"), (25, "pikachu"), (898, "calyrex")])
     _csv(m, "data_type.csv", ["type_id", "type"], [(1, "normal"), (2, "fighting"), (3, "flying"), (8, "ghost"),
                                                   (10, "fire"), (13, "electric"), (14, "psychic"), (16, "dragon")])
     _csv(m, "pokemon_type_raw.csv", ["pokemon_id", "type_id", "slot"],
@@ -82,7 +84,8 @@ def master(tmp_path):
          [(1, "master-ball", "standard-balls", "x"), (211, "leftovers", "held-items", "x"), (264, "choice-scarf", "choice", "x"),
           (135, "sitrus-berry", "medicine", "x"), (17, "potion", "healing", "x"), (190, "pecha-berry-x", "unused", "x"),
           (2000, "hondew-berry", "baking-only", "x"), (2001, "charizardite-x", "mega-stones", "x"),
-          (2002, "choice-scarf", "choice", "x")])   # duplicate name in the crawl: kept once
+          (2002, "choice-scarf", "choice", "x"),    # duplicate name in the crawl: kept once
+          (669, "normal-gem", "jewels", "x")])
     return m
 
 
@@ -201,10 +204,40 @@ def test_a_form_the_regulation_bans_is_listed_nowhere_for_it(master):
 
 
 def test_an_allowed_form_not_seen_in_the_team_usage_can_be_listed_but_is_not_seen(master):
-    _rules(master, forms=("charizard", "calyrex-shadow", "pikachu"))                  # Pikachu: not exported
+    _rules(master, forms=("charizard", "calyrex-shadow"))
     _add(master, "pokemon_moves_champions.csv", [(10194, 247, 12, 0)])
     reg = build(master, FORMS, [{**REGS[1], "poke_ids": [10194]}])["regulations"][0]
     assert (reg["forms"], reg["allowed_forms"], reg["mega_forms"]) == ([10194], [6, 10194], [10034])
+
+
+def test_a_champions_form_the_rules_allow_is_exported_though_no_replay_has_it(master):
+    """#232: a new regulation has rules before it has replays; its Pokémon come from PokéAPI, typing and stats included."""
+    _rules(master, forms=("charizard", "pikachu"))
+    out = build(master, FORMS, [{**REGS[1], "poke_ids": []}])
+    reg, pikachu = out["regulations"][0], _get(out, 25)
+    assert (reg["forms"], reg["allowed_forms"], reg["mega_forms"]) == ([], [6, 25], [10034])
+    assert (pikachu["species"], pikachu["types"], pikachu["base_stats"]["spe"]) == ("Pikachu", ["electric"], 90)
+    assert pikachu["learnsets"][CH]["moves"] == [85]
+
+
+def test_an_added_form_has_the_species_name_of_the_forms_already_exported(master):
+    _rules(master, forms=("charizard", "calyrex"))
+    _add(master, "pokemon_moves_champions.csv", [(898, 247, 12, 0)])
+    assert _get(build(master, [{**f, "species": f["species"].upper()} for f in FORMS], REGS), 898)["species"] == "CALYREX"
+
+
+def test_the_mega_of_an_added_form_is_listed(master):
+    out = build(master, FORMS[1:], [{**REGS[1], "poke_ids": []}])                       # Charizard: from the rules only
+    assert out["regulations"][0]["mega_forms"] == [10034] and _get(out, 10034)["species"] == "Charizard"
+
+
+def test_a_battle_only_form_and_an_unseen_scarlet_violet_form_are_not_added(master):
+    """Scarlet / Violet rules allow hundreds of unevolved Pokémon nobody brings."""
+    rule = json.loads((master / "rules" / f"{M_A}.json").read_text(encoding="utf-8"))
+    (master / "rules" / f"{M_A}.json").write_text(json.dumps({**rule, "secondary_forms": ["pikachu"]}), encoding="utf-8")
+    (master / "rules" / "gen9vgc2025regi.json").write_text(json.dumps(
+        {**rule, "regulation": "gen9vgc2025regi", "forms": ["charizard", "calyrex"], "mega_forms": {}}), encoding="utf-8")
+    assert {f["poke_id"] for f in build(master, FORMS, REGS)["forms"]} == {6, 10194, 10034}
 
 
 def test_a_regulation_lists_the_exported_items_it_allows(master):
@@ -316,10 +349,11 @@ def test_moves_natures_and_type_chart_use_names_not_ids(master):
 
 
 def test_items_are_the_holdable_battle_items_by_name(master):
-    """Team builder (#17): held items, choice items, mega stones and berries; not balls, medicine or baking berries."""
+    """Team builder (#17): held items, choice items, mega stones, gems and berries; not balls, medicine or baking berries."""
     assert build(master, FORMS, REGS)["items"] == [
         {"name": "charizardite-x", "category": "mega-stones"}, {"name": "choice-scarf", "category": "choice"},
-        {"name": "leftovers", "category": "held-items"}, {"name": "sitrus-berry", "category": "berries"}]
+        {"name": "leftovers", "category": "held-items"}, {"name": "normal-gem", "category": "jewels"},
+        {"name": "sitrus-berry", "category": "berries"}]
 
 
 def test_a_form_without_base_stats_or_typing_cannot_be_calculated_and_is_left_out(master):
@@ -337,6 +371,7 @@ def test_a_forbidden_column_in_the_master_data_fails(master):
 
 def test_cli_reads_species_forms_and_the_regulations_of_the_web_export(master, tmp_path, monkeypatch):
     monkeypatch.setattr(calc_master.build, "__defaults__", (master / "rules", master / "showdown"))
+    monkeypatch.setattr(calc_master.read_regulations, "__defaults__", (REGISTRY, master / "rules"))
     data, out = tmp_path / "data", tmp_path / "web" / "calc_master.json"
     (data / "team_usage").mkdir(parents=True)
     (data / "species_forms.json").write_text(json.dumps(FORMS), encoding="utf-8")
@@ -357,7 +392,36 @@ def test_species_level_rows_of_the_team_usage_add_no_form(master, tmp_path):
                                         encoding="utf-8")
     (data / "team_usage" / "gen9vgc2025regi__all.json").write_text(json.dumps({"rows": [
         {"poke_id": 6, "form_basis": "listed"}, {"poke_id": None, "form_basis": "unobserved"}]}), encoding="utf-8")
-    assert read_regulations(data) == [{"id": "gen9vgc2025regi", "label": "Reg I 2025", "poke_ids": [6]}]
+    assert read_regulations(data, rules_dir=master / "rules")[0] == {"id": "gen9vgc2025regi", "label": "Reg I 2025", "poke_ids": [6]}
+
+
+def _export(tmp_path, ids):
+    """A web export of the regulations `ids`, Charizard in each one's team usage."""
+    (tmp_path / "team_usage").mkdir()
+    (tmp_path / "manifest.json").write_text(json.dumps({"regulations": [{"id": i, "label": i} for i in ids]}), encoding="utf-8")
+    for i in ids:
+        (tmp_path / "team_usage" / f"{i}__all.json").write_text(json.dumps({"rows": [{"poke_id": 6}]}), encoding="utf-8")
+    return tmp_path
+
+
+def _registry(active):
+    return REGISTRY._replace(regulations=tuple(r._replace(active=active) for r in REGISTRY.regulations))
+
+
+def test_an_active_regulation_with_rules_but_no_replays_is_listed_with_nothing_seen(master, tmp_path):
+    """#232: M-A stands for a new regulation; the other active ones have no rule file here, so nothing to list."""
+    data = _export(tmp_path, ["gen9vgc2025regi"])
+    regs = read_regulations(data, _registry(True), master / "rules")
+    assert regs == [{"id": "gen9vgc2025regi", "label": "gen9vgc2025regi", "poke_ids": [6]},
+                    {"id": M_A, "label": "Champions Reg M-A 2026", "poke_ids": []}]
+    assert [r["id"] for r in read_regulations(data, _registry(False), master / "rules")] == ["gen9vgc2025regi"]
+
+
+def test_a_regulation_of_the_web_export_without_its_team_usage_file_still_fails(master, tmp_path):
+    data = _export(tmp_path, [M_A])
+    (data / "team_usage" / f"{M_A}__all.json").unlink()
+    with pytest.raises(CalcMasterError, match="export_web"):
+        read_regulations(data, _registry(True), master / "rules")
 
 
 def test_a_learnset_lists_the_weather_and_terrain_moves_the_form_learns(master):

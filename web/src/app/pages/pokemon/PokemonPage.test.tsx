@@ -46,6 +46,13 @@ describe("explorer view in the URL (#175)", () => {
     expect(readView("", master)).toMatchObject({ form: null, band: "all", regulation: { id: master.regulations[0].id } });
   });
 
+  it("opens on the newest regulation seen in replays, a newer one only when asked (#232)", () => {
+    const rulesOnly = { ...master.regulations[0], id: "gen9championsvgc2027regm-e", forms: [] };
+    const withNew = { ...master, regulations: [rulesOnly, ...master.regulations] };
+    expect(readView("?form=987", withNew).regulation.id).toBe(master.regulations[0].id);
+    expect(readView(`?form=987&reg=${rulesOnly.id}`, withNew).regulation.id).toBe(rulesOnly.id);
+  });
+
   it("lists every form by name, a Mega named apart from its base form", () => {
     const labels = formChoices(master).map((c) => c.label);
     expect(labels).toContain("Charizard");

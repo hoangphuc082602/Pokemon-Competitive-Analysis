@@ -288,4 +288,12 @@ describe("team.html?add=<poke_id> (#171)", () => {
     expect(link.getAttribute("href")).toBe("./?reg=gen9championsvgc2026regm-a&band=all&sp=727#detail");
     expect(link.textContent).toBe("Meta Overview ↗ (Reg M-A, All players)");
   });
+
+  it("links to the newest regulation of the Meta Overview when the team's one has no replays yet (#232)", async () => {
+    const manifest = manifestFixture([["gen9vgc2023regd", "Reg D"], ["gen9vgc2025regi", "Reg I"]].map(([id, label]) => ({ id, label, bands: ["all"] })));
+    page({ search: "?add=727", fetchJson: async (url: string) => structuredClone(url.endsWith("manifest.json") ? manifest : raw) });   // team: Reg M-A
+    await loaded();
+    const [link] = await screen.findAllByRole("link", { name: /^Meta Overview/ });
+    expect(link.textContent).toBe("Meta Overview ↗ (Reg I, All players)");
+  });
 });
