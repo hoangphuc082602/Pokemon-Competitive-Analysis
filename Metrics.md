@@ -8,11 +8,11 @@ A metric without them is incomplete. Definitions below are the contract for the 
 | Item | Definition |
 |---|---|
 | Source | Public Pokémon Showdown replays (battle behaviour only; game mechanics come from PokéAPI) |
-| In scope | `battle.format_id` starting with `gen9vgc` or `gen9championsvgc`: **2,554,327 battles (70.1%)** of the 3,642,499 crawled |
+| In scope | `battle.format_id` starting with `gen9vgc` or `gen9championsvgc`: **3,318,839 battles (75.3%)** of the 4,407,011 crawled |
 | Out of scope | `gen9doublesou`, `gen9nationaldexdoubles`, `gen92v2doubles` (about 1.09M battles, kept in the database but excluded from VGC statistics) |
-| Regulation | `format_id` with the `(bo3)` / `bo3` suffix removed, e.g. `gen9vgc2024regg` |
+| Regulation | `format_id` with the `(bo3)` / `bo3` suffix removed, e.g. `gen9vgc2024regg`; a registered id written without its dash counts under that regulation (`gen9championsvgc2026regmc` = `gen9championsvgc2026regm-c`) |
 | Bo3 | `is_bo3 = 1` when the format id contains `bo3`. Games of one set share players and teams, so they are **not independent** |
-| Completed battle | `turn_count >= 1` and exactly one `WIN` and one `LOSS` in `battle_players.result` (190 rows are NULL) |
+| Completed battle | `turn_count >= 1` and exactly one `WIN` and one `LOSS` in `battle_players.result` (222 rows are NULL) |
 | Unit | one **player-battle** = one row of `battle_players` (a player's side in one battle) |
 
 The scope is materialised as table `vgc_battles` (`migrations/002_vgc_battles.sql`); every VGC metric joins it.

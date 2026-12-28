@@ -3,7 +3,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, open, test } from "./fixtures";
 
-const REG = "gen9championsvgc2026regm-a";   // both pages' first regulation
+const REG = "gen9championsvgc2026regm-a";
 const PATH = "smogon_usage/fixture__2026-11.json";
 const FILE = { regulation: REG, label: "Fixture Reg", month: "2026-11", cutoff: 1500, battles: 5000, min_raw_count: 100, rows: [
   { name: "Abomasnow", raw_count: 1200, usage: 0.5,
@@ -47,6 +47,7 @@ async function expectUsualOrder(box: Locator, move: string) {
 test("damage calc: order and share with data, the usual order for a Pokémon without", async ({ page, watch }) => {
   await serve(page, [ENTRY]);
   await open(page, "calc.html", "Damage Calculator");
+  await page.getByLabel("Regulation").selectOption(REG);
   const attacker = group(page, "Attacker");
   await expectUsage(attacker, "Move");
   await expect(group(page, "Defender").getByTestId("smogon-source")).toHaveCount(0);
@@ -76,6 +77,7 @@ test("team builder: order and share with data, the usual order in a regulation w
 test("a damaged file: the usual order with a note", async ({ page }) => {
   await serve(page, [ENTRY], { ...FILE, month: "2026-10" });
   await open(page, "calc.html", "Damage Calculator");
+  await page.getByLabel("Regulation").selectOption(REG);
   await expect(group(page, "Attacker").getByTestId("smogon-source")).toHaveText("Smogon usage could not be loaded: usual order.");
   await expectUsualOrder(group(page, "Attacker"), "Move");
 });

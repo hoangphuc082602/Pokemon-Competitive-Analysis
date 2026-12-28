@@ -1,6 +1,4 @@
 """Replay crawler (#206): replays of one format -> the Parquet file the parser reads. The replay site is faked."""
-import json
-
 import pyarrow.parquet as pq
 import pytest
 
@@ -47,7 +45,7 @@ def crawl(tmp_path, monkeypatch):
     replays = [{"id": f"{FMT}-{i}", "uploadtime": 1000 + i, "log": LOG} for i in range(5)]
     replays[3]["log"] = "|j|only one player\n"
     site = Site(replays)
-    monkeypatch.setattr(data_vgc.requests, "get", site.get)
+    monkeypatch.setattr(data_vgc.SESSION, "get", site.get)
     monkeypatch.setattr("time.sleep", lambda _: None)
 
     def call(*options):
@@ -55,6 +53,10 @@ def crawl(tmp_path, monkeypatch):
 
     call.site, call.out, call.logs = site, tmp_path / "source", tmp_path / "logs"
     return call
+
+
+def _batches(crawl):
+    return {p.name: pq.read_table(p)["id"].to_pylist() for p in (crawl.logs / FMT).glob("*.parquet")}
 
 
 def test_every_replay_reaches_the_parsers_source_folder(crawl):
@@ -74,20 +76,56 @@ def test_without_all_replays_battles_with_no_open_team_sheet_are_left_out(crawl)
 
 def test_an_interrupted_crawl_keeps_its_replays_and_writes_no_source_file(crawl):
     crawl("--read_increment", "4", "--all-replays")
-    kept = json.loads((crawl.logs / f"logs_{FMT}.json").read_text(encoding="utf-8"))
-    assert len(kept) == 5
+    kept = _batches(crawl)
+    assert sum(map(len, kept.values())) == 5
     crawl.site.replays.append({"id": f"{FMT}-9", "uploadtime": 2000, "log": LOG})
     crawl.site.broken.add(f"{FMT}-9")
     with pytest.raises(ConnectionError):
         crawl("--all-replays", "--out", str(crawl.out))
-    assert json.loads((crawl.logs / f"logs_{FMT}.json").read_text(encoding="utf-8")) == kept
+    assert _batches(crawl) == kept
     assert not list(crawl.out.glob("*"))
+    crawl.site.broken.clear()
+    crawl("--all-replays", "--out", str(crawl.out))
+    ids = pq.read_table(crawl.out / f"{FMT}.parquet")["id"].to_pylist()
+    assert sorted(ids) == [f"{FMT}-{i}" for i in (0, 1, 2, 3, 4, 9)]
+
+
+def test_a_large_format_is_kept_in_several_batch_files(crawl):
+    """#211: a format can have hundreds of thousands of replays."""
+    crawl("--read_increment", "3", "--all-replays", "--out", str(crawl.out))
+    batches = _batches(crawl)
+    assert len(batches) >= 2 and max(map(len, batches.values())) < 5
+    ids = [i for b in batches.values() for i in b]
+    assert sorted(ids) == sorted(pq.read_table(crawl.out / f"{FMT}.parquet")["id"].to_pylist()) == [
+        f"{FMT}-{i}" for i in range(5)]
+
+
+def test_the_rating_ranges_count_every_player_once(crawl, capsys):
+    crawl("--all-replays")
+    out = capsys.readouterr().out
+    assert "total logs = 5" in out and "1200-1299: 4" in out       # one player of the four full logs
+    assert "unrated:   6" in out                                   # the other one, and both of the log without players
 
 
 def test_a_rate_limited_replay_is_retried(crawl):
-    crawl.site.status[f"{FMT}-2"] = [429, 503]
+    crawl.site.status[f"{FMT}-2"] = [429, 503, 522]
     crawl("--all-replays", "--out", str(crawl.out))
     assert pq.read_table(crawl.out / f"{FMT}.parquet").num_rows == 5
+
+
+@pytest.mark.parametrize("fault", [data_vgc.requests.exceptions.ChunkedEncodingError("cut"),
+                                   data_vgc.requests.exceptions.JSONDecodeError("no JSON", "", 0)])
+def test_a_broken_answer_is_fetched_again(crawl, monkeypatch, fault):
+    get, faults = crawl.site.get, [fault]
+
+    def flaky(url, **options):
+        if url.endswith(f"{FMT}-2.json") and faults:
+            raise faults.pop()
+        return get(url, **options)
+
+    monkeypatch.setattr(data_vgc.SESSION, "get", flaky)
+    crawl("--all-replays", "--out", str(crawl.out))
+    assert not faults and pq.read_table(crawl.out / f"{FMT}.parquet").num_rows == 5
 
 
 def test_a_replay_the_site_keeps_refusing_stops_the_crawl_instead_of_leaving_a_gap(crawl):

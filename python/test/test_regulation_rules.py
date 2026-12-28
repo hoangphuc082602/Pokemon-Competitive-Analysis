@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 import requests
 
+from python.analytics.regulation_registry import REGISTRY
 from python.analytics.regulation_sources import RULES_DIR, load_rules
 from python.crawl_data import data_regulation_rules as job
 from python.crawl_data.showdown_ts import OPAQUE, ShowdownDataError, read_table
@@ -225,6 +226,14 @@ def test_every_published_regulation_has_a_committed_rule_file():
         assert rules is not None and rules.forms and rules.items, r["id"]
         raw = json.loads((RULES_DIR / f"{r['id']}.json").read_text(encoding="utf-8"))
         assert job.SHA.fullmatch(raw["source"]["commit"]) and set(raw["mega_stones"]) == set(raw["mega_forms"].values())
+
+
+def test_an_active_champions_regulation_has_its_rules_before_its_replays_are_published():      # #211
+    """calc_master, near the end of the pipeline, would export the regulation with nothing checked."""
+    for r in REGISTRY.regulations:
+        if r.active and r.game.name == "Champions":
+            rules = load_rules(r.id)
+            assert rules is not None and rules.forms and rules.items and rules.mega_forms, r.id
 
 
 def test_a_regulation_without_a_rule_file_has_no_rules():

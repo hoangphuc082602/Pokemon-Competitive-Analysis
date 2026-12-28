@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from python.analytics.pokemon_usage import build_tables, rating_band, species_labels, top_species, wilson
+from python.analytics.pokemon_usage import build_tables, completed_share, rating_band, regulation_of, species_labels, top_species, wilson
 
 REG = "gen9vgc2024regg"
 
@@ -61,6 +61,13 @@ def test_scope_keeps_only_completed_vgc_battles(tables):
     assert totals[totals["rating_band"] == "all"].to_dict("records") == [
         {"regulation": REG, "rating_band": "all", "battles": 2, "player_battles": 4}]
     assert usage[usage["rating_band"] == "all"]["appearances"].sum() == 5        # b1 (3 slots) + b2 (2 mapped slots); b3-b5 excluded, Miasmaw dropped
+
+
+def test_completed_share_counts_every_parsed_vgc_battle_of_the_regulation(tmp_path):
+    out, name_map = _write(tmp_path)
+    _, totals, _ = build_tables(out, name_map)
+    assert completed_share(out, totals).reset_index().to_dict("records") == [       # b4 has no turn, b5 no winner
+        {"regulation": REG, "parsed": 4, "completed": 2, "completed_%": 50.0}]
 
 
 def test_masked_family_is_split_by_form_basis(tables):
@@ -155,3 +162,9 @@ def test_sent_out_wins_counts_only_wins_of_pokemon_that_entered_the_field(tables
     assert (rapid["sent_out"], rapid["sent_out_wins"]) == (1, 1)
     unknown = _row(usage, 892, None, "unobserved")
     assert (unknown["sent_out"], unknown["sent_out_wins"]) == (0, 0)
+
+def test_every_spelling_of_a_format_is_one_regulation():
+    """The tier line usually reads '[Gen 9 Champions] VGC 2026 Reg M-C (Bo3)'; some logs hold the format's id (#211)."""
+    ids = pd.Series(["gen9championsvgc2026regm-c", "gen9championsvgc2026regm-c(bo3)", "gen9championsvgc2026regmc",
+                     "gen9championsvgc2026regmcbo3", "gen9vgc2024reggbo3"])
+    assert regulation_of(ids).tolist() == ["gen9championsvgc2026regm-c"] * 4 + ["gen9vgc2024regg"]

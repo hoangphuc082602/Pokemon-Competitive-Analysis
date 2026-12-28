@@ -2,17 +2,19 @@
 Battle log scraping module, from VGC-Bench.
 
 Scrapes battle replay logs from Pokemon Showdown's replay database into
-<logs>/logs_<format>.json (a rerun continues from it) and, with --out, writes each finished
-format as <out>/<format>.parquet, the source files of parser/runner.py (#206).
+<logs>/<format>/<n>.parquet, one file per batch of about --read_increment replays (a rerun
+continues after the last batch, #211; everything uploaded since the last crawl is one batch) and, with --out, writes each finished format as <out>/<format>.parquet, the source
+files of parser/runner.py (#206).
 
 By default only the replays VGC-Bench can learn from are kept: both teams declared (open team
 sheets), no Zoroark. --all-replays keeps every replay: the population of our metrics.
 """
 
 import argparse
-import json
 import os
 import re
+from collections import Counter
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +28,9 @@ from python.analytics.regulation_registry import REGISTRY
 from python.crawl_data.pokeapi_crawl import fetch_json
 
 FORMATS = REGISTRY.crawl_formats()   # python/analytics/regulations.json (#203)
+SCHEMA = pa.schema({"id": pa.string(), "log": pa.string(), "uploadtime": pa.int64(), "formatid": pa.string()})
+SESSION = requests.Session()         # keeps connections open: about twice the replays per second
+RETRIES = 8                          # waits up to about 4 minutes: a crawl of days meets short outages
 
 def to_id_str(name):
     return re.sub(r"[^a-z0-9]",
@@ -34,60 +39,65 @@ def to_id_str(name):
 )
 
 
+def batch_files(logs_dir: Path, battle_format: str) -> list[Path]:
+    """The batches of one format crawled so far, in crawl order."""
+    return sorted((logs_dir / battle_format).glob("*.parquet"))
+
+
+def known_replays(logs_dir: Path, battle_format: str) -> dict[str, int]:
+    """Replay id -> upload time of every replay crawled so far."""
+    known = {}
+    for path in batch_files(logs_dir, battle_format):
+        t = pq.read_table(path, columns=["id", "uploadtime"])
+        known.update(zip(t["id"].to_pylist(), t["uploadtime"].to_pylist()))
+    return known
+
+
 def scrape_logs(
-    num_workers: int, increment: int, battle_format: str, max_logs: int | None = None,
+    num_workers: int, increment: int, battle_format: str,
     logs_dir: Path = Path("battle_logs"), all_replays: bool = False,
 ) -> bool:
     """
     Scrape battle logs from Pokemon Showdown replay database.
 
     Fetches new battle logs for a given format, filters them based on
-    completeness criteria, and saves them to a JSON file.
+    completeness criteria, and saves them as one new batch file. A batch is
+    written whole or not at all: part of one would leave a gap that a rerun,
+    which looks before the oldest and after the newest replay, never fills.
 
     Args:
         num_workers: Number of parallel download threads (0 for sequential).
         increment: Number of battles to search through when finding logs.
         battle_format: Pokemon Showdown format string to scrape.
-        max_logs: If set, stop after collecting this many total valid logs.
-        logs_dir: Folder of the JSON files.
+        logs_dir: Folder of the batch files.
         all_replays: Keep every replay instead of those is_training_log accepts.
 
     Returns:
         True if no new logs were found (scraping complete), False otherwise.
     """
-    logs_path = logs_dir / f"logs_{battle_format}.json"
-    if logs_path.exists():
-        with logs_path.open("r") as f:
-            old_logs = json.load(f)
-    else:
-        old_logs = {}
-    log_times = [
-        int(time) for f, (time, _) in old_logs.items() if f.startswith(battle_format)
-    ]
-    oldest = min(log_times) if log_times else 2_000_000_000
-    newest = max(log_times) if log_times else None
+    known = known_replays(logs_dir, battle_format)
+    oldest = min(known.values(), default=2_000_000_000)
+    newest = max(known.values(), default=None)
     battle_idents = get_battle_idents(increment, battle_format, oldest, newest)
-    battle_idents = [ident for ident in battle_idents if ident not in old_logs.keys()]
+    battle_idents = [ident for ident in battle_idents if ident not in known]
     if num_workers == 0:
         log_jsons = [get_log_json(ident) for ident in battle_idents]
     else:
         with ThreadPoolExecutor(max_workers=num_workers) as executor:
             log_jsons = list(executor.map(get_log_json, battle_idents))
-    new_logs = {
-        lj["id"]: (lj["uploadtime"], lj["log"])
+    rows = [
+        {"id": lj["id"], "log": lj["log"], "uploadtime": int(lj["uploadtime"]), "formatid": battle_format}
         for lj in log_jsons
         if lj is not None and (all_replays or is_training_log(lj["log"]))
-    }
-    logs = {**old_logs, **new_logs}
-    if max_logs is not None:
-        logs = dict(list(logs.items())[:max_logs])
-    print(f"{battle_format}:", len(logs))
-    logs_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = logs_path.with_suffix(".tmp")      # an interrupted write must not lose the replays already there
-    with tmp.open("w") as f:
-        json.dump(logs, f)
-    os.replace(tmp, logs_path)
-    return len(logs) == len(old_logs)
+    ]
+    print(f"{battle_format}:", len(known) + len(rows), flush=True)
+    if rows:
+        path = logs_dir / battle_format / f"{len(batch_files(logs_dir, battle_format)) + 1:05d}.parquet"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), tmp, row_group_size=1000)
+        os.replace(tmp, path)
+    return not rows
 
 
 def is_training_log(log: str) -> bool:
@@ -105,18 +115,22 @@ def is_training_log(log: str) -> bool:
     )
 
 
-def write_source_file(logs: dict[str, tuple[int, str]], battle_format: str, out: Path) -> Path:
+def crawled_tables(logs_dir: Path, battle_format: str) -> Iterator[pa.Table]:
+    """The replays of one format crawled so far, a row group at a time."""
+    for path in batch_files(logs_dir, battle_format):
+        with pq.ParquetFile(path) as file:
+            for i in range(file.num_row_groups):
+                yield file.read_row_group(i)
+
+
+def write_source_file(logs_dir: Path, battle_format: str, out: Path) -> Path:
     """Write the replays of one format as a source file of the parser; complete or not there at all."""
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{battle_format}.parquet"
     tmp = path.with_suffix(".tmp")
-    rows = list(logs.items())
-    schema = pa.schema({"id": pa.string(), "log": pa.string(), "uploadtime": pa.int64(), "formatid": pa.string()})
-    with pq.ParquetWriter(tmp, schema) as writer:
-        for i in range(0, len(rows), 1000):
-            writer.write_table(pa.Table.from_pylist(
-                [{"id": ident, "log": log, "uploadtime": int(time), "formatid": battle_format}
-                 for ident, (time, log) in rows[i:i + 1000]], schema=schema))
+    with pq.ParquetWriter(tmp, SCHEMA) as writer:
+        for table in crawled_tables(logs_dir, battle_format):
+            writer.write_table(table)
     os.replace(tmp, path)
     return path
 
@@ -215,7 +229,7 @@ def update_battle_idents(
     """
     site = "https://replay.pokemonshowdown.com"
     new_battle_jsons = fetch_json(
-        requests, f"{site}/search.json?format={battle_format}&before={oldest + 1}"
+        SESSION, f"{site}/search.json?format={battle_format}&before={oldest + 1}", RETRIES
     )
     if not new_battle_jsons:
         return battle_idents, oldest
@@ -239,7 +253,7 @@ def get_log_json(ident: str) -> dict[str, Any] | None:
     """
     site = "https://replay.pokemonshowdown.com"
     try:
-        return fetch_json(requests, f"{site}/{ident}.json")
+        return fetch_json(SESSION, f"{site}/{ident}.json", RETRIES)
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code == 404:
             return None
@@ -267,6 +281,25 @@ def get_rating(log: str, role: str) -> int | None:
         return rating
 
 
+def print_stats(logs_dir: Path, battle_format: str) -> None:
+    """Number of replays, the newest one's date and the players per rating range."""
+    total, newest, ratings = 0, 0, Counter()
+    for table in crawled_tables(logs_dir, battle_format):
+        total += table.num_rows
+        newest = max(newest, *table["uploadtime"].to_pylist())
+        for log in table["log"].to_pylist():
+            for role in ("p1", "p2"):
+                ratings[min((get_rating(log, role) or 0) // 100, 18)] += 1
+    print(f"\n{battle_format} stats:")
+    print(f"most recent log date = {datetime.fromtimestamp(newest, tz=timezone.utc):%m/%d/%Y %H:%M:%S} GMT")
+    print(f"total logs = {total}")
+    print("# of players w/ rating...")
+    print(f"    unrated:   {sum(n for r, n in ratings.items() if r < 10)}")
+    for r in range(10, 18):
+        print(f"    {r}00-{r}99: {ratings[r]}")
+    print(f"    1800+:     {ratings[18]}\n", flush=True)
+
+
 def main(argv=None) -> None:
     """Scrape every requested format and print its rating distribution."""
     parser = argparse.ArgumentParser(description="Scrape replay logs from Pokemon Showdown")
@@ -274,7 +307,7 @@ def main(argv=None) -> None:
                         help="replay formats (default: those of every active regulation)")
     parser.add_argument("--all-replays", action="store_true",
                         help="keep every replay, not only open-team-sheet battles without Zoroark")
-    parser.add_argument("--logs", type=Path, default=Path("battle_logs"), help="folder of the JSON files")
+    parser.add_argument("--logs", type=Path, default=Path("battle_logs"), help="folder of the crawled batches")
     parser.add_argument("--out", type=Path,
                         help="also write <format>.parquet here for parser/runner.py (data/vgc_data)")
     parser.add_argument("--num_workers", type=int, default=1, help="number of parallel log scrapers")
@@ -294,45 +327,11 @@ def main(argv=None) -> None:
         while not done:
             done = scrape_logs(args.num_workers, args.read_increment, fmt, logs_dir=args.logs,
                                all_replays=args.all_replays)
-        with (args.logs / f"logs_{fmt}.json").open() as file:
-            log_dict = json.load(file)
-            logs = [log for _, log in log_dict.values()]
-        if not logs:
+        if not batch_files(args.logs, fmt):
             raise SystemExit(f"{fmt}: no replays kept")
         if args.out:
-            print(f"{fmt}: wrote {write_source_file(log_dict, fmt, args.out)}")
-
-        def players_in_range(logs, low, high):
-            return len(
-                [log for log in logs if low <= (get_rating(log, "p1") or 0) <= high]
-            ) + len(
-                [log for log in logs if low <= (get_rating(log, "p2") or 0) <= high]
-            )
-
-        max_date_epoch = max([t for t, _ in log_dict.values()])
-        dt = datetime.fromtimestamp(max_date_epoch, tz=timezone.utc)
-        timestr = dt.strftime("%m/%d/%Y %H:%M:%S")
-        p1_unrated = len([log for log in logs if (get_rating(log, "p1") or 0) < 1000])
-        p2_unrated = len([log for log in logs if (get_rating(log, "p2") or 0) < 1000])
-        print(
-            f"""
-{fmt} stats:
-most recent log date = {timestr} GMT
-total logs = {len(logs)}
-# of players w/ rating...
-    unrated:   {p1_unrated + p2_unrated}
-    1000-1099: {players_in_range(logs, 1000, 1099)}
-    1100-1199: {players_in_range(logs, 1100, 1199)}
-    1200-1299: {players_in_range(logs, 1200, 1299)}
-    1300-1399: {players_in_range(logs, 1300, 1399)}
-    1400-1499: {players_in_range(logs, 1400, 1499)}
-    1500-1599: {players_in_range(logs, 1500, 1599)}
-    1600-1699: {players_in_range(logs, 1600, 1699)}
-    1700-1799: {players_in_range(logs, 1700, 1799)}
-    1800+:     {players_in_range(logs, 1800, 3000)}
-""",
-            flush=True,
-        )
+            print(f"{fmt}: wrote {write_source_file(args.logs, fmt, args.out)}")
+        print_stats(args.logs, fmt)
 
 
 if __name__ == "__main__":

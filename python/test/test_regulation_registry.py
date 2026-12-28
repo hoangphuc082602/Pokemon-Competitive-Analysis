@@ -37,9 +37,8 @@ def test_an_inactive_regulation_is_listed_but_not_crawled():
     assert len(parse_registry(data).regulations) == len(REGISTRY.regulations)
 
 
-def test_champions_m_b_and_m_c_wait_for_the_local_pipeline():     # activated by #211
-    """The update job may append more inactive ones (#210), in a pull request this suite has to pass."""
-    assert {"Champions Reg M-B 2026", "Champions Reg M-C 2026"} <= {r.label for r in REGISTRY.regulations if not r.active}
+def test_the_replays_of_champions_m_b_and_m_c_are_crawled():       # #211
+    assert {f"gen9championsvgc2026regm{x}" for x in ("b", "bbo3", "c", "cbo3")} <= set(REGISTRY.crawl_formats())
 
 
 def test_every_regulation_has_the_smogon_ladder_format_of_its_usage():        # #208; Bo3 is another ladder
