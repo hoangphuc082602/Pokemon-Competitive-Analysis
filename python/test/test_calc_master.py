@@ -17,8 +17,16 @@ MA_SOURCE = "Pokémon Showdown format data, Reg M-A @ 81c39fb3facd"
 
 
 def build(master, forms, regulations):
-    """calc_master.build with the rule files of the fixture, not the committed ones (they name forms the CSVs lack)."""
-    return calc_master.build(master, forms, regulations, rules_dir=master / "rules")
+    """calc_master.build with the rule and learnset files of the fixture, not the committed ones (they name forms the CSVs lack)."""
+    return calc_master.build(master, forms, regulations, rules_dir=master / "rules", learnsets_dir=master / "showdown")
+
+
+def _showdown(master, forms):
+    """The Showdown learnsets of Champions: form -> (the form it comes from, moves)."""
+    (master / "showdown").mkdir()
+    (master / "showdown" / "champions.json").write_text(json.dumps({
+        "schema_version": 1, "version_group": CH, "source": {"mod": "champions", "commit": "9913edb7882e" + "0" * 28},
+        "forms": {f: {"from": source, "moves": moves} for f, (source, moves) in forms.items()}}), encoding="utf-8")
 
 
 def _rules(master, forms=("charizard",), megas=("charizard-mega-x",), items=("charizardite-x", "leftovers")):
@@ -103,8 +111,8 @@ def test_only_forms_of_the_species_dimension_are_exported(master):
 
 def test_a_form_has_a_learnset_per_game_of_the_exported_regulations(master):
     charizard = _get(build(master, FORMS, REGS), 6)
-    assert charizard["learnsets"] == {SV: {"moves": [53, 67, 68], "version_group": SV, "poke_id": 6, "field_moves": []},
-                                      CH: {"moves": [53, 394], "version_group": CH, "poke_id": 6, "field_moves": []}}
+    assert charizard["learnsets"] == {SV: {"moves": [53, 67, 68], "version_group": SV, "poke_id": 6, "field_moves": [], "source": "pokeapi"},
+                                      CH: {"moves": [53, 394], "version_group": CH, "poke_id": 6, "field_moves": [], "source": "pokeapi"}}
 
 
 def test_only_the_games_of_the_exported_regulations_get_a_learnset(master):
@@ -145,6 +153,7 @@ def _with_raichu(master):
     _add(master, "stats_raw.csv", [(26, "raichu", 26, 60, 90, 55, 90, 80, 110),
                                    (10300, "raichu-mega-x", 26, 60, 135, 95, 90, 95, 110)])
     _add(master, "pokemon_type_raw.csv", [(26, 13, 1), (10300, 13, 1), (10300, 2, 2)])
+    _add(master, "pokemon_moves_champions.csv", [(26, 85, 12, 0)])
     return FORMS + [_form("Raichu", "raichu", 26, ["electric"], [60, 90, 55, 90, 80, 110])]
 
 
@@ -193,6 +202,7 @@ def test_a_form_the_regulation_bans_is_listed_nowhere_for_it(master):
 
 def test_an_allowed_form_not_seen_in_the_team_usage_can_be_listed_but_is_not_seen(master):
     _rules(master, forms=("charizard", "calyrex-shadow", "pikachu"))                  # Pikachu: not exported
+    _add(master, "pokemon_moves_champions.csv", [(10194, 247, 12, 0)])
     reg = build(master, FORMS, [{**REGS[1], "poke_ids": [10194]}])["regulations"][0]
     assert (reg["forms"], reg["allowed_forms"], reg["mega_forms"]) == ([10194], [6, 10194], [10034])
 
@@ -215,7 +225,7 @@ def test_a_mega_form_has_its_own_typing_stats_abilities_and_learnset(master):
         "poke_id": 10034, "species": "Charizard", "form": "charizard-mega-x", "types": ["fire", "dragon"],
         "base_stats": {"hp": 78, "atk": 130, "def": 111, "spatk": 130, "spdef": 85, "spe": 100},
         "abilities": ["tough-claws"], "abilities_from": None, "mega": True}
-    assert mega["learnsets"][CH] == {"moves": [394], "version_group": CH, "poke_id": 10034, "field_moves": []}
+    assert mega["learnsets"][CH] == {"moves": [394], "version_group": CH, "poke_id": 10034, "field_moves": [], "source": "pokeapi"}
 
 
 def test_no_mega_form_is_added_without_a_mega_evolution_game(master):
@@ -239,15 +249,15 @@ def test_an_alternate_form_without_rows_borrows_the_default_form_of_the_same_gam
     _add(master, "pokemon_moves_champions.csv", [(10034, 394, 12, 0)])
     _add(master, "pokemon_ability.csv", [(10034, 94, False)])
     mega = _get(build(master, FORMS + [MEGA_X], REGS), 10034)
-    assert mega["learnsets"] == {SV: {"moves": [53, 67, 68], "version_group": SV, "poke_id": 6, "field_moves": []},
-                                 CH: {"moves": [394], "version_group": CH, "poke_id": 10034, "field_moves": []}}
+    assert mega["learnsets"] == {SV: {"moves": [53, 67, 68], "version_group": SV, "poke_id": 6, "field_moves": [], "source": "pokeapi"},
+                                 CH: {"moves": [394], "version_group": CH, "poke_id": 10034, "field_moves": [], "source": "pokeapi"}}
     assert mega["abilities"] == ["solar-power"] and mega["abilities_from"] is None
 
 
 def test_a_game_without_data_for_the_form_or_its_default_falls_back_to_another_game_and_says_so(master):
     shadow = _get(build(master, FORMS, REGS), 10194)
-    assert shadow["learnsets"][CH] == {"moves": [247], "version_group": SV, "poke_id": 898, "field_moves": []}   # fallback: SV, Calyrex
-    assert shadow["learnsets"][SV] == {"moves": [247], "version_group": SV, "poke_id": 898, "field_moves": []}
+    assert shadow["learnsets"][CH] == {"moves": [247], "version_group": SV, "poke_id": 898, "field_moves": [], "source": "pokeapi"}   # fallback: SV, Calyrex
+    assert shadow["learnsets"][SV] == {"moves": [247], "version_group": SV, "poke_id": 898, "field_moves": [], "source": "pokeapi"}
     assert shadow["abilities"] == ["unnerve"] and shadow["abilities_from"] == 898
     assert shadow["types"] == ["psychic", "ghost"] and shadow["base_stats"]["spatk"] == 165   # never borrowed
 
@@ -255,14 +265,14 @@ def test_a_game_without_data_for_the_form_or_its_default_falls_back_to_another_g
 def test_a_form_with_no_learnset_in_any_game_has_none_and_no_source(master):
     pd.read_csv(master / "pokemon_moves.csv").query("pokemon_id != 898").to_csv(master / "pokemon_moves.csv", index=False)
     shadow = _get(build(master, FORMS, REGS), 10194)
-    assert shadow["learnsets"][SV] == {"moves": [], "version_group": None, "poke_id": None, "field_moves": []}
+    assert shadow["learnsets"][SV] == {"moves": [], "version_group": None, "poke_id": None, "field_moves": [], "source": None}
 
 
 def test_a_form_with_its_own_learnset_and_abilities_borrows_nothing(master):
     _add(master, "pokemon_moves.csv", [(10194, 247, 1, 1)])
     _add(master, "pokemon_ability.csv", [(10194, 266, False)])
     shadow = _get(build(master, FORMS, REGS[:1]), 10194)
-    assert shadow["learnsets"][SV] == {"moves": [247], "version_group": SV, "poke_id": 10194, "field_moves": []}
+    assert shadow["learnsets"][SV] == {"moves": [247], "version_group": SV, "poke_id": 10194, "field_moves": [], "source": "pokeapi"}
     assert shadow["abilities"] == ["as-one-spectrier"] and shadow["abilities_from"] is None
 
 
@@ -270,7 +280,7 @@ def test_a_form_whose_learnset_has_only_status_moves_keeps_it_and_borrows_nothin
     """Borrow only where PokéAPI has no learnset rows at all, not where the rows hold no damaging move."""
     _add(master, "pokemon_moves.csv", [(10194, 14, 4, 0)])
     shadow = _get(build(master, FORMS, REGS[:1]), 10194)
-    assert shadow["learnsets"][SV] == {"moves": [], "version_group": SV, "poke_id": 10194, "field_moves": []}
+    assert shadow["learnsets"][SV] == {"moves": [], "version_group": SV, "poke_id": 10194, "field_moves": [], "source": "pokeapi"}
 
 
 def test_status_moves_are_left_out(master):
@@ -326,7 +336,7 @@ def test_a_forbidden_column_in_the_master_data_fails(master):
 
 
 def test_cli_reads_species_forms_and_the_regulations_of_the_web_export(master, tmp_path, monkeypatch):
-    monkeypatch.setattr(calc_master.build, "__defaults__", (master / "rules",))
+    monkeypatch.setattr(calc_master.build, "__defaults__", (master / "rules", master / "showdown"))
     data, out = tmp_path / "data", tmp_path / "web" / "calc_master.json"
     (data / "team_usage").mkdir(parents=True)
     (data / "species_forms.json").write_text(json.dumps(FORMS), encoding="utf-8")
@@ -361,7 +371,7 @@ def test_a_learnset_lists_the_weather_and_terrain_moves_the_form_learns(master):
     assert _get(out, 6)["learnsets"][CH]["field_moves"] == []                  # not taught in Champions
     assert _get(out, 10194)["learnsets"][SV]["field_moves"] == ["grassy-terrain"]   # borrowed with its source (Calyrex)
     assert {m["name"] for m in out["moves"]} == {"flamethrower", "flare-blitz", "shadow-ball", "counter", "low-kick"}
-    assert out["schema_version"] == 8
+    assert out["schema_version"] == 9
 
 
 def test_without_rules_only_the_megas_of_the_listed_species_are_listed():      # #210: the forms are the whole document's
@@ -369,3 +379,41 @@ def test_without_rules_only_the_megas_of_the_listed_species_are_listed():      #
         (6, "Charizard", "charizard"), (10034, "Charizard", "charizard-mega-x"), (10037, "Alakazam", "alakazam-mega")]]
     entry, = calc_master.regulation_entries(forms, [], [{"id": M_A, "label": "M-A", "poke_ids": [6]}], {M_A: None})
     assert (entry["forms"], entry["mega_forms"], entry["allowed_forms"]) == ([6], [10034], None)
+
+
+# ---------------------------------------------------------------- Showdown learnsets (#231)
+def test_a_form_without_a_champions_learnset_takes_showdowns_and_says_so(master):
+    _add(master, "move_raw.csv", [(241, "sunny-day", 10, 1, None, 5, None, 0, "x")])
+    _showdown(master, {"calyrex-shadow": ("calyrex", ["thunderbolt", "sunny-day", "swords-dance"])})
+    out = build(master, FORMS, REGS)
+    learnsets = _get(out, 10194)["learnsets"]
+    assert learnsets[CH] == {"moves": [85], "version_group": CH, "poke_id": 898, "field_moves": ["sunny-day"], "source": "showdown"}
+    assert learnsets[SV]["source"] == "pokeapi" and learnsets[SV]["moves"] == [247]        # the other game is untouched
+    assert out["learnset_sources"] == {CH: "Pokémon Showdown learnsets, champions @ 9913edb7882e"}
+    assert "thunderbolt" in {m["name"] for m in out["moves"]}
+
+
+def test_a_pokeapi_learnset_is_never_replaced_or_merged(master):
+    """The form's own rows, and its default form's rows, both come before Showdown."""
+    without = build(master, FORMS + [MEGA_X], REGS)
+    _showdown(master, {"charizard": ("charizard", ["thunderbolt"]), "charizard-mega-x": ("charizard", ["thunderbolt"])})
+    out = build(master, FORMS + [MEGA_X], REGS)
+    assert out["forms"] == without["forms"] and without["learnset_sources"] == {}
+    assert _get(out, 10034)["learnsets"][CH] == {"moves": [53, 394], "version_group": CH, "poke_id": 6, "field_moves": [], "source": "pokeapi"}
+
+
+@pytest.mark.parametrize("forms, name", [({"mewthree": ("mewthree", ["thunderbolt"])}, "mewthree"),
+                                         ({"calyrex-shadow": ("mewthree", ["thunderbolt"])}, "mewthree"),
+                                         ({"calyrex-shadow": ("calyrex", ["thunder-bolt"])}, "thunder-bolt")])
+def test_a_showdown_form_or_move_name_pokeapi_lacks_fails_the_export(master, forms, name):
+    _showdown(master, forms)
+    with pytest.raises(CalcMasterError, match=name):
+        build(master, FORMS, REGS)
+
+
+def test_an_allowed_champions_form_without_a_champions_learnset_fails_the_export(master):
+    _rules(master, forms=("charizard", "calyrex-shadow"))
+    with pytest.raises(CalcMasterError, match="calyrex-shadow"):
+        build(master, FORMS, REGS)
+    _showdown(master, {"calyrex-shadow": ("calyrex-shadow", ["shadow-ball"])})
+    assert _get(build(master, FORMS, REGS), 10194)["learnsets"][CH]["source"] == "showdown"

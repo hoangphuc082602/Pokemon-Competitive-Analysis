@@ -36,7 +36,7 @@ import pyarrow.parquet as pq
 from parser.runner import TABLE_COLUMNS, part_done
 from python.analytics.calc_master import RULES_TABLE
 from python.analytics.regulation_registry import REGISTRY, REGISTRY_PATH, Registry
-from python.analytics.regulation_sources import RULES_DIR
+from python.analytics.regulation_sources import LEARNSETS_DIR, RULES_DIR
 from python.data_quality.pokemon_name_mapping import DEFAULT_NON_CANONICAL, DEFAULT_OVERRIDES
 from python.recommendation.duo_evaluation import WEIGHTS_FILE as DUO_WEIGHTS
 from python.recommendation.tuning import WEIGHTS_FILE as HYBRID_WEIGHTS
@@ -187,7 +187,8 @@ def build_steps(output_dir: Path, formats: list[str], mysql: bool, workers: int,
                                                "recommendation_usage_component")), HYBRID_WEIGHTS, *master), (species,)),
         Step("calc_master", ("python.analytics.calc_master", "--master", str(MASTER), "--data", str(WEB), "--out", str(calc),
                              "--rules-table", str(RULES_TABLE)),
-             (species, REGISTRY_PATH, *sorted(RULES_DIR.glob("*.json")), *master), (calc,)),
+             (species, REGISTRY_PATH, *sorted(RULES_DIR.glob("*.json")),
+              *sorted(LEARNSETS_DIR.glob("*.json")), *master), (calc,)),
         Step("duo_counters", ("python.analytics.export_duo_counters", "--agg", str(AGG), "--out", str(WEB),
                               "--calc-master", str(calc)),
              (matchups, sets, *tera, calc, DUO_WEIGHTS), (WEB / "duo_counters" / "index.json",)),

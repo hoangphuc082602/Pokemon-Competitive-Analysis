@@ -4,7 +4,7 @@
         --out web/public/data/calc_master.json
 
 Run after export_web: it reads species_forms.json, manifest.json and team_usage/<regulation>__all.json from --data.
-Writes one JSON file (schema 8, #147):
+Writes one JSON file (schema 9, #231):
     regulations every manifest regulation, newest first (season year, then regulation letter; the first is the page
                 default): id, label, its game (`version_group`, python/analytics/regulation_sources.py; an unmapped
                 regulation fails the export), the poke_ids of the exported forms seen in its team usage (`forms`)
@@ -22,11 +22,15 @@ Writes one JSON file (schema 8, #147):
                 HELD_CATEGORIES plus every berry (category "berries"), except baking / catching berries.
                 Those a regulation allows: regulations[].items (names of this list), null = not checked.
 Mechanics only (PokéAPI, BR-16): nothing from Showdown, except which exported forms a regulation lists (its
-team usage, already in the web export) — that scopes the page's Pokémon list and never changes a mechanic. Learnsets come from the crawl of each version group
+team usage, already in the web export; that scopes the page's Pokémon list and never changes a mechanic) and the learnsets
+PokéAPI lacks (#231, ADR-028, below). Learnsets come from the crawl of each version group
 (data_poke_move --version-group, one CSV per group; a missing CSV fails the export). A learnset is the first of: the
-form's rows in that game, its species' default form's (poke_id = species_id) rows in that game, then the same in the
-other games of VERSION_GROUPS; `{"moves", "version_group", "poke_id"}` names where it came from (both null when no
-game has one), so the page can say so (BR-05). Rows that hold only status moves still count as a learnset.
+form's rows in that game, its species' default form's (poke_id = species_id) rows in that game, the form's Pokémon Showdown
+learnset of that game (showdown_learnsets/<version group>.json), then the PokéAPI rows of both forms in the
+other games of VERSION_GROUPS; `{"moves", "version_group", "poke_id", "source"}` names where it came from (`source`:
+pokeapi or showdown; all null when no game has one), so the page can say so (BR-05). Two sources are never merged for one
+form. `learnset_sources` names the Showdown mod and commit per game. The export fails when a form a rule file of a
+SHOWDOWN_LEARNSET_GROUPS game allows would still have another game's learnset or none. Rows that hold only status moves still count as a learnset.
 Schema 6 (#119): each learnset also names `field_moves`, the status moves it holds that set a weather or a terrain
 (slugs of duo_type.WEATHER_MOVES / TERRAIN_MOVES), from the same source; status moves stay out of `moves`.
 Mega forms (#97, schema 5): team preview names the base form, so the team usage holds no Mega. For a regulation of a
@@ -52,13 +56,15 @@ import pandas as pd
 
 from python.analytics.dim_tables import parse_regulation
 from python.analytics.export_web import FORBIDDEN, form_master
-from python.analytics.regulation_sources import (MEGA_FORM, RULES_DIR, RULES_SOURCE, VERSION_GROUPS, RegulationRules,
-                                                 learnset_name, load_rules, version_group)
+from python.analytics.regulation_sources import (LEARNSETS_DIR, MEGA_FORM, RULES_DIR, RULES_SOURCE,
+                                                 SHOWDOWN_LEARNSET_GROUPS, VERSION_GROUPS, RegulationRules,
+                                                 ShowdownLearnsets, learnset_name, load_rules, load_showdown_learnsets,
+                                                 version_group)
 from python.calculations.nature_calc import STAT_MAPPING
 from python.recommendation.duo_type import TERRAIN_MOVES, WEATHER_MOVES
 
 RULES_TABLE = Path(__file__).resolve().parents[2] / "web/src/app/pages/method/regulation-rules.json"
-SCHEMA_VERSION = 8   # 8: regulations[].allowed_forms, items, rules_source (was mega_forms_source) (#147); 7: regulations[].mega_forms_source, only allowed Megas (#131); 6: learnsets[].field_moves (#119); 5: Mega forms, forms[].mega, regulations[].mega_forms (#97); 4: moves without a base power, fixed_damage (#103); 3: learnsets per version group (#37); 2: items (#17)
+SCHEMA_VERSION = 9   # 9: learnsets[].source, learnset_sources (#231); 8: regulations[].allowed_forms, items, rules_source (was mega_forms_source) (#147); 7: regulations[].mega_forms_source, only allowed Megas (#131); 6: learnsets[].field_moves (#119); 5: Mega forms, forms[].mega, regulations[].mega_forms (#97); 4: moves without a base power, fixed_damage (#103); 3: learnsets per version group (#37); 2: items (#17)
 STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"]
 FILES = ("stats_raw.csv", "pokemon_type_raw.csv", "data_type.csv", "type_effectiveness.csv", "ability_raw.csv", "pokemon_ability.csv",
          "data_damage_class.csv", "move_raw.csv", "pokemon_nature_info.csv", "item_raw.csv")
@@ -124,20 +130,52 @@ def _learnsets(master: Path, damaging: dict, field: dict) -> dict:
     return out
 
 
-def _learnset(learnsets: dict, group: str, pid: int, default: int) -> dict:
+def _showdown_learnsets(found: ShowdownLearnsets, tables: dict, damaging: dict, field: dict) -> dict[int, dict]:
+    """poke_id -> learnset record of the forms of `found`; a form or move name PokéAPI lacks fails the export."""
+    ids = dict(zip(tables["stats_raw.csv"]["pokemon"].astype(str), tables["stats_raw.csv"]["poke_id"].astype("int64")))
+    move_ids = dict(zip(tables["move_raw.csv"]["move_name"].astype(str), tables["move_raw.csv"]["move_id"].astype("int64")))
+    unknown = sorted({n for form, (source, _) in found.forms.items() for n in (form, source)} - ids.keys())
+    unknown += sorted({m for _, moves in found.forms.values() for m in moves} - move_ids.keys())
+    if unknown:
+        raise CalcMasterError(f"{found.source}: forms / moves missing from stats_raw.csv / move_raw.csv: {unknown}")
+    out = {}
+    for form, (source, moves) in found.forms.items():
+        known = {int(move_ids[m]) for m in moves}
+        out[int(ids[form])] = {"moves": sorted(known & damaging.keys()), "poke_id": int(ids[source]),
+                               "field_moves": sorted(field[m] for m in known & field.keys())}
+    return out
+
+
+def _learnset(learnsets: dict, showdown: dict[str, dict[int, dict]], group: str, pid: int, default: int) -> dict:
     """The first learnset found for `pid` in `group` (see the module docstring), with its source."""
     for g in (group, *(x for x in VERSION_GROUPS if x != group)):
         has_rows, damaging_of, field_of = learnsets[g]
         for source in dict.fromkeys((pid, default)):
             if source in has_rows:
                 return {"moves": sorted(damaging_of.get(source, ())), "version_group": g, "poke_id": source,
-                        "field_moves": sorted(field_of.get(source, ()))}
-    return {"moves": [], "version_group": None, "poke_id": None, "field_moves": []}
+                        "field_moves": sorted(field_of.get(source, ())), "source": "pokeapi"}
+        if g == group and pid in showdown.get(g, {}):
+            return {**showdown[g][pid], "version_group": g, "source": "showdown"}
+    return {"moves": [], "version_group": None, "poke_id": None, "field_moves": [], "source": None}
 
 
-def build(master: Path, forms: list[dict], regulations: list[dict], rules_dir: Path = RULES_DIR) -> dict:
+def _check_learnsets(forms: list[dict], regulations: list[dict]) -> None:
+    """#231: a form a regulation allows has a learnset of its own game (games of SHOWDOWN_LEARNSET_GROUPS)."""
+    by_id = {f["poke_id"]: f for f in forms}
+    for r in regulations:
+        g = r["version_group"]
+        if g not in SHOWDOWN_LEARNSET_GROUPS or r["allowed_forms"] is None:
+            continue
+        lacking = [by_id[p]["form"] for p in r["allowed_forms"] + r["mega_forms"] if by_id[p]["learnsets"][g]["version_group"] != g]
+        if lacking:
+            raise CalcMasterError(f"{r['id']}: no {g} learnset for {lacking} (run python.crawl_data.data_showdown_learnsets)")
+
+
+def build(master: Path, forms: list[dict], regulations: list[dict], rules_dir: Path = RULES_DIR,
+          learnsets_dir: Path = LEARNSETS_DIR) -> dict:
     """Calculator master data for `forms` (species_forms.json records) and `regulations` ({id, label, poke_ids}:
-    the manifest regulations with the poke_ids of their team usage); rules_dir: the rule files. See the module docstring."""
+    the manifest regulations with the poke_ids of their team usage); rules_dir: the rule files;
+    learnsets_dir: the Showdown learnsets. See the module docstring."""
     groups_used = {r["id"]: version_group(r["id"]) for r in regulations}     # an unmapped regulation fails here
     t = {name: _read(master, name) for name in FILES}
     types = dict(zip(t["data_type.csv"]["type_id"].astype("int64"), t["data_type.csv"]["type"].astype(str)))
@@ -166,6 +204,9 @@ def build(master: Path, forms: list[dict], regulations: list[dict], rules_dir: P
     field = {int(i): str(n) for i, n in zip(names["move_id"], names["move_name"]) if str(n) in FIELD_MOVES}
     learnsets = _learnsets(master, damaging, field)
     games = [g for g in VERSION_GROUPS if g in groups_used.values()]
+    from_showdown = {g: ls for g in games if g in SHOWDOWN_LEARNSET_GROUPS
+                     and (ls := load_showdown_learnsets(g, learnsets_dir)) is not None}
+    showdown = {g: _showdown_learnsets(ls, t, damaging, field) for g, ls in from_showdown.items()}
     megas_of = _megas_of_species(t["stats_raw.csv"])
     rules = {r["id"]: load_rules(r["id"], rules_dir) for r in regulations}
     allowed = {rid: _rule_ids(rid, rule, t) for rid, rule in rules.items()}
@@ -189,10 +230,11 @@ def build(master: Path, forms: list[dict], regulations: list[dict], rules_dir: P
                           "abilities": abilities.get(pid if own_abilities else default, []),
                           "abilities_from": None if own_abilities or default == pid else default,
                           "mega": bool(MEGA_FORM.search(f["form"])),
-                          "learnsets": {g: _learnset(learnsets, g, pid, default) for g in games}})
+                          "learnsets": {g: _learnset(learnsets, showdown, g, pid, default) for g in games}})
     items = _held_items(t["item_raw.csv"])
     seen = [{**r, "poke_ids": given & {int(p) for p in r["poke_ids"]}} for r in regulations]
     regs = regulation_entries(out_forms, items, seen, rules)
+    _check_learnsets(out_forms, regs)
     used = sorted({m for f in out_forms for ls in f["learnsets"].values() for m in ls["moves"]})
     natures = [{"name": str(r.nature_name), "increased": _stat(r.increased_stat), "decreased": _stat(r.decreased_stat)}
                for r in t["pokemon_nature_info.csv"].itertuples(index=False)]
@@ -200,6 +242,7 @@ def build(master: Path, forms: list[dict], regulations: list[dict], rules_dir: P
     chart = [[types[int(a)], types[int(d)], float(m)]
              for a, d, m in zip(te["attack_type_id"], te["defense_type_id"], te["multiplier"]) if float(m) != 1.0]
     return {"schema_version": SCHEMA_VERSION, "level": 50, "regulations": regs, "forms": out_forms, "skipped": skipped,
+            "learnset_sources": {g: ls.source for g, ls in from_showdown.items()},
             "moves": [damaging[m] for m in used], "natures": natures, "type_chart": chart, "items": items}
 
 
@@ -330,7 +373,7 @@ def _print_checks(data: dict, forms: list[dict], regulations: list[dict], rules_
                   f"(Mega Stones {len(stones)}); in its team usage but not allowed, left out: {banned}; {r['rules_source']}")
             not_exported = sorted(load_rules(r["id"], rules_dir).forms - {f["form"] for f in fs.values()})
             print(f"  {r['id']}: allowed but not in species_forms.json, so not listed: {len(not_exported)} {not_exported[:15]}")
-        g, by = r["version_group"], {"own": [], "default": [], "other": [], "none": []}
+        g, by = r["version_group"], {"own": [], "default": [], "showdown": [], "other": [], "none": []}
         if r["mega_forms"]:
             print(f"  {r['id']}: Mega forms {len(r['mega_forms'])} "
                   f"({'allowed' if r['rules_source'] else 'NOT CHECKED'}), "
@@ -339,10 +382,11 @@ def _print_checks(data: dict, forms: list[dict], regulations: list[dict], rules_
         for p in (r["allowed_forms"] or r["forms"]) + r["mega_forms"]:
             s, name = fs[p]["learnsets"][g], fs[p]["form"]
             kind = ("none" if s["version_group"] is None else "other" if s["version_group"] != g
+                    else "showdown" if s["source"] == "showdown"
                     else "own" if s["poke_id"] == p else "default")
             by[kind].append(name if kind != "other" else f"{name} ({s['version_group']})")
         print(f"  {r['id']} ({g}): {len(r['allowed_forms'] or r['forms'])} forms listed, {len(r['forms'])} seen; own learnset {len(by['own'])}; default form's "
-              f"{len(by['default'])} {by['default'][:10]}; other game's {len(by['other'])} {by['other']}; "
+              f"{len(by['default'])} {by['default'][:10]}; Showdown's {len(by['showdown'])}; other game's {len(by['other'])} {by['other']}; "
               f"none {len(by['none'])} {by['none']}")
 
 

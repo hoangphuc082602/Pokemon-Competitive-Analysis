@@ -27,7 +27,7 @@ const MODELLED: string[] = [
 ];
 
 const DATA: string[] = [
-  "Stats, types, abilities and natures: PokéAPI, one set for all games, for the Pokémon in the Meta Overview. Learnsets: PokéAPI, of the selected regulation's game. A borrowed learnset is named under the move; a Pokémon without one lists every move.",
+  "Stats, types, abilities and natures: PokéAPI, one set for all games, for the Pokémon in the Meta Overview. Learnsets: PokéAPI, of the selected regulation's game; in Champions, Pokémon Showdown's where PokéAPI has none (named under the move, the two are never mixed for one Pokémon). A borrowed learnset is named under the move; a Pokémon without one lists every move.",
   "Pokémon, Mega forms and items allowed: Pokémon Showdown's format data. A regulation with no rule data is not checked: it lists the Pokémon seen in its team usage, every Mega of them and every item.",
   "Items and abilities modelled: the most used in Champions Reg M-A (Smogon usage stats, 2026-05).",
   "For a multi-hit move the range adds the same roll on every hit; the KO chances count every combination of rolls.",

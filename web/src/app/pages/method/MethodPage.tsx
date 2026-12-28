@@ -13,6 +13,9 @@ const SHOWDOWN_REPO = "https://github.com/smogon/pokemon-showdown";
  *  calc_master.json, so that the page need not load that file; written by the data-update job and calc_master (#210). */
 const RULES = rules as [regulation: string, format: string, commit: string][];
 
+/** The regulation at whose commit the Champions learnsets PokéAPI lacks were read (#231, `learnset_sources` in calc_master.json). */
+export const LEARNSETS_FROM = "Champions Reg M-C 2026";
+
 const PA = <>p<sub>A</sub></>;
 const PB = <>p<sub>B</sub></>;
 
@@ -55,6 +58,10 @@ function DataSources() {
         <p className={TEXT}>
           Stats, types, abilities, moves, items, natures and learnsets come from <a href="https://pokeapi.co/">PokéAPI</a>, © Paul Hallett
           and PokéAPI contributors, under the <a href="data/LICENSE-POKEAPI.txt">BSD-3-Clause licence</a>.
+        </p>
+        <p className={TEXT}>
+          Exception: a Champions Pokémon without a PokéAPI learnset has the one of <a href={SHOWDOWN_REPO}>Pokémon Showdown</a>, read at
+          the commit of {LEARNSETS_FROM} above.
         </p>
         <p className={TEXT}>
           The Pokémon sprites are © The Pokémon Company. They are not part of this site: your browser loads them from the{" "}

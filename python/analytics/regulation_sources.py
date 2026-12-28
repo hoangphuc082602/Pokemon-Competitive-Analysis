@@ -12,6 +12,9 @@ abilities a Pokémon had up to an earlier generation, e.g. Gengar's Levitate up 
 What a regulation allows (Pokémon, items, Mega forms: #131, #147) is read from regulation_rules/<regulation>.json,
 written by python/crawl_data/data_regulation_rules.py from Pokémon Showdown's format data at a pinned commit: PokéAPI
 has no regulation data and replays only show what was used (ADR-024).
+
+Learnsets PokéAPI lacks for a game of SHOWDOWN_LEARNSET_GROUPS (#231, ADR-028) are read from
+showdown_learnsets/<version group>.json, written by python/crawl_data/data_showdown_learnsets.py.
 """
 from __future__ import annotations
 
@@ -28,6 +31,9 @@ VERSION_GROUPS = tuple(dict.fromkeys(g.version_group for g in REGISTRY.games))  
 RULES_DIR = Path(__file__).with_name("regulation_rules")
 RULES_SCHEMA = 1                         # <regulation>.json written by python/crawl_data/data_regulation_rules.py
 RULES_SOURCE = "Pokémon Showdown format data, "      # rules_source = this + "<format> @ <commit>"
+LEARNSETS_DIR = Path(__file__).with_name("showdown_learnsets")
+LEARNSETS_SCHEMA = 1                     # <version group>.json written by python/crawl_data/data_showdown_learnsets.py
+SHOWDOWN_LEARNSET_GROUPS = frozenset({"champions"})   # games where Showdown fills the learnsets PokéAPI lacks
 MEGA_FORM = re.compile(r"-mega(-|$)")    # PokéAPI Mega form names: charizard-mega-x, floette-mega, magearna-original-mega
 
 
@@ -57,6 +63,26 @@ def parse_rules(rule: dict, regulation: str, where: str = "rule file") -> Regula
     return RegulationRules(f"{RULES_SOURCE}{source['format']} @ {source['commit'][:12]}",
                            frozenset(rule["forms"]) | frozenset(rule["secondary_forms"]), frozenset(rule["items"]),
                            frozenset(rule["mega_forms"]))
+
+
+class ShowdownLearnsets(NamedTuple):
+    """Learnsets of one game for the forms PokéAPI has none of (#231), in PokéAPI names."""
+    source: str
+    forms: dict[str, tuple[str, frozenset[str]]]     # form -> (the form whose learnset it is, moves)
+
+
+def load_showdown_learnsets(group: str, learnsets_dir: Path = LEARNSETS_DIR) -> ShowdownLearnsets | None:
+    """The committed Showdown learnsets of version group `group`; None when there is no file."""
+    path = Path(learnsets_dir) / f"{group}.json"
+    if not path.exists():
+        return None
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if (doc["schema_version"], doc["version_group"]) != (LEARNSETS_SCHEMA, group):
+        raise ValueError(f"{path}: schema {doc['schema_version']} of {doc['version_group']!r}, expected {LEARNSETS_SCHEMA} "
+                         f"of {group!r}: run python.crawl_data.data_showdown_learnsets again")
+    source = doc["source"]
+    return ShowdownLearnsets(f"Pokémon Showdown learnsets, {source['mod']} @ {source['commit'][:12]}",
+                             {f: (e["from"], frozenset(e["moves"])) for f, e in doc["forms"].items()})
 
 
 def learnset_name(group: str) -> str:

@@ -1,7 +1,7 @@
 // Pure logic of the Damage Calculator page (#16, ADR-014): master data parsing, the request sent to the Python
 // façade (python/calculations/calc_facade.py) and result labels. No DOM, no Pyodide: tested with Vitest.
 
-export const CALC_SCHEMA_VERSION = 8;   // calc_master.json, python/analytics/calc_master.py (8: regulations[].allowed_forms, items, rules_source, #147; 7: only allowed Megas, #131; 6: learnsets[].field_moves, #119; 5: Mega forms, #97; 4: moves without a base power, #103; 3: learnsets per game, #37; 2: items, #17)
+export const CALC_SCHEMA_VERSION = 9;   // calc_master.json, python/analytics/calc_master.py (9: learnsets[].source, learnset_sources, #231; 8: regulations[].allowed_forms, items, rules_source, #147; 7: only allowed Megas, #131; 6: learnsets[].field_moves, #119; 5: Mega forms, #97; 4: moves without a base power, #103; 3: learnsets per game, #37; 2: items, #17)
 export const STATS = ["hp", "atk", "def", "spatk", "spdef", "spe"] as const;
 export type Stat = (typeof STATS)[number];
 export type Stats = Record<Stat, number>;
@@ -21,12 +21,14 @@ export interface CalcForm {
 }
 
 /** Damaging moves a form learns in one game, and where they come from: `version_group` / `poke_id` name the game and
- * form whose learnset this is (another form or game when the data has none for this one), both null = none. */
+ * form whose learnset this is (another form or game when the data has none for this one), `source` the data it was read
+ * from (#231: Pokémon Showdown only where PokéAPI has none in that game); all null = none. */
 export interface Learnset {
   moves: number[];
   version_group: string | null;
   poke_id: number | null;
   field_moves: string[];   // #119: the weather / terrain status moves of this learnset (slugs); not used by the pages
+  source: "pokeapi" | "showdown" | null;
 }
 
 /** A regulation of the export, newest first in CalcMaster.regulations (the first is the page default). */
@@ -77,6 +79,8 @@ export interface CalcMaster {
   regulations: CalcRegulation[];
   forms: CalcForm[];
   skipped: string[];
+  /** Per game with learnsets from Pokémon Showdown (#231): its mod and commit. */
+  learnset_sources: Record<string, string>;
   moves: CalcMove[];
   natures: Nature[];
   type_chart: [string, string, number][];
@@ -245,9 +249,12 @@ export function learnsetNote(master: CalcMaster, form: CalcForm, versionGroup: s
   if (!movesFor(master, form, versionGroup).fromLearnset) {
     return "This form's learnset has no damaging move: every exported move is listed.";
   }
-  if (ls.version_group === versionGroup && ls.poke_id === form.poke_id) return "";
+  if (ls.source !== "showdown" && ls.version_group === versionGroup && ls.poke_id === form.poke_id) return "";
   const from = master.forms.find((f) => f.poke_id === ls.poke_id);
   const whose = ls.poke_id === form.poke_id ? "Its" : `${from ? displayName(from.form) : form.species}'s`;   // the default form may not be exported
+  if (ls.source === "showdown") {
+    return `Moves: ${whose} ${gameLabel(ls.version_group)} learnset from Pokémon Showdown (PokéAPI has none for this form).`;
+  }
   const lacking = ls.version_group === versionGroup ? "the game data" : `the ${gameLabel(versionGroup)} data`;
   return `Moves: ${whose} ${gameLabel(ls.version_group)} learnset (${lacking} has none for this form).`;
 }
