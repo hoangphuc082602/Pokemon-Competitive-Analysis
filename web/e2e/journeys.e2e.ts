@@ -58,6 +58,35 @@ test.describe("light pages", () => {
   });
 });
 
+test("a regulation with rules but no replays (#232): listed with its Pokémon, Megas and items; data pages do without it", async ({ page }) => {
+  const master = await (await page.request.get("data/calc_master.json")).json() as { regulations: { id: string; forms: number[] }[] };
+  const REG = "gen9championsvgc2026regm-d";
+  test.skip(master.regulations.find((r) => r.id === REG)?.forms.length !== 0, "Reg M-D has replays now");
+  const regulation = page.getByRole("combobox", { name: "Regulation", exact: true });
+  const pick = async (box: ReturnType<typeof page.getByRole>, name: string) => {
+    await box.getByRole("combobox", { name: "Pokémon" }).fill(name);
+    await box.getByRole("option", { name, exact: true }).click();
+  };
+  await open(page, "calc.html", "Damage Calculator");
+  await regulation.selectOption(REG);
+  const attacker = page.getByRole("group", { name: "Attacker", exact: true });
+  await pick(attacker, "Kecleon");
+  await attacker.getByRole("combobox", { name: "Item", exact: true }).selectOption("normal-gem");
+  await pick(page.getByRole("group", { name: "Defender", exact: true }), "Heatran-Mega");
+  await open(page, "team.html", "Team Builder");
+  await expect(page.getByRole("region", { name: "Team", exact: true }).getByLabel("Regulation")).toHaveValue(REG);
+  await page.getByRole("button", { name: "Add Pokémon" }).click();
+  await pick(page.getByRole("group", { name: "Pokémon 1", exact: true }), "Seviper");
+  await open(page, "pokemon.html?form=727", "Pokémon Explorer");
+  await expect(regulation).not.toHaveValue(REG);
+  await expect(page.getByRole("region", { name: "Observed in battles" }).getByText(/player-battles \(teams\) brought Incineroar/)).toBeVisible();
+  await open(page, `pokemon.html?form=352&reg=${REG}`, "Pokémon Explorer");
+  await expect(page.getByText("No battle data for Champions Reg M-D 2026.")).toBeVisible();
+  await open(page, `?reg=${REG}`, "Pokémon VGC Meta Overview");
+  await expect(regulation).not.toHaveValue(REG);
+  await expect(page.getByRole("region", { name: "Team usage table" }).getByRole("row").nth(1)).toBeVisible();
+});
+
 test.describe("engine pages", () => {
   test("damage calc: the default attack gives the Python engine's figures, swap and back", async ({ page }) => {
     await open(page, "calc.html", "Damage Calculator");

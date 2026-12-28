@@ -14,7 +14,7 @@ const SHOWDOWN_REPO = "https://github.com/smogon/pokemon-showdown";
 const RULES = rules as [regulation: string, format: string, commit: string][];
 
 /** The regulation at whose commit the Champions learnsets PokéAPI lacks were read (#231, `learnset_sources` in calc_master.json). */
-export const LEARNSETS_FROM = "Champions Reg M-C 2026";
+export const LEARNSETS_FROM = "Champions Reg M-D 2026";
 
 const PA = <>p<sub>A</sub></>;
 const PB = <>p<sub>B</sub></>;

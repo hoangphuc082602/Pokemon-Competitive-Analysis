@@ -159,6 +159,14 @@ def test_a_regulation_without_a_rule_file_that_showdown_removed_is_reported(out,
     assert f"no rule file and no longer on Pokémon Showdown: {M_B}" in report.summary()
 
 
+def test_a_regulation_without_replays_follows_its_rules_too(out, tmp_path):
+    """#232: listed in calc_master.json from its rules, not in the manifest and without a team usage file."""
+    (out / "team_usage" / f"{M_A}__all.json").unlink()
+    refresh(out, tmp_path / "raw", _head(BAN))
+    after = _entry(out)
+    assert after["forms"] == set() and "garchomp" not in after["allowed_forms"] and "charizard" in after["allowed_forms"]
+
+
 def test_a_first_rule_file_is_reported_without_adding_the_regulation_to_the_web(out, tmp_path):
     (tmp_path / "config" / "regulation_rules" / f"{M_B}.json").unlink()
     report = refresh(out, tmp_path / "raw", _head())

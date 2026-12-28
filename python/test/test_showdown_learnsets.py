@@ -127,10 +127,14 @@ def test_the_committed_learnsets_are_read_at_the_newest_active_regulations_commi
 
 
 def test_the_committed_learnsets_cover_the_forms_of_the_issue():
+    """#231: 32 forms of Reg M-C; #232: 31 more of Reg M-D."""
     forms = load_showdown_learnsets("champions").forms
-    assert len(forms) == 32 and all(moves for _, moves in forms.values())
+    of_mc = load_rules("gen9championsvgc2026regm-c")
+    assert (len(forms), len(forms.keys() & (of_mc.forms | of_mc.mega_forms))) == (63, 32) and all(moves for _, moves in forms.values())
     assert {f: s for f, (s, _) in forms.items() if s != f} == {
         "salamence-mega": "salamence", "golisopod-mega": "golisopod", "baxcalibur-mega": "baxcalibur",
+        "heatran-mega": "heatran", "latias-mega": "latias", "latios-mega": "latios",
+        **{f"tatsugiri-{f}": "tatsugiri-curly" for f in ("droopy", "stretchy", "curly-mega", "droopy-mega", "stretchy-mega")},
         **{f"squawkabilly-{c}-plumage": "squawkabilly-green-plumage" for c in ("blue", "white", "yellow")}}
 
 

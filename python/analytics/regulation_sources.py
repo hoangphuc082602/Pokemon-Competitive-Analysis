@@ -43,6 +43,7 @@ class RegulationRules(NamedTuple):
     forms: frozenset[str]        # allowed Pokémon forms, battle-only and cosmetic ones included, no Mega
     items: frozenset[str]        # allowed items, Mega Stones included
     mega_forms: frozenset[str]
+    secondary_forms: frozenset[str] = frozenset()     # the battle-only and cosmetic ones among `forms`
 
 
 def load_rules(regulation: str, rules_dir: Path = RULES_DIR) -> RegulationRules | None:
@@ -62,7 +63,7 @@ def parse_rules(rule: dict, regulation: str, where: str = "rule file") -> Regula
     source = rule["source"]
     return RegulationRules(f"{RULES_SOURCE}{source['format']} @ {source['commit'][:12]}",
                            frozenset(rule["forms"]) | frozenset(rule["secondary_forms"]), frozenset(rule["items"]),
-                           frozenset(rule["mega_forms"]))
+                           frozenset(rule["mega_forms"]), frozenset(rule["secondary_forms"]))
 
 
 class ShowdownLearnsets(NamedTuple):

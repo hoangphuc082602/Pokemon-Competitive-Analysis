@@ -18,7 +18,8 @@ export function readView(search: string, master: CalcMaster): ExplorerView {
   const p = new URLSearchParams(search);
   const id = readFormParam(search, "form");
   const form = id === null ? null : id === "invalid" ? "unknown" : master.forms.find((f) => f.poke_id === id) ?? "unknown";
-  const regulation = master.regulations.find((r) => r.id === p.get("reg")) ?? master.regulations[0];
+  const regulation = master.regulations.find((r) => r.id === p.get("reg")) ?? master.regulations.find((r) => r.forms.length > 0)
+    ?? master.regulations[0];   // the newest one seen in replays: a new regulation has rules first, no observed figures (#232)
   return { form, asked: p.get("form") ?? "", regulation, band: p.get("band") || "all" };
 }
 
