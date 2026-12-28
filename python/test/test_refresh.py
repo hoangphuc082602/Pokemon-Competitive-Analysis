@@ -19,7 +19,7 @@ FMT = "gen9championsvgc2026regmc"
 FILE = f"smogon_usage/{MC}__2026-11.json"
 MANIFEST = {"schema_version": 8, "snapshot_date": "2026-10-14", "min_n": 100, "regulations": [{"id": "r"}],
             "datasets": {"team_usage": [{"regulation": "r"}]}, "recommendation_weights": {"version": "v"}}
-CALC = {"schema_version": 8, "regulations": [], "forms": [], "items": []}
+CALC = {"schema_version": 9, "regulations": [], "forms": [], "items": []}
 HEAD = "a" * 40
 
 

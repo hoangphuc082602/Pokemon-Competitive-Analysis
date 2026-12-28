@@ -99,7 +99,7 @@ def cached_reader(commit: str, cache: Path = CACHE, get: Callable = requests.get
     return read
 
 
-def _table(read: Read, path: str, name: str, required: bool = False) -> dict:
+def source_table(read: Read, path: str, name: str, required: bool = False) -> dict:
     text = read(path)
     if text is None:
         if required:
@@ -108,7 +108,7 @@ def _table(read: Read, path: str, name: str, required: bool = False) -> dict:
     return read_table(text, name)
 
 
-def _mod_chain(read: Read, mod: str) -> list[str]:
+def mod_chain(read: Read, mod: str) -> list[str]:
     """Data folders from the base data to the mod of the format. The current generation's mod (gen9) has no folder."""
     chain: list[str] = []
     while mod and mod != f"gen{GEN}":
@@ -116,16 +116,16 @@ def _mod_chain(read: Read, mod: str) -> list[str]:
         if folder in chain:
             raise ShowdownDataError(f"mod {mod!r} inherits from itself")
         chain.append(folder)
-        mod = _table(read, f"{folder}/scripts.ts", "Scripts", required=True).get("inherit")
+        mod = source_table(read, f"{folder}/scripts.ts", "Scripts", required=True).get("inherit")
     return ["data", *reversed(chain)]
 
 
-def _merged(read: Read, chain: list[str], file: str, name: str) -> dict:
+def merged_table(read: Read, chain: list[str], file: str, name: str) -> dict:
     """A table after every mod: null deletes an entry, `inherit: true` merges over the parent's, else it replaces it."""
-    out = _table(read, f"{chain[0]}/{file}", name, required=True)
+    out = source_table(read, f"{chain[0]}/{file}", name, required=True)
     for folder in chain[1:]:
         parent, out = out, dict(out)
-        for key, entry in _table(read, f"{folder}/{file}", name).items():
+        for key, entry in source_table(read, f"{folder}/{file}", name).items():
             if entry is None:
                 out.pop(key, None)
             elif entry.get("inherit"):
@@ -139,7 +139,7 @@ def _merged(read: Read, chain: list[str], file: str, name: str) -> dict:
 
 def _format(read: Read, regulation: str) -> dict:
     wanted = showdown_id(regulation)
-    found = [f for f in _table(read, "config/formats.ts", "Formats", required=True)
+    found = [f for f in source_table(read, "config/formats.ts", "Formats", required=True)
              if isinstance(f, dict) and showdown_id(str(f.get("name", ""))) == wanted]
     if len(found) != 1:
         raise ShowdownDataError(f"{len(found)} formats for {regulation!r} in config/formats.ts at this commit, expected 1 "
@@ -156,11 +156,11 @@ def extract(read: Read, regulation: str) -> dict:
         raise ShowdownDataError(f"{fmt['name']}: rules this job does not know (or no Flat Rules): {sorted(unknown)}")
     if fmt.get("unbanlist"):      # would lift bans one name at a time; no VGC format does, so it is not guessed
         raise ShowdownDataError(f"{fmt['name']}: unbanlist is not modelled: {fmt['unbanlist']}")
-    chain = _mod_chain(read, fmt["mod"])
-    species = _merged(read, chain, "pokedex.ts", "Pokedex")
-    flags = _merged(read, chain, "formats-data.ts", "FormatsData")
-    items = _merged(read, chain, "items.ts", "Items")
-    flat = _merged(read, chain, "rulesets.ts", "Rulesets")["flatrules"]
+    chain = mod_chain(read, fmt["mod"])
+    species = merged_table(read, chain, "pokedex.ts", "Pokedex")
+    flags = merged_table(read, chain, "formats-data.ts", "FormatsData")
+    items = merged_table(read, chain, "items.ts", "Items")
+    flat = merged_table(read, chain, "rulesets.ts", "Rulesets")["flatrules"]
 
     allowed_tags = fmt.get("restricted", [])
     bans = sorted({*flat.get("banlist", []), *fmt.get("banlist", [])} - set(allowed_tags))

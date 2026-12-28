@@ -8,7 +8,8 @@ import { METHOD_ANCHORS } from "../../links";
 import { MODELLED_FROM } from "../calc/calc-state";
 import v1Json from "../meta/v1-meta.json";
 import v1Team from "../team/v1-team.json";
-import { MethodPage } from "./MethodPage";
+import { LEARNSETS_FROM, MethodPage } from "./MethodPage";
+import rules from "./regulation-rules.json";
 
 interface Piece { text: string; strong: string[]; sub: string[] }
 const v1Notes = (v1Json as unknown as { notes: Record<string, Piece> }).notes;
@@ -90,6 +91,14 @@ describe("MethodPage (#212)", () => {
   it("the thresholds the team notes state are those of the exported data", () => {
     expect((JSON.parse(manifestJson) as { min_n: number }).min_n).toBe(100);
     expect(JSON.parse(duoJson)).toMatchObject({ top_k: 5, min_n: 100 });
+  });
+
+  it("names the regulation at whose commit the Showdown learnsets were read, that of the exported data (#231)", () => {
+    const { learnset_sources } = JSON.parse(masterJson) as { learnset_sources: Record<string, string> };
+    const commit = rules.find(([label]) => label === LEARNSETS_FROM)?.[2];
+    expect(learnset_sources).toEqual({ champions: `Pokémon Showdown learnsets, champions @ ${commit}` });
+    render(<MethodPage />);
+    expect(squash(document.querySelector("#data-sources")!.textContent)).toContain(`the commit of ${LEARNSETS_FROM} above`);
   });
 
   it("opens at the section the link names, focus on its heading", () => {

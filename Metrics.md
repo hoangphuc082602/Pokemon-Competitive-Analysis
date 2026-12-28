@@ -84,7 +84,8 @@ team member has. Type part = (1 per uncovered team weakness the candidate resist
 hits super effectively with a damaging move of its learnset; a move without a base power counts by its type, except
 fixed-damage ones such as Seismic Toss, never super effective, #103) / uncovered weaknesses (0 with none); an uncovered
 weakness is an attacking type a member is weak to and no member resists (`type_calc`; the ability counts only when
-it is the form's only one). The learnset is the regulation's version group's own (a borrowed one is not used). A
+it is the form's only one). The learnset is the regulation's version group's own (one borrowed from another game is not
+used; a Champions one from Pokémon Showdown, where PokéAPI has none, is: #231). A
 heuristic, not a measured effect; the web panel's dataset carries no mechanics yet, so there its contribution is 0.
 Member swap (#57, `scorer.suggest_swaps`): for each member m, the other members are completed with the same scorer
 (species clause against them) and gain = score of the best candidate other than m − score of m in that ranking, same

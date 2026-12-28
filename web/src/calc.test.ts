@@ -24,8 +24,9 @@ import {
 
 const stats = (v: number) => ({ hp: v, atk: v, def: v, spatk: v, spdef: v, spe: v });
 const MASTER: CalcMaster = {
-  schema_version: 8,
+  schema_version: 9,
   level: 50,
+  learnset_sources: {},
   regulations: [
     { id: "gen9championsvgc2026regm-a", label: "Champions Reg M-A 2026", version_group: "champions", forms: [6], mega_forms: [10034],
       allowed_forms: [6], items: ["leftovers"], rules_source: "Pokémon Showdown format data" },
@@ -34,16 +35,16 @@ const MASTER: CalcMaster = {
   forms: [
     { poke_id: 6, species: "Charizard", form: "charizard", types: ["fire", "flying"], base_stats: stats(80),
       abilities: ["blaze", "solar-power"], abilities_from: null, mega: false,
-      learnsets: { "scarlet-violet": { moves: [53], version_group: "scarlet-violet", poke_id: 6, field_moves: [] },
-        champions: { moves: [53, 394], version_group: "champions", poke_id: 6, field_moves: [] } } },
+      learnsets: { "scarlet-violet": { moves: [53], version_group: "scarlet-violet", poke_id: 6, field_moves: [], source: "pokeapi" },
+        champions: { moves: [53, 394], version_group: "champions", poke_id: 6, field_moves: [], source: "pokeapi" } } },
     { poke_id: 10034, species: "Charizard", form: "charizard-mega-x", types: ["fire", "dragon"], base_stats: stats(100),
       abilities: ["tough-claws"], abilities_from: null, mega: true,
-      learnsets: { "scarlet-violet": { moves: [53], version_group: "scarlet-violet", poke_id: 6, field_moves: [] },
-        champions: { moves: [394], version_group: "champions", poke_id: 10034, field_moves: [] } } },
+      learnsets: { "scarlet-violet": { moves: [53], version_group: "scarlet-violet", poke_id: 6, field_moves: [], source: "pokeapi" },
+        champions: { moves: [394], version_group: "champions", poke_id: 10034, field_moves: [], source: "pokeapi" } } },
     { poke_id: 10194, species: "Calyrex", form: "calyrex-shadow", types: ["psychic", "ghost"], base_stats: stats(100),
       abilities: ["unnerve"], abilities_from: 898, mega: false,
-      learnsets: { "scarlet-violet": { moves: [], version_group: null, poke_id: null, field_moves: [] },
-        champions: { moves: [247], version_group: "scarlet-violet", poke_id: 898, field_moves: [] } } },
+      learnsets: { "scarlet-violet": { moves: [], version_group: null, poke_id: null, field_moves: [], source: null },
+        champions: { moves: [247], version_group: "scarlet-violet", poke_id: 898, field_moves: [], source: "pokeapi" } } },
   ],
   skipped: [],
   moves: [
@@ -67,6 +68,7 @@ describe("parseCalcMaster", () => {
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 1 })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 3 })).toThrow(CalcDataError);   // before #103
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 4 })).toThrow(CalcDataError);   // before #97: no Mega
+    expect(() => parseCalcMaster({ ...MASTER, schema_version: 8 })).toThrow(CalcDataError);   // before #231: no learnset source
     expect(() => parseCalcMaster({ ...MASTER, schema_version: 5 })).toThrow(CalcDataError);   // before #119: no field_moves
     expect(() => parseCalcMaster({ ...MASTER, items: undefined })).toThrow(CalcDataError);
     expect(() => parseCalcMaster({ ...MASTER, forms: undefined })).toThrow(CalcDataError);
@@ -168,12 +170,19 @@ describe("learnsetNote", () => {
       .toBe("Moves: Calyrex's Scarlet / Violet learnset (the Champions data has none for this form).");
   });
   it("names the form's own learnset of the other game", () => {
-    const own = { ...megaX, learnsets: { champions: { moves: [394], version_group: "scarlet-violet", poke_id: 10034, field_moves: [] } } };
+    const own = { ...megaX, learnsets: { champions: { moves: [394], version_group: "scarlet-violet", poke_id: 10034, field_moves: [], source: "pokeapi" as const } } };
     expect(learnsetNote(MASTER, own, "champions"))
       .toBe("Moves: Its Scarlet / Violet learnset (the Champions data has none for this form).");
   });
+  it("names Pokémon Showdown for a learnset PokéAPI lacks, the form's own or its base form's (#231)", () => {
+    const from = (poke_id: number) => ({ ...megaX, learnsets: { champions: { moves: [394], version_group: "champions", poke_id, field_moves: [], source: "showdown" as const } } });
+    expect(learnsetNote(MASTER, from(10034), "champions"))
+      .toBe("Moves: Its Champions learnset from Pokémon Showdown (PokéAPI has none for this form).");
+    expect(learnsetNote(MASTER, from(6), "champions"))
+      .toBe("Moves: Charizard's Champions learnset from Pokémon Showdown (PokéAPI has none for this form).");
+  });
   it("tells a learnset without a damaging move apart from no learnset", () => {
-    const statusOnly = { ...megaX, learnsets: { champions: { moves: [], version_group: "champions", poke_id: 10034, field_moves: [] } } };
+    const statusOnly = { ...megaX, learnsets: { champions: { moves: [], version_group: "champions", poke_id: 10034, field_moves: [], source: "pokeapi" as const } } };
     expect(learnsetNote(MASTER, statusOnly, "champions"))
       .toBe("This form's learnset has no damaging move: every exported move is listed.");
   });

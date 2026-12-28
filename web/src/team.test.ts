@@ -168,9 +168,9 @@ describe("saved teams", () => {
 
 describe("resolveTeam (a link made with another data snapshot)", () => {
   const MASTER: CalcMaster = {
-    schema_version: 8, level: 50, regulations: [{ id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [], mega_forms: [], allowed_forms: null, items: null, rules_source: null }], items: [{ name: "focus-sash", category: "held-items" }], skipped: [], type_chart: [],
+    schema_version: 9, level: 50, learnset_sources: {}, regulations: [{ id: "gen9vgc2025regi", label: "Reg I 2025", version_group: "scarlet-violet", forms: [], mega_forms: [], allowed_forms: null, items: null, rules_source: null }], items: [{ name: "focus-sash", category: "held-items" }], skipped: [], type_chart: [],
     forms: [{ poke_id: 987, species: "Flutter Mane", form: "flutter-mane", types: ["ghost", "fairy"], base_stats: stats(100),
-      abilities: ["protosynthesis"], abilities_from: null, mega: false, learnsets: { "scarlet-violet": { moves: [247, 585], version_group: "scarlet-violet", poke_id: 987, field_moves: [] } } }],
+      abilities: ["protosynthesis"], abilities_from: null, mega: false, learnsets: { "scarlet-violet": { moves: [247, 585], version_group: "scarlet-violet", poke_id: 987, field_moves: [], source: "pokeapi" } } }],
     moves: [
       { id: 247, name: "shadow-ball", type: "ghost", power: 80, damage_class: "special", fixed_damage: false },
       { id: 585, name: "moonblast", type: "fairy", power: 95, damage_class: "special", fixed_damage: false },
